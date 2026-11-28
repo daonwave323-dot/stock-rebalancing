@@ -1,8 +1,10 @@
 /* 글 탭 — 세 갈래를 한 화면에: 저장소 문서(리포트 PDF·칼럼 md) · 직접 쓰기 · 파일 올리기.
  *
- * 저장 계층은 PostStore 하나로 분리했다. 지금은 브라우저 저장소(localStorage) 구현만 있고,
- * 서버·호스팅이 정해지면 같은 인터페이스(list/save/remove)의 구현을 갈아 끼우면 화면은 그대로 쓴다.
- * 아직 없는 API 를 fetch 로 부르지 않는다.
+ * 저장은 두 겹이다.
+ *  - PostStore: 이 브라우저(localStorage). 깃허브 열쇠가 없을 때의 저장소이고,
+ *    깃허브로 올리지 못한 글을 잃지 않도록 남겨 두는 자리이기도 하다.
+ *  - PostStoreApi(js/poststore-api.js): 깃허브 저장소 data/posts.json 에 커밋으로 남긴다(2026-11-29).
+ * 글 탭의 '서버 저장 설정'에서 열쇠를 한 번 넣으면 그때부터 저장은 깃허브로 간다.
  */
 (function (w) {
   'use strict';
@@ -36,11 +38,34 @@
   };
   w.PostStore = PostStore;
 
-  /* 서버 저장이 준비되면(js/poststore-api.js 의 base 가 채워지면) 그쪽을 쓴다. */
-  function activeStore() {
-    return (w.PostStoreApi && w.PostStoreApi.available()) ? w.PostStoreApi : PostStore;
+  /* 깃허브 저장(js/poststore-api.js)이 연결되어 있으면 그쪽이 진짜 저장소다.
+   * 연결 전에는 이 브라우저(localStorage)만 본다. 화면은 두 경우 모두 같은 목록을 그린다. */
+  function gh() { return w.PostStoreApi || null; }
+  function serverMode() { return !!(gh() && gh().hasToken && gh().hasToken()); }
+  function errText(e) { return String((e && e.message) || e || '알 수 없는 오류입니다.'); }
+
+  /* 깃허브 글 목록 — 1분 동안은 읽어 둔 것을 쓴다. '새로 읽기'·저장·삭제 뒤에는 다시 읽는다.
+     열쇠가 있으면 API(최신·sha 포함), 없으면 사이트에 올라간 data/posts.json(공개)을 읽는다. */
+  var remote = { items: [], error: null, at: 0 };
+  function loadRemote(force) {
+    if (!gh()) return Promise.resolve({ items: [], error: null });
+    if (!force && remote.at && (Date.now() - remote.at) < 60000) {
+      return Promise.resolve({ items: remote.items, error: remote.error });
+    }
+    var job = serverMode() ? gh().list() : gh().readPublic();
+    return job.catch(function (e) {
+      /* 열쇠로 읽기가 막혔어도 공개 목록은 읽힐 수 있다 */
+      if (typeof gh().readPublic !== 'function') return Promise.reject(e);
+      return gh().readPublic().catch(function () { return Promise.reject(e); });
+    }).then(function (items) {
+      remote = { items: (items || []), error: null, at: Date.now() };
+      return { items: remote.items, error: null };
+    }).catch(function (e) {
+      remote = { items: remote.items || [], error: errText(e), at: Date.now() };
+      return { items: remote.items, error: remote.error };
+    });
   }
-  function serverMode() { return !!(w.PostStoreApi && w.PostStoreApi.available()); }
+  function forgetRemote() { remote.at = 0; }
 
   function uid() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
@@ -149,14 +174,25 @@
   function isImage(it) { return /\.(png|jpe?g|gif|webp)$/i.test(it.path || it.fileName || '') || (it.mime || '').indexOf('image/') === 0; }
 
   /* ------------------------------------------------------------ 목록 */
-  function allItems(idx) {
-    var store = activeStore().list().map(function (p) {
-      return {
-        id: p.id, kind: p.kind, cat: p.cat, title: p.title, date: p.date, summary: p.summary,
-        body: p.body, dataUrl: p.dataUrl, mime: p.mime, fileName: p.fileName,
-        local: true
-      };
-    });
+  function itemOf(p, flags) {
+    return {
+      id: p.id, kind: p.kind, cat: p.cat, title: p.title, date: p.date, summary: p.summary,
+      body: p.body, dataUrl: p.dataUrl, mime: p.mime, fileName: p.fileName,
+      local: !!(flags && flags.local), remote: !!(flags && flags.remote)
+    };
+  }
+  /* 연결됨: 깃허브 글 + 아직 안 올린 이 브라우저 글(맨 위에 '이 브라우저에만').
+     연결 전: 이 브라우저 글만. */
+  function storeItems(remoteItems) {
+    var rem = (remoteItems || []).map(function (p) { return itemOf(p, { remote: true }); });
+    var seen = {};
+    rem.forEach(function (p) { seen[p.id] = 1; });
+    var loc = PostStore.list().filter(function (p) { return !seen[p.id]; })
+      .map(function (p) { return itemOf(p, { local: true }); });
+    return loc.concat(rem);
+  }
+  function allItems(idx, remoteItems) {
+    var store = storeItems(remoteItems);
     var fromManifest = (idx.items || []).map(function (x) {
       return {
         id: x.id || x.path, kind: x.kind || (/\.pdf$/i.test(x.path) ? 'reports' : 'notes'),
@@ -166,19 +202,25 @@
     return store.concat(fromManifest);
   }
 
-  function card(it) {
+  /* 사이트 안에서(#/note/) 열지, 파일을 새 탭으로 열지 — 이 브라우저·깃허브에 올린 글은 사이트 안에서 연다 */
+  function inline(it) {
     var pdf = isPdf(it), img = isImage(it);
-    var href = it.local
-      ? '#/note/' + encodeURIComponent(it.id)
-      : (pdf || img ? esc2(it.path) : '#/note/' + encodeURIComponent(it.id));
-    var cls = (pdf || img) && !it.local ? 'doc-card' : 'read-card';
+    return !!(it.local || it.remote || it.dataUrl || !(pdf || img));
+  }
+
+  function card(it) {
+    var pdf = isPdf(it), img = isImage(it), inside = inline(it);
+    var href = inside ? '#/note/' + encodeURIComponent(it.id) : esc2(it.path);
+    var cls = (pdf || img) && !inside ? 'doc-card' : 'read-card';
     var tag = catOf(it) + (pdf ? ' · PDF' : '');
+    var where = it.remote ? '<span class="doc-dl">깃허브에 저장됨</span>'
+      : it.local ? '<span class="doc-dl">이 브라우저에만 저장됨</span>'
+        : ((pdf || img) ? '<span class="doc-dl">새 탭에서 열기 · 내려받기</span>' : '');
     return '<a class="' + cls + '" href="' + href + '"' +
-      ((pdf || img) && !it.local ? ' target="_blank" rel="noopener"' : '') + '>' +
+      (inside ? '' : ' target="_blank" rel="noopener"') + '>' +
       '<span class="tag">' + esc2(tag) + ' · ' + (it.date ? F.day(it.date) : '') + '</span>' +
       '<h3>' + esc2(it.title || '제목 없음') + '</h3>' +
-      '<p>' + esc2(it.summary || '') + '</p>' +
-      (it.local ? '<span class="doc-dl">이 브라우저에만 저장됨</span>' : ((pdf || img) ? '<span class="doc-dl">새 탭에서 열기 · 내려받기</span>' : '')) +
+      '<p>' + esc2(it.summary || '') + '</p>' + where +
       '</a>';
   }
 
@@ -201,12 +243,10 @@
   function viewMode() { return S.get(VKEY, 'card') === 'list' ? 'list' : 'card'; }
 
   function cardHref(it) {
-    var pdf = isPdf(it), img = isImage(it);
-    return (it.local || !(pdf || img)) ? '#/note/' + encodeURIComponent(it.id) : esc2(it.path);
+    return inline(it) ? '#/note/' + encodeURIComponent(it.id) : esc2(it.path);
   }
   function cardOpen(it) {
-    var pdf = isPdf(it), img = isImage(it);
-    return (!it.local && (pdf || img)) ? ' target="_blank" rel="noopener"' : '';
+    return inline(it) ? '' : ' target="_blank" rel="noopener"';
   }
 
   function articleCard(a) {
@@ -323,13 +363,152 @@
     });
   }
 
+  /* ------------------------------------------------------------ 서버 저장 설정 (깃허브)
+   * 접힌 채로 둔다. 열쇠는 이 브라우저(localStorage)에만 저장하고 화면·주소·커밋에는 남기지 않는다. */
+  var ghOpen = false;
+
+  function ghPanelHtml(localCount) {
+    var on = serverMode();
+    var last = (gh() && gh().lastTest) ? gh().lastTest() : null;
+    var badge = !on ? '<span class="badge amber">아직 연결 안 됨</span>'
+      : (last && last.ok === false ? '<span class="badge amber">확인 필요</span>' : '<span class="badge good">깃허브 연결됨</span>');
+    var lastLine = '';
+    if (on && last && last.ok) {
+      lastLine = '<span class="g-mini">지난 연결 확인 ' + esc2(String(last.at || '').slice(0, 10).replace(/-/g, '.')) +
+        ' 통과 · 깃허브 글 ' + (last.count || 0) + '건</span>';
+    } else if (on && last && !last.ok) {
+      lastLine = '<span class="g-mini" style="color:var(--red)">지난 연결 확인 실패 — ' + esc2(last.msg || '') + '</span>';
+    }
+    return '<details class="gh-panel" id="ghPanel"' + (ghOpen ? ' open' : '') + '>' +
+      '<summary>' +
+        '<span class="gh-head">⚙ 서버 저장 설정 ' + badge + '</span>' +
+        '<span class="gh-sub">' + (on
+          ? '글은 깃허브 저장소에 남습니다'
+          : '글쓰기는 이 브라우저에만 — 열쇠 넣는 방법 보기') + '</span>' +
+      '</summary>' +
+      '<div class="gh-body">' +
+        '<p class="note">' + (on
+          ? '<b>연결됨</b> · ' + esc2(gh().info.where) + '<br>글을 저장하면 이 파일에 커밋이 생기고, 1분쯤 뒤 사이트에 반영됩니다.'
+          : '<b>아직 연결 안 됨</b> — 여기서 쓴 글은 이 브라우저(localStorage)에만 저장되고, 브라우저 기록을 지우면 함께 사라집니다. 아래 열쇠를 한 번 넣으면 글이 깃허브에 올라가 다른 기기·다른 사람에게도 보입니다.') + '</p>' +
+        '<ol class="gh-steps">' +
+          '<li>깃허브 오른쪽 위 프로필 사진 → <b>Settings</b>(설정)</li>' +
+          '<li>왼쪽 맨 아래 <b>Developer settings</b>(개발자 설정) → <b>Personal access tokens</b>(개인 액세스 토큰) → <b>Fine-grained tokens</b>(세분화된 토큰)</li>' +
+          '<li><b>Generate new token</b>(새 토큰 만들기) — 이름은 아무거나, 만료는 원하는 날짜로</li>' +
+          '<li><b>Repository access</b>(저장소 접근) → <b>Only select repositories</b> → <b>stock-rebalancing</b> 만 고르기</li>' +
+          '<li><b>Permissions</b>(권한) → <b>Repository permissions</b> → <b>Contents</b> 를 <b>Read and write</b>(읽기 및 쓰기)로</li>' +
+          '<li><b>Generate token</b> → 나온 <code>github_pat_…</code> 문자열을 복사해 아래 칸에 붙여넣기</li>' +
+        '</ol>' +
+        '<p class="note">열쇠는 <b>이 브라우저에만</b> 저장되고 사이트 코드·깃허브·화면에는 남지 않습니다. 기기마다 한 번만 하면 됩니다.</p>' +
+        '<div class="row gh-row">' +
+          '<input id="ghTok" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_… 붙여넣기" aria-label="깃허브 토큰">' +
+          '<button class="btn primary" type="button" id="ghSaveTok">저장하고 연결</button>' +
+        '</div>' +
+        '<div class="row gh-row">' +
+          '<button class="btn sm" type="button" id="ghTest"' + (on ? '' : ' disabled') + '>연결 확인</button>' +
+          '<button class="btn ghost sm" type="button" id="ghClear"' + (on ? '' : ' disabled') + '>연결 해제</button>' +
+          lastLine +
+          '<span class="g-mini" id="ghMsg"></span>' +
+        '</div>' +
+        '<div class="row gh-row" id="ghPushRow"' + (on && localCount ? '' : ' hidden') + '>' +
+          '<button class="btn sm" type="button" id="ghPush">이 브라우저의 글 ' + localCount + '건을 깃허브로 올리기</button>' +
+        '</div>' +
+      '</div></details>';
+  }
+
+  function bindGh(view) {
+    var panel = el('#ghPanel', view);
+    if (panel) panel.addEventListener('toggle', function () { ghOpen = !!panel.open; });
+    var msg = el('#ghMsg', view);
+    function say(t, color) { if (msg) { msg.textContent = t; msg.style.color = color || 'var(--amber)'; } }
+    function rerender() { forgetRemote(); V.readings(document.getElementById('view')); }
+
+    var saveTok = el('#ghSaveTok', view);
+    if (saveTok) saveTok.addEventListener('click', function () {
+      var inp = el('#ghTok', view);
+      var t = ((inp && inp.value) || '').replace(/\s+/g, '');
+      if (!t) { say('열쇠를 붙여넣어 주세요.'); return; }
+      if (!/^(github_pat_|ghp_)/.test(t)) { say('깃허브 토큰은 github_pat_ 또는 ghp_ 로 시작합니다. 복사한 문자열을 확인해 주세요.'); return; }
+      if (!gh().setToken(t)) { say('이 브라우저에 열쇠를 저장하지 못했습니다(저장 공간).'); return; }
+      if (inp) inp.value = '';                 /* 화면에도 남기지 않는다 */
+      ghOpen = true;
+      saveTok.disabled = true;
+      say('연결을 확인하는 중…', 'var(--dim)');
+      gh().test().then(function (r) {
+        toast('깃허브에 연결했습니다 — 글 ' + r.count + '건을 읽었습니다.');
+        rerender();
+      }).catch(function (e) {
+        saveTok.disabled = false;
+        say(errText(e), 'var(--red)');
+      });
+    });
+
+    var test = el('#ghTest', view);
+    if (test) test.addEventListener('click', function () {
+      test.disabled = true;
+      say('연결을 확인하는 중…', 'var(--dim)');
+      gh().test().then(function (r) {
+        toast('연결 확인 통과 — 깃허브 글 ' + r.count + '건');
+        rerender();
+      }).catch(function (e) {
+        test.disabled = false;
+        say(errText(e), 'var(--red)');
+      });
+    });
+
+    var clear = el('#ghClear', view);
+    if (clear) clear.addEventListener('click', function () {
+      confirmBox({
+        title: '연결을 해제할까요?',
+        body: '이 브라우저에서 깃허브 열쇠를 지웁니다. 이미 올린 글은 깃허브에 그대로 남고, 이 브라우저는 다시 이 브라우저에만 저장합니다.',
+        ok: '해제'
+      }, function () {
+        gh().clearToken();
+        remote = { items: [], error: null, at: 0 };
+        toast('깃허브 연결을 해제했습니다. 이제 이 브라우저에만 저장합니다.');
+        V.readings(document.getElementById('view'));
+      });
+    });
+
+    var push = el('#ghPush', view);
+    if (push) push.addEventListener('click', function () {
+      var loc = PostStore.list();
+      if (!loc.length) { say('이 브라우저에 올릴 글이 없습니다.'); return; }
+      push.disabled = true;
+      say('올리는 중… (' + loc.length + '건)', 'var(--dim)');
+      gh().pushLocal(loc).then(function (r) {
+        var doneIds = {};
+        (r.uploaded || []).forEach(function (id) { doneIds[id] = 1; });
+        S.set('posts', PostStore.list().filter(function (p) { return !doneIds[p.id]; }));
+        forgetRemote();
+        toast(r.skipped && r.skipped.length
+          ? '깃허브에 ' + r.added + '건 올렸습니다 · 큰 파일 ' + r.skipped.length + '건은 이 브라우저에만 남았습니다'
+          : '깃허브에 ' + r.added + '건을 올렸습니다 · 사이트 반영까지 1분쯤');
+        V.readings(document.getElementById('view'));
+      }).catch(function (e) {
+        push.disabled = false;
+        say(errText(e), 'var(--red)');
+      });
+    });
+
+    function reloadNow() {
+      forgetRemote();
+      V.readings(document.getElementById('view'));
+    }
+    var r1 = el('#ghReload', view);
+    if (r1) r1.addEventListener('click', reloadNow);
+    var r2 = el('#ghReload2', view);
+    if (r2) r2.addEventListener('click', reloadNow);
+  }
+
   /* ------------------------------------------------------------ 화면 */
-  function render(view, idx) {
-    var items = allItems(idx).sort(function (a, b) {
+  function render(view, idx, rem) {
+    rem = rem || { items: [], error: null };
+    var items = allItems(idx, rem.items).sort(function (a, b) {
       if (!!b.local !== !!a.local) return b.local ? 1 : -1;         /* 내가 방금 쓴 글을 맨 위에 */
       return String(b.date || '') < String(a.date || '') ? -1 : 1;
     });
-    var localCount = activeStore().list().length;
+    var localCount = PostStore.list().length;
+    var remoteCount = (rem.items || []).length;
     var reports = items.filter(function (x) { return isPdf(x) || catOf(x) === '리포트'; });
     var notes = items.filter(function (x) { return !(isPdf(x) || catOf(x) === '리포트'); });
     var arts = Data.readings.articles;
@@ -343,23 +522,33 @@
         '<p>리포트·칼럼 목록을 먼저 보여 줍니다. 글을 쓰거나 파일을 올리려면 <b>＋ 글쓰기</b>를 누르세요.</p>' +
         '<p class="byline">글 · Verdictjang</p></section>' +
 
+      ghPanelHtml(localCount) +
+      (rem.error ? '<div class="gh-warn" role="status">깃허브 글 목록을 읽지 못했습니다 — ' + esc2(rem.error) +
+        ' <button class="linkbtn" type="button" id="ghReload2">다시 읽기</button></div>' : '') +
+
       '<div class="post-tools">' +
         '<button class="btn primary write-toggle" type="button" id="pToggle" aria-expanded="' + (formOpen ? 'true' : 'false') + '" aria-controls="postPanel">' +
           (formOpen ? '− 글쓰기 접기' : '＋ 글쓰기') + '</button>' +
-        '<span class="badge ' + (serverMode() ? 'good' : 'amber') + '">' + (serverMode() ? '사이트에 올라갑니다' : '이 브라우저에만 저장됩니다') + '</span>' +
+        '<span class="badge ' + (serverMode() ? 'good' : 'amber') + '">' + (serverMode() ? '깃허브에 올라갑니다' : '이 브라우저에만 저장됩니다') + '</span>' +
+        (serverMode() ? '<button class="linkbtn" type="button" id="ghReload">↻ 새로 읽기</button>' : '') +
       '</div>' +
 
       '<div class="panel post-panel" id="postPanel"' + (formOpen ? '' : ' hidden') + '>' +
         '<div class="panel-h"><h2>글쓰기</h2><button class="btn ghost sm" type="button" id="pClose">목록으로</button></div>' +
         '<p class="note" style="margin-bottom:10px">' + (serverMode()
-          ? '서버 저장이 연결되어 글과 파일이 사이트에 올라갑니다.'
-          : '지금은 서버 저장이 붙기 전이라 글은 <b>이 브라우저(localStorage)</b>에만 남습니다. 다른 기기·다른 사람에게는 보이지 않고, 브라우저 기록을 지우면 함께 사라집니다. 서버 주소를 넣으면 같은 화면 그대로 사이트에 올라갑니다.') + '</p>' +
+          ? '글을 저장하면 <b>깃허브 저장소</b>에 바로 커밋되고, 1분쯤 뒤 사이트에 반영됩니다. 다른 기기·다른 사람에게도 같은 글이 보입니다. 글 한 칸은 약 25만 자, 모든 글을 합쳐 약 90만 자까지 올라갑니다.'
+          : '지금은 글쓰기가 <b>이 브라우저(localStorage)</b>에만 남습니다. 다른 기기·다른 사람에게는 보이지 않고, 브라우저 기록을 지우면 함께 사라집니다. 위의 <b>서버 저장 설정</b>에서 깃허브 열쇠를 넣으면 같은 화면 그대로 깃허브에 올라가 사이트에 반영됩니다.') + '</p>' +
         '<div class="row" style="margin-bottom:10px">' +
           '<span class="g-seg" id="postMode">' +
             '<button type="button" data-pmode="write" class="on">직접 쓰기</button>' +
             '<button type="button" data-pmode="upload">파일 올리기</button>' +
           '</span>' +
-          '<span class="g-mini" id="postCount">이 브라우저에 쓴 글 ' + localCount + '건</span>' +
+          '<span class="g-mini" id="postCount">' +
+            (serverMode()
+              ? '깃허브 글 ' + remoteCount + '건' + (localCount ? ' · 이 브라우저에만 ' + localCount + '건' : '')
+              : (remoteCount
+                ? '사이트에 올린 글 ' + remoteCount + '건' + (localCount ? ' · 이 브라우저에만 ' + localCount + '건' : '')
+                : '이 브라우저에 쓴 글 ' + localCount + '건')) + '</span>' +
         '</div>' +
 
         '<div id="writePane">' +
@@ -397,7 +586,9 @@
           '</div>' +
           '<div class="row" style="margin-top:4px"><span class="g-mini" id="uMsg" style="color:var(--amber)"></span></div>' +
           '<p class="note">제목은 파일 이름으로 채웁니다. md는 사이트 안에서 읽고, PDF·이미지는 새 탭에서 엽니다. ' +
-            '큰 PDF는 브라우저 저장 공간(약 5MB)을 넘기면 저장되지 않습니다 — 그때는 안내가 나옵니다.</p>' +
+            (serverMode()
+              ? '깃허브 저장은 한 파일이 약 25만 자(바이너리 약 18만 자)까지입니다 — 넘으면 이 브라우저에만 남고 안내가 나옵니다.'
+              : '큰 PDF는 브라우저 저장 공간(약 5MB)을 넘으면 저장되지 않습니다 — 그때는 안내가 나옵니다.') + '</p>' +
         '</div>' +
       '</div>' +
 
@@ -412,6 +603,7 @@
     bindEditor(view);
     bindViewModes(view);
     bindMore(view);
+    bindGh(view);
   }
 
   /* ------------------------------------------------------------ 분류 손대기 */
@@ -472,24 +664,47 @@
     if (name === from) { closeCatEdit(view); return; }
     if (catExists(name)) { warn('이미 있는 분류입니다.'); return; }
 
-    /* 이름을 바꿔도 그 분류로 쓴 글은 그대로 두고 이름표만 함께 바꾼다. */
-    var moved = 0, store = activeStore();
-    try {
-      store.list().forEach(function (p) {
-        if (catOf({ kind: p.kind, cat: p.cat }) !== from) return;
-        p.cat = name;
-        store.save(p);
-        moved++;
-      });
-    } catch (e) {
-      warn('일부 글의 분류를 바꾸지 못했습니다: ' + String(e.message || e));
+    /* 분류 이름만 바꾸고 글은 그대로 — 이 브라우저 글은 바로, 깃허브 글은 커밋 한 번으로. */
+    var localMoved = 0;
+    var localList = PostStore.list().map(function (p) {
+      if (catOf({ kind: p.kind, cat: p.cat }) !== from) return p;
+      var q = {};
+      for (var k in p) q[k] = p[k];
+      q.cat = name; localMoved++;
+      return q;
+    });
+    if (localMoved) S.set('posts', localList);
+
+    function finish(localN, remoteN) {
+      list[i].name = name;
+      saveCats(list);
+      setCatOptions(el('#pKind', view), name);
+      setCatOptions(el('#pKind2', view), null);
+      closeCatEdit(view);
+      var moved = localN + remoteN;
+      toast('분류 이름을 ‘' + name + '’로 바꿨습니다' + (moved
+        ? ' — 글 ' + moved + '개의 이름표도 함께 바뀌었습니다.' + (remoteN ? ' (사이트 반영까지 1분쯤)' : '')
+        : '.'));
     }
-    list[i].name = name;
-    saveCats(list);
-    setCatOptions(el('#pKind', view), name);
-    setCatOptions(el('#pKind2', view), null);
-    closeCatEdit(view);
-    toast('분류 이름을 ‘' + name + '’로 바꿨습니다' + (moved ? ' — 글 ' + moved + '개의 이름표도 함께 바뀌었습니다.' : '.'));
+
+    if (!serverMode()) { finish(localMoved, 0); return; }
+    if (remote.error) { warn('깃허브 글 목록을 읽지 못해 이 브라우저 글만 바꿨습니다: ' + remote.error); }
+    var targets = (remote.items || []).filter(function (p) {
+      return catOf({ kind: p.kind, cat: p.cat }) === from;
+    }).map(function (p) {
+      var q = {};
+      for (var k in p) q[k] = p[k];
+      q.cat = name;
+      return q;
+    });
+    if (!targets.length) { finish(localMoved, 0); return; }
+    gh().saveMany(targets, '글: 분류 ‘' + from + '’ → ‘' + name + '’').then(function () {
+      forgetRemote();
+      finish(localMoved, targets.length);
+    }).catch(function (e) {
+      warn('깃허브 글의 분류는 바꾸지 못했습니다: ' + errText(e));
+      finish(localMoved, 0);
+    });
   }
 
   function deleteCat(view) {
@@ -498,9 +713,8 @@
     if (!cur) return;
     if (isBaseCat(cur)) { toast('칼럼·리포트는 목록 묶음 이름이라 지울 수 없습니다.'); return; }
     var n = 0;
-    try {
-      n = activeStore().list().filter(function (p) { return catOf({ kind: p.kind, cat: p.cat }) === cur; }).length;
-    } catch (e) { n = 0; }
+    n = PostStore.list().filter(function (p) { return catOf({ kind: p.kind, cat: p.cat }) === cur; }).length;
+    n += (remote.items || []).filter(function (p) { return catOf({ kind: p.kind, cat: p.cat }) === cur; }).length;
     if (n) {
       toast('이 분류로 쓴 글이 ' + n + '개 있어 지우지 않았습니다. 글의 분류를 다른 것으로 바꾸거나 글을 지운 뒤에 지워 주세요.');
       return;
@@ -578,8 +792,30 @@
         summary: (el('#pSummary', view).value || '').trim(),
         body: body, at: new Date().toISOString()
       };
+
+      /* 깃허브가 연결되어 있으면 바로 커밋. 실패하면 이 브라우저에라도 남겨 글을 잃지 않는다. */
+      if (serverMode()) {
+        save.disabled = true;
+        msg.style.color = 'var(--dim)';
+        msg.textContent = '깃허브에 올리는 중…';
+        gh().save(post).then(function () {
+          save.disabled = false;
+          forgetRemote();
+          toast('깃허브에 올렸습니다 · 사이트 반영까지 1분쯤');
+          V.readings(document.getElementById('view'));
+        }).catch(function (e) {
+          save.disabled = false;
+          var kept = false;
+          try { PostStore.save(post); kept = true; } catch (e2) { kept = false; }
+          msg.style.color = 'var(--amber)';
+          msg.textContent = errText(e) + (kept ? ' — 글은 이 브라우저에 저장해 두었습니다(설정에서 다시 올릴 수 있습니다).' : '');
+          toast('깃허브에 올리지 못했습니다 — 이 브라우저에만 저장했습니다.');
+        });
+        return;
+      }
+
       try {
-        activeStore().save(post);
+        PostStore.save(post);
       } catch (e) {
         msg.textContent = String(e.message || e);
         return;
@@ -588,37 +824,76 @@
       V.readings(document.getElementById('view'));
     });
 
+    /* 파일 올리기 — md 는 본문으로, PDF·이미지는 dataUrl 로 담아 같은 저장소에 넣는다. */
+    function readFiles(files, cat) {
+      return Promise.all(files.map(function (f) {
+        return new Promise(function (res) {
+          var isMd = /\.(md|markdown|txt)$/i.test(f.name);
+          var reader = new FileReader();
+          reader.onload = function () {
+            var post = {
+              id: uid(), kind: (cat === '리포트' ? 'reports' : 'notes'), cat: cat,
+              title: f.name.replace(/\.[^.]+$/, ''), date: F.today(), summary: '',
+              fileName: f.name, mime: f.type || '', at: new Date().toISOString()
+            };
+            if (isMd) post.body = String(reader.result || '');
+            else post.dataUrl = String(reader.result || '');
+            res(post);
+          };
+          reader.onerror = function () { res(null); };
+          if (isMd) reader.readAsText(f); else reader.readAsDataURL(f);
+        });
+      })).then(function (a) { return a.filter(Boolean); });
+    }
+
+    function saveLocalFiles(posts, msg) {
+      var failed = 0;
+      posts.forEach(function (post) {
+        try { PostStore.save(post); } catch (e) { failed++; msg.textContent = errText(e); }
+      });
+      if (failed) toast(failed + '개 파일을 저장하지 못했습니다.');
+      else toast(posts.length === 1 ? '파일을 올렸습니다.' : posts.length + '개 파일을 올렸습니다.');
+      return Promise.resolve();
+    }
+
+    function saveGhFiles(posts, btn, msg) {
+      btn.disabled = true;
+      var done = 0, errors = [], i = 0;
+      function step() {
+        if (i >= posts.length) {
+          btn.disabled = false;
+          forgetRemote();
+          if (done) toast('깃허브에 ' + done + '개 파일을 올렸습니다 · 사이트 반영까지 1분쯤');
+          if (errors.length) {
+            msg.style.color = 'var(--red)';
+            msg.textContent = errors[0] + ' (실패 ' + errors.length + '건 — 이 브라우저에 남겼습니다)';
+          }
+          return Promise.resolve();
+        }
+        var post = posts[i++];
+        msg.textContent = '깃허브에 올리는 중… (' + i + '/' + posts.length + ')';
+        return gh().save(post).then(function () { done++; }).catch(function (e) {
+          errors.push(errText(e));
+          try { PostStore.save(post); } catch (e2) {}   /* 못 올린 파일은 이 브라우저에 남긴다 */
+        }).then(step);
+      }
+      return step();
+    }
+
     var up = el('#pUpload', view);
     if (up) up.addEventListener('click', function () {
       var input = el('#pFiles', view);
       var msg = el('#uMsg', view);
       var files = input.files ? Array.prototype.slice.call(input.files) : [];
       if (!files.length) { msg.textContent = '올릴 파일을 골라 주세요.'; return; }
-      var kind = el('#pKind2', view).value || '리포트';
-      var cat = kind;
-      var pending = files.length, failed = 0;
-      files.forEach(function (f) {
-        var isMd = /\.(md|markdown|txt)$/i.test(f.name);
-        var reader = new FileReader();
-        reader.onload = function () {
-          var post = {
-            id: uid(), kind: (cat === '리포트' ? 'reports' : 'notes'), cat: cat, title: f.name.replace(/\.[^.]+$/, ''),
-            date: F.today(), summary: '', fileName: f.name, mime: f.type || '',
-            at: new Date().toISOString()
-          };
-          if (isMd) post.body = String(reader.result || '');
-          else post.dataUrl = String(reader.result || '');
-          try { activeStore().save(post); } catch (e) {
-            failed++;
-            msg.textContent = String(e.message || e);
-          }
-          if (--pending === 0) {
-            if (!failed) toast(files.length === 1 ? '파일을 올렸습니다.' : files.length + '개 파일을 올렸습니다.');
-            V.readings(document.getElementById('view'));
-          }
-        };
-        reader.onerror = function () { failed++; if (--pending === 0) V.readings(document.getElementById('view')); };
-        if (isMd) reader.readAsText(f); else reader.readAsDataURL(f);
+      var cat = el('#pKind2', view).value || '리포트';
+      msg.style.color = 'var(--dim)';
+      msg.textContent = files.length + '개 파일을 읽는 중…';
+      readFiles(files, cat).then(function (posts) {
+        if (!posts.length) { msg.textContent = '파일을 읽지 못했습니다.'; return; }
+        return serverMode() ? saveGhFiles(posts, up, msg) : saveLocalFiles(posts, msg);
+      }).then(function () {
+        V.readings(document.getElementById('view'));
       });
     });
   }
@@ -626,9 +901,9 @@
   V.readings = function (view) {
     formOpen = false;   /* 탭에 들어올 때는 늘 접힌 상태로 시작 */
     view.innerHTML = '<div class="loading">글 목록을 불러오는 중…</div>';
-    loadManifest().then(function (idx) {
+    Promise.all([loadManifest(), loadRemote(false)]).then(function (res) {
       if (!document.body.contains(view)) return;
-      render(view, idx);
+      render(view, res[0], res[1]);
     });
   };
 
@@ -641,7 +916,7 @@
         esc2(catOf(post)) + '</div>' +
         '<h1>' + esc2(post.title || '') + '</h1>' +
         '<p class="byline">글 · Verdictjang · ' + (post.date ? F.day(post.date) : '') +
-        (post.local ? ' · 이 브라우저에만 저장됨' : '') + '</p></section>';
+        (post.remote ? ' · 깃허브에 저장됨' : (post.local ? ' · 이 브라우저에만 저장됨' : '')) + '</p></section>';
       var body = '';
       if (post.dataUrl) {
         if (isImage(post) || (post.mime || '').indexOf('image/') === 0) {
@@ -662,42 +937,76 @@
       } else {
         body = '<div class="panel article-body md-body">' + mdToHtml(post.body || '') + '</div>';
       }
-      var tools = post.local
+      var tools = (post.local || (post.remote && serverMode()))
         ? '<div class="row"><button class="btn ghost sm" type="button" id="pDel">이 글 지우기</button></div>'
         : '';
       view.innerHTML = head + body + tools +
         '<div class="row"><a class="btn ghost" href="#/readings">← 글 목록</a><a class="btn ghost" href="#/">홈</a></div></article>';
       var del = el('#pDel', view);
       if (del) del.addEventListener('click', function () {
-        confirmBox({ title: '이 글을 지울까요?', body: '이 브라우저에 저장된 글입니다. 되돌릴 수 없습니다.', ok: '지운다' }, function () {
-          activeStore().remove(post.id);
+        confirmBox({
+          title: '이 글을 지울까요?',
+          body: post.remote
+            ? '깃허브에서도 지웁니다(커밋 하나가 남고, 1분쯤 뒤 사이트에서 사라집니다). 되돌릴 수 없습니다.'
+            : '이 브라우저에 저장된 글입니다. 되돌릴 수 없습니다.',
+          ok: '지운다'
+        }, function () {
+          if (post.remote) {
+            del.disabled = true;
+            toast('깃허브에서 지우는 중…');
+            gh().remove(post.id).then(function () {
+              forgetRemote();
+              location.hash = '#/readings';
+              toast('글을 지웠습니다 · 사이트 반영까지 1분쯤');
+            }).catch(function (e) {
+              del.disabled = false;
+              toast('지우지 못했습니다 — ' + errText(e));
+            });
+            return;
+          }
+          PostStore.remove(post.id);
           location.hash = '#/readings';
           toast('글을 지웠습니다.');
         });
       });
     }
 
-    /* 1) 이 브라우저에 쓴 글 */
-    var mine = activeStore().list().filter(function (p) { return p.id === id; })[0];
-    if (mine) { show(mine); return; }
-
-    /* 2) 저장소 문서(content/index.json) — md만 본문을 읽어 보여 준다 */
-    loadManifest().then(function (idx) {
-      var it = (idx.items || []).filter(function (x) { return x.id === id || x.path === id; })[0];
-      if (!it) {
-        view.innerHTML = '<div class="empty">없는 글입니다. <a href="#/readings">글 목록으로</a></div>';
-        return;
-      }
-      if (isPdf(it) || isImage(it)) { location.replace(it.path); return; }
-      return fetch(it.path, { cache: 'no-cache' }).then(function (r) {
-        if (!r.ok) throw new Error(it.path + ' ' + r.status);
-        return r.text();
-      }).then(function (md) {
-        show({ title: it.title, date: it.date, summary: it.summary, body: md, kind: it.kind, local: false });
-      }).catch(function (e) {
-        view.innerHTML = '<div class="empty">글을 읽지 못했습니다.<br><span class="small">' + esc2(String(e && e.message || e)) +
-          ' — <a href="' + esc2(it.path) + '">파일 열기</a></span></div>';
+    /* 1) 이 브라우저에 쓴 글 — 2) 깃허브에 올린 글 — 3) 저장소 문서(content/index.json) */
+    function fromManifest() {
+      loadManifest().then(function (idx) {
+        var it = (idx.items || []).filter(function (x) { return x.id === id || x.path === id; })[0];
+        if (!it) {
+          view.innerHTML = '<div class="empty">없는 글입니다. <a href="#/readings">글 목록으로</a></div>';
+          return;
+        }
+        if (isPdf(it) || isImage(it)) { location.replace(it.path); return; }
+        return fetch(it.path, { cache: 'no-cache' }).then(function (r) {
+          if (!r.ok) throw new Error(it.path + ' ' + r.status);
+          return r.text();
+        }).then(function (md) {
+          show({ title: it.title, date: it.date, summary: it.summary, body: md, kind: it.kind, local: false });
+        }).catch(function (e) {
+          view.innerHTML = '<div class="empty">글을 읽지 못했습니다.<br><span class="small">' + esc2(String(e && e.message || e)) +
+            ' — <a href="' + esc2(it.path) + '">파일 열기</a></span></div>';
+        });
       });
+    }
+
+    var mine = PostStore.list().filter(function (p) { return p.id === id; })[0];
+    if (mine) { show(itemOf(mine, { local: true })); return; }
+
+    if (serverMode()) {
+      loadRemote(false).then(function (r) {
+        var p = (r.items || []).filter(function (x) { return x.id === id; })[0];
+        if (p) { show(itemOf(p, { remote: true })); return; }
+        fromManifest();
+      });
+      return;
+    }
+    loadRemote(false).then(function (r) {
+      var p = (r.items || []).filter(function (x) { return x.id === id; })[0];
+      if (p) { show(itemOf(p, { remote: true })); return; }
+      fromManifest();
     });
   };
 
