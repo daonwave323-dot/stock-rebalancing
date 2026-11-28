@@ -256,51 +256,163 @@
     h += '<div class="note" id="sparknote">' + esc(sparkNote(market)) + '</div>';
     h += '</section>';
 
-    /* ② 관심 종목 */
-    h += '<section class="panel"><div class="card-h"><h2>관심 종목</h2>' +
-      '<span class="right"><span class="src">' + watch.length + '개 · 저장됨</span></span></div>';
-    h += '<div class="wadd"><input id="wq" type="text" inputmode="search" autocomplete="off" ' +
-      'placeholder="티커 또는 이름 (예: ' + (market === 'kr' ? '005930, 삼성전자' : 'AAPL, 엔비디아') + ')" value="' + esc(st.query) + '">' +
-      '<div class="ac" id="wac" hidden></div></div>';
-    if (st.note) h += '<div class="note ' + (st.probe && st.probe.ok ? 'ok' : 'warn') + '">' + esc(st.note) + '</div>';
-
-    if (!watch.length) {
-      h += '<div class="empty" style="padding:18px 0">아직 담은 종목이 없습니다. 위 칸에 티커를 넣으면 자동으로 시세가 붙습니다.</div>';
-    } else {
-      var wrows = watch.map(function (it) {
-        var q = Mkt.quote(it.sym);
-        var lk = Mkt.look(it.sym, basis);
-        return { it: it, q: q, lk: lk };
-      });
-      h += '<div class="tbl-wrap lstwrap" style="margin-top:8px"><table class="mkt fixed lst wlst"><thead><tr>' +
-        '<th class="nm c-name">종목</th><th class="c-price">가격</th><th class="c-chg">등락</th>' +
-        '<th class="c-cap">시가총액</th><th class="c-vol">거래량</th>' +
-        '<th class="hcell act c-heart" scope="col">관심</th></tr></thead><tbody>';
-      wrows.forEach(function (r, i) {
-        var sym = r.it.sym, cur = r.q ? r.q.cur : (market === 'kr' ? 'KRW' : 'USD');
-        var price = r.lk ? r.lk.price : null;
-        var c = r.lk ? r.lk.chg : null;
-        var wname = dispName({ sym: sym, market: market, name: (r.q && (r.q.name || r.q.desc)) || r.it.name || '' });
-        h += '<tr class="row" data-stock="' + esc(sym) + '">' +
-          '<td class="nm c-name">' + nameSpans(wname, sym, 0) + '</td>' +
-          '<td class="c-price">' + px(price, cur) + '</td>' +
-          '<td class="c-chg">' + chg(c, market) + '</td>' +
-          '<td class="c-cap">' + (r.q ? Mkt.capShort(r.q.mcap, cur) : '—') + '</td>' +
-          '<td class="vol c-vol">' + (r.lk ? Mkt.vol(r.lk.vol) : '—') + '</td>' +
-          '<td class="hcell act c-heart" style="white-space:nowrap">' +
-            '<button class="x" type="button" data-up="' + esc(sym) + '" title="위로" aria-label="' + esc(sym) + ' 위로">▲</button>' +
-            '<button class="x" type="button" data-down="' + esc(sym) + '" title="아래로" aria-label="' + esc(sym) + ' 아래로">▼</button>' +
-            heartBtn(sym, (r.q && r.q.name) || r.it.name || sym) +
-          '</td></tr>';
-        if (r.lk && r.lk.note && r.lk.session !== 'regular') {
-          h += '<tr><td colspan="6" class="note" style="border:none;padding:0 6px 6px">' +
-            esc(r.lk.note) + (r.lk.at ? ' · ' + Mkt.time(r.lk.at) : '') + '</td></tr>';
-        }
-      });
-      h += '</tbody></table></div>';
+    /* ② 보유 및 관심 종목 — r2 컨테이너 형식 그대로(차트 6칸만 제외, 우리 보유 정보는 끝에 덧붙임) */
+    var hwView = S.get('mkt.hwView', 'all');
+    if (['all', 'held', 'watch'].indexOf(hwView) < 0) hwView = 'all';
+    var hList = S.get('holdings.' + market, []);
+    if (Object.prototype.toString.call(hList) !== '[object Array]') hList = [];
+    function keyOf(sym) { return String(sym || '').toUpperCase().replace(/\.(KS|KQ)$/, ''); }
+    var heldMap = {};
+    hList.forEach(function (r) { if (r && r.sym && keyOf(r.sym) !== 'CASH') heldMap[keyOf(r.sym)] = r; });
+    var heldRows = hList.filter(function (r) { return r && r.sym && keyOf(r.sym) !== 'CASH'; });
+    var heldValue = 0;
+    function symPrice(sym) {
+      var lk = Mkt.look(sym, basis);
+      if (lk && lk.price !== null && lk.price !== undefined) return lk.price;
+      var q = Mkt.quote(sym);
+      return q && q.regPrice !== null && q.regPrice !== undefined ? q.regPrice : null;
     }
-    h += '<div class="note">가격은 ' + (basis === 'after' ? '프리마켓 기준(장외 체결이 없으면 —)' : '정규장 기준') +
-      '입니다. 값마다 출처와 시각을 함께 적습니다 — ' + esc(Mkt.liveText()) + '</div>';
+    heldRows.forEach(function (r) { var p2 = symPrice(r.sym); if (p2) heldValue += p2 * (Number(r.qty) || 0); });
+
+    /* 30일 거래량·기간 수익률은 봉 자료에서 낸다 — 처음 한 번만 받는다. */
+    if (!Mkt.candles && Mkt.loadCandles) Mkt.loadCandles().then(function () { if (st.market === market) home(view); }).catch(function () {});
+    function barsOf(sym, weekly) {
+      var c = Mkt.candles;
+      if (!c) return null;
+      var src = weekly ? c.weekly : c.symbols;
+      if (!src) return null;
+      return src[keyOf(sym)] || src[sym] || src[String(sym).toUpperCase()] || null;
+    }
+    function returnOver(bars, n) {
+      if (!bars || bars.length < 2) return null;
+      var cut = bars.slice(-n);
+      if (cut.length < 2) return null;
+      var a = Number(cut[0][4]), b2 = Number(cut[cut.length - 1][4]);
+      return a > 0 ? (b2 / a - 1) * 100 : null;
+    }
+    function periodReturn(sym, key) {
+      var q = Mkt.quote(sym);
+      var raw = (q && q.raw) || null;
+      if (key === 'w1' && raw && raw.perfW !== undefined && raw.perfW !== null) return Number(raw.perfW);
+      if (key === 'm1' && raw && raw.perfM !== undefined && raw.perfM !== null) return Number(raw.perfM);
+      if (key === 'y1' && raw && raw.perfY !== undefined && raw.perfY !== null) return Number(raw.perfY);
+      var dayBars = barsOf(sym, false), weekBars = barsOf(sym, true);
+      if (key === 'w1') return returnOver(dayBars, 5);
+      if (key === 'w2') return returnOver(dayBars, 10);
+      if (key === 'm1') return returnOver(dayBars, 21);
+      if (key === 'm3') return returnOver(dayBars, 63);
+      if (key === 'm6') return returnOver(dayBars, 126);
+      if (key === 'y1') return returnOver(dayBars, 252);
+      if (key === 'y2') return returnOver(weekBars, 104);
+      if (key === 'y3') return returnOver(weekBars, 156);
+      if (key === 'y5') return returnOver(weekBars, 260);
+      return null;   /* 10년 — 자료 없음 */
+    }
+    /* 1년차트 칸 — 봉 자료의 최근 1년 종가를 칸 안의 작은 선으로. 자료가 없으면 —. */
+    function spark1y(sym) {
+      var bars = barsOf(sym, false);
+      if (!bars || bars.length < 2) return null;
+      var cut = bars.slice(-252);
+      var vals = cut.map(function (b) { return Number(b[4]); });
+      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+      var W = 96, H = 28, pad = 1;
+      var span = (mx - mn) || 1;
+      var pts = vals.map(function (v, i) {
+        var x = pad + i / (vals.length - 1) * (W - pad * 2);
+        var y = H - pad - (v - mn) / span * (H - pad * 2);
+        return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+      }).join('');
+      var up = vals[vals.length - 1] >= vals[0];
+      return '<svg class="hw-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" aria-hidden="true">' +
+        '<path d="' + pts + '" fill="none" stroke="' + (up ? '#43b795' : '#e2808f') + '" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    }
+
+    var PERIODS = [['w1', '1주'], ['w2', '2주'], ['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년'],
+      ['y2', '2년'], ['y3', '3년'], ['y5', '5년'], ['y10', '10년']];
+
+    h += '<section class="panel hw-panel">' +
+      '<div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +
+      '<div class="note" style="margin-top:2px">구분(보유/관심)·종목코드만 적으면 이름·시장·통화가 자동으로 채워집니다. 국내는 6자리, 미국은 티커입니다.</div>' +
+      '<div class="hw-tool">' +
+        '<button class="btn sm" type="button" id="hwAdd">+ 종목 추가</button>' +
+        '<label class="hw-viewl">보기 <select id="hwViewSel">' +
+          [['all', '전체'], ['held', '보유'], ['watch', '관심']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (hwView === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') + '</select></label>' +
+          '<span class="hw-count">' + (hwView === 'all' ? (heldRows.length + watch.length) : (hwView === 'held' ? heldRows.length : watch.length)) + '종목</span>' +
+      '</div>' +
+      '<div class="note" style="margin-top:2px">' + esc(Mkt.liveText()) + '</div>' +
+      '<div class="wadd" id="hwAddBox"' + (st.query ? '' : ' hidden') + '><input id="wq" type="text" inputmode="search" autocomplete="off" ' +
+        'placeholder="티커 또는 이름 (예: ' + (market === 'kr' ? '005930, 삼성전자' : 'AAPL, 엔비디아') + ')" value="' + esc(st.query) + '">' +
+        '<div class="ac" id="wac" hidden></div></div>';
+    if (st.note) h += '<div class="note ' + (st.probe && st.probe.ok ? 'ok' : 'warn') + '">' + esc(st.note) + '</div>';
+    h += '<div class="note hw-tip">→ 표가 넓습니다. 오른쪽으로 넘기면 52주·기간 수익률까지 모두 보입니다.</div>';
+
+    function hwRow(o) {
+      var sym = o.sym;
+      var q = Mkt.quote(sym);
+      var lk = Mkt.look(sym, basis);
+      var price = lk ? lk.price : null;
+      var c = lk ? lk.chg : null;
+      var held = heldMap[keyOf(sym)];
+      var cur = (q && q.cur) || (market === 'kr' ? 'KRW' : 'USD');
+      var raw = (q && q.raw) || null;
+      var hi = raw && raw.high52, lo = raw && raw.low52;
+      var qty = held ? (Number(held.qty) || 0) : null;
+      var avg = held ? (Number(held.avg) || 0) : 0;
+      var val = (held && price) ? price * qty : null;
+      var wgt = (val !== null && heldValue > 0) ? val / heldValue * 100 : null;
+      var nm = dispName({ sym: sym, market: market, name: (q && (q.name || q.desc)) || o.name || '' });
+      var periodCells = PERIODS.map(function (pp) {
+        var v = periodReturn(sym, pp[0]);
+        return '<td class="mono">' + (v === null ? '<span class="dim">—</span>' : F.pct(v, 1)) + '</td>';
+      }).join('');
+      return '<tr class="row hw-tr" data-stock="' + esc(sym) + '">' +
+        '<td class="hw-kind"><span class="badge ' + (held ? 'blue' : 'grey') + '">' + (held ? '보유' : '관심') + '</span></td>' +
+        '<td class="hw-code mono">' + esc(sym) + '</td>' +
+        '<td class="nm hw-name">' + nameSpans(nm, sym, 0) + '</td>' +
+        '<td class="hw-edit">' +
+          '<button class="btn sm ghost" type="button" data-hw-edit="' + esc(sym) + '">수정</button>' +
+          (held
+            ? '<button class="btn sm ghost" type="button" data-hw-rmhold="' + esc(sym) + '">삭제</button>'
+            : '<button class="btn sm ghost" type="button" data-hw-del="' + esc(sym) + '">삭제</button>') +
+        '</td>' +
+        '<td class="hw-dim">' + (market === 'kr' ? '국내' : '미국') + '</td>' +
+        '<td class="hw-dim">' + (cur === 'KRW' ? '원' : '달러') + '</td>' +
+        '<td class="mono">' + px(price, cur) +
+          (market === 'kr' ? '<span class="hw-note">시간외 포함</span>' : '') +
+          (held && held.priceSrc === 'manual' ? '<span class="hw-note">직접입력</span>' : '') + '</td>' +
+        '<td class="mono">' + chg(c, market) + '</td>' +
+        '<td class="mono">' + (hi && price ? F.pct((price / hi - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="mono">' + (lo && price ? F.pct((price / lo - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="hw-sparkcell">' + (spark1y(sym) || '<span class="dim">—</span>') + '</td>' +
+        '<td class="mono">' + (hi ? px(hi, cur) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="mono">' + (lo ? px(lo, cur) : '<span class="dim">—</span>') + '</td>' +
+        periodCells +
+        '<td class="mono hw-ours">' + (qty === null ? '<span class="dim">—</span>' : F.int(qty) + '주') + '</td>' +
+        '<td class="mono hw-ours">' + (held && avg > 0 ? px(avg, cur) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="mono hw-ours">' + (val === null ? '<span class="dim">—</span>' : px(val, cur)) + '</td>' +
+        '<td class="mono hw-ours">' + (wgt === null ? '<span class="dim">—</span>' : F.num(wgt, 1) + '%') + '</td>' +
+        '</tr>';
+    }
+    var rowsOut = [];
+    if (hwView !== 'watch') heldRows.forEach(function (r) { rowsOut.push(hwRow({ sym: r.sym, name: r.name })); });
+    if (hwView !== 'held') watch.filter(function (x) { return !heldMap[keyOf(x.sym)]; }).forEach(function (x) { rowsOut.push(hwRow(x)); });
+    if (rowsOut.length) {
+      h += '<div class="tbl-wrap hw-wrap"><table class="mkt fixed hw-tbl"><thead><tr>' +
+        '<th class="hw-kind">구분</th><th>종목코드</th><th class="nm hw-name">종목명</th><th class="hw-edit">수정·삭제</th>' +
+        '<th>시장</th><th>통화</th><th>현재가</th><th>전일대비</th><th>고점대비 하락</th><th>저점대비 상승</th><th>1년차트</th>' +
+        '<th>52주 최고가</th><th>52주 최저가</th>' +
+        PERIODS.map(function (pp) { return '<th>' + pp[1] + '</th>'; }).join('') +
+        '<th class="hw-ours">수량</th><th class="hw-ours">평단</th><th class="hw-ours">평가금액</th><th class="hw-ours">비중</th>' +
+        '</tr></thead><tbody>' + rowsOut.join('') + '</tbody></table></div>';
+      h += '<div class="note">행을 누르면 종목 상세가 열립니다. 기간 수익률은 1주·1개월·1년은 스냅샷 값, 나머지는 봉 자료로 계산하며 자료가 없는 칸은 —입니다. ' +
+        '1년차트는 칸 안의 최근 1년 종가(봉 자료가 없으면 —)입니다. 오른쪽 네 칸(수량·평단·평가금액·비중)은 보유 종목만 채웁니다.</div>';
+    } else {
+      h += '<div class="empty" style="padding:14px 0">' + (watch.length || heldRows.length ? '이 보기에 해당하는 종목이 없습니다.' :
+        '아직 담은 종목이 없습니다. <b>+ 종목 추가</b>로 티커나 이름을 넣어 보세요.') + '</div>';
+    }
+    h += '<div class="note">가격은 ' + (basis === 'after' ? '프리마켓 기준(장외 체결이 없으면 —)' : '정규장 기준') + '입니다. ' + esc(Mkt.liveText()) + '</div>';
     h += '</section>';
 
     /* ③ 마켓맵 */
@@ -365,6 +477,7 @@
     view.innerHTML = h;
     bindTop(view, true);
     bindWatch(view);
+    bindHw(view);
     bindHomeRows(view);
     bindSparkRanges(view, market, basis);
     bindHearts(view);
@@ -901,6 +1014,156 @@
     if (el) el.scrollIntoView({ block: 'start' });
   }
 
+  /* 관심 종목 수정 — 이름과 구분(관심/보유)을 고친다(r2 수정 시트 자리). */
+  function openHwEdit(sym, view) {
+    var key = keyOfM(sym);
+    var wl = Mkt.watch(st.market);
+    var it = null;
+    wl.forEach(function (x) { if (keyOfM(x.sym) === key) it = x; });
+    var nm = (it && it.name) || (Mkt.quote(sym) || {}).name || sym;
+    var host = document.getElementById('view');
+    var prev = document.getElementById('hwEditOv');
+    if (prev) prev.remove();
+    var ov = document.createElement('div');
+    ov.className = 'reb-ov';
+    ov.id = 'hwEditOv';
+    ov.innerHTML = '<div class="reb-sheet" role="dialog" aria-modal="true" aria-labelledby="hwEditTitle">' +
+      '<div class="reb-sheet-h"><h3 id="hwEditTitle">관심 종목 수정</h3>' +
+      '<button type="button" class="reb-x" data-close="1" aria-label="닫기">✕</button></div>' +
+      '<div class="reb-sheet-b">' +
+        '<label class="reb-lb" for="hwEditName">이름</label>' +
+        '<input id="hwEditName" class="reb-find" value="' + esc(nm) + '">' +
+        '<label class="reb-lb" for="hwEditKind" style="margin-top:10px">구분</label>' +
+        '<select id="hwEditKind" class="reb-find"><option value="watch">관심</option><option value="hold">보유로 옮기기</option></select>' +
+        '<div class="row" style="margin-top:12px"><button class="btn ghost" type="button" data-close="1">취소</button>' +
+        '<button class="btn primary" type="button" id="hwEditOk">저장</button></div>' +
+        '<p class="note">보유로 옮기면 수량·평단은 리밸런싱 표에서 넣습니다. 현재가 직접 입력은 증시 종목 상세에서 합니다.</p>' +
+      '</div></div>';
+    host.appendChild(ov);
+    function close() { ov.remove(); }
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || (e.target.closest && e.target.closest('[data-close]'))) close();
+    });
+    ov.querySelector('#hwEditOk').addEventListener('click', function () {
+      var clean = String(ov.querySelector('#hwEditName').value || '').trim();
+      var kind = ov.querySelector('#hwEditKind').value;
+      if (!clean) { toast('이름을 넣어 주세요.'); return; }
+      Mkt.setWatch(st.market, Mkt.watch(st.market).map(function (x) {
+        return keyOfM(x.sym) === key ? { sym: x.sym, name: clean } : x;
+      }));
+      if (kind === 'hold') {
+        var list = S.get('holdings.' + st.market, []);
+        if (Object.prototype.toString.call(list) !== '[object Array]') list = [];
+        if (!list.some(function (r) { return keyOfM(r.sym) === key; })) {
+          var q = Mkt.quote(sym);
+          list.push({
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+            sym: sym, name: clean, qty: 0, avg: 0,
+            price: q && q.regPrice !== null && q.regPrice !== undefined ? q.regPrice : null,
+            target: 0, priceSrc: 'auto'
+          });
+          S.set('holdings.' + st.market, list);
+          if (st.market !== 'kr') S.set('holdings', list);
+        }
+        Mkt.removeWatch(st.market, sym);
+        toast(clean + '을(를) 보유로 옮겼습니다 — 수량·평단은 리밸런싱에서 넣습니다.');
+      } else {
+        toast('이름을 저장했습니다.');
+      }
+      close();
+      home(document.getElementById('view'));
+    });
+  }
+
+  /* 보유 및 관심 종목 — 종목 추가·보기·수정/삭제·보유로 옮기기 */
+  /* 국내 .KS/.KQ 표기를 떼고 같은 종목인지 비교하는 열쇠 */
+  function keyOfM(sym) { return String(sym || '').toUpperCase().replace(/\.(KS|KQ)$/, ''); }
+
+  function bindHw(view) {
+    var addBtn = view.querySelector('#hwAdd');
+    if (addBtn) addBtn.addEventListener('click', function () {
+      var box = view.querySelector('#hwAddBox');
+      if (box) box.removeAttribute('hidden');
+      var inp = view.querySelector('#wq');
+      if (inp) { try { inp.focus(); } catch (e) {} }
+    });
+    var vsel = view.querySelector('#hwViewSel');
+    if (vsel) vsel.addEventListener('change', function () {
+      S.set('mkt.hwView', this.value);
+      home(view);
+    });
+    view.querySelectorAll('[data-hw-edit]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var sym = b.getAttribute('data-hw-edit');
+        var key = keyOfM(sym);
+        var list = S.get('holdings.' + st.market, []);
+        if (Object.prototype.toString.call(list) !== '[object Array]') list = [];
+        var held = list.some(function (r) { return keyOfM(r.sym) === key; });
+        if (held) {
+          toast('수량·평단·목표 비중은 리밸런싱 표에서 그 줄을 눌러 고칩니다.');
+          location.hash = '#/rebalance';
+          return;
+        }
+        openHwEdit(sym);
+      });
+    });
+    view.querySelectorAll('[data-hw-rmhold]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var sym = b.getAttribute('data-hw-rmhold');
+        confirmBox({ title: '보유에서 뺄까요?', body: sym + ' 줄을 보유에서 지웁니다. 관심 목록에는 그대로 남습니다.', ok: '지운다' }, function () {
+          var list = S.get('holdings.' + st.market, []);
+          if (Object.prototype.toString.call(list) !== '[object Array]') list = [];
+          list = list.filter(function (r) { return keyOfM(r.sym) !== keyOfM(sym); });
+          S.set('holdings.' + st.market, list);
+          if (st.market !== 'kr') S.set('holdings', list);
+          toast('보유에서 뺐습니다.');
+          home(view);
+        });
+      });
+    });
+    view.querySelectorAll('[data-hw-hold]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var sym = b.getAttribute('data-hw-hold');
+        var nm = b.getAttribute('data-nm') || '';
+        var list = S.get('holdings.' + st.market, []);
+        if (Object.prototype.toString.call(list) !== '[object Array]') list = [];
+        if (list.some(function (r) { return keyOfM(r.sym) === keyOfM(sym); })) { toast('이미 보유에 있습니다.'); return; }
+        var q = Mkt.quote(sym);
+        list.push({
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          sym: sym, name: nm, qty: 0, avg: 0,
+          price: q && q.regPrice !== null && q.regPrice !== undefined ? q.regPrice : null,
+          target: 0, priceSrc: 'auto'
+        });
+        S.set('holdings.' + st.market, list);
+        if (st.market !== 'kr') S.set('holdings', list);
+        Mkt.removeWatch(st.market, sym);
+        toast(nm + '을(를) 보유로 옮겼습니다 — 수량·평단은 리밸런싱에서 넣습니다.');
+        home(view);
+      });
+    });
+    view.querySelectorAll('[data-hw-trade]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (window.Views && Views.prefillJournal) {
+          Views.prefillJournal({ sym: b.getAttribute('data-hw-trade'), name: b.getAttribute('data-nm') || '', market: st.market });
+        }
+        location.hash = '#/journal';
+      });
+    });
+    view.querySelectorAll('[data-hw-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        Mkt.removeWatch(st.market, b.getAttribute('data-hw-del'));
+        toast('관심 목록에서 뺐습니다.');
+        home(view);
+      });
+    });
+  }
+
   function bindHomeRows(view) {
     view.querySelectorAll('[data-candles]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -1061,6 +1324,44 @@
         '<span>52주 최저 ' + Mkt.cur(raw.low52, cur) + '</span><span>52주 최고 ' + Mkt.cur(raw.high52, cur) + '</span></div>';
     }
     h += '</section>';
+
+    /* 보유·최근 거래 — 관심종목 표에서 이 상세로 들어왔을 때 바로 보이게(없으면 그리지 않는다) */
+    (function () {
+      var mk = (market === 'kr') ? 'kr' : 'us';
+      var hlist2 = S.get('holdings.' + mk, []);
+      if (Object.prototype.toString.call(hlist2) !== '[object Array]') hlist2 = [];
+      var key2 = String(sym).toUpperCase().replace(/\.(KS|KQ)$/, '');
+      var hold2 = null;
+      hlist2.forEach(function (r) { if (r && String(r.sym || '').toUpperCase().replace(/\.(KS|KQ)$/, '') === key2) hold2 = r; });
+      var jl = S.get('journal', []);
+      if (Object.prototype.toString.call(jl) !== '[object Array]') jl = [];
+      var tr2 = jl.filter(function (t) { return String(t.sym || '').toUpperCase() === key2; })
+        .sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); }).slice(0, 3);
+      if (!hold2 && !tr2.length) return;
+      h += '<section class="panel"><div class="card-h"><h2>보유·최근 거래</h2>' +
+        '<span class="right"><span class="src">리밸런싱·기록에서 가져옴</span></span></div><div class="kv">';
+      if (hold2) {
+        var qty2 = Number(hold2.qty) || 0;
+        var avg2 = Number(hold2.avg) || 0;
+        var val2 = (lk && lk.price ? lk.price : 0) * qty2;
+        var pl2 = val2 - avg2 * qty2;
+        h += kv('보유 수량', F.int(qty2) + '주') +
+          kv('평단', avg2 > 0 ? Mkt.cur(avg2, cur) : '—') +
+          kv('평가금액', Mkt.cur(val2, cur)) +
+          kv('손익', (pl2 >= 0 ? '+' : '') + Mkt.cur(pl2, cur) + (avg2 > 0 && lk && lk.price ? ' (' + F.pct((lk.price / avg2 - 1) * 100, 1) + ')' : ''));
+      }
+      h += '</div>';
+      if (tr2.length) {
+        h += '<div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>날짜</th><th>구분</th><th>수량</th><th>단가</th><th>증권사 · 계좌</th></tr></thead><tbody>' +
+          tr2.map(function (t) {
+            return '<tr><td class="mono">' + F.day(t.date) + '</td><td>' + esc(t.side) + '</td>' +
+              '<td class="mono">' + F.int(t.qty) + '</td><td class="mono">' + Mkt.cur(t.price, cur) + '</td>' +
+              '<td>' + esc([t.broker, t.account].filter(Boolean).join(' · ') || '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div><div class="note">최근 3건 · 전체는 <a href="#/journal">기록</a> 탭</div>';
+      }
+      if (hold2) h += '<div class="note"><a href="#/rebalance">리밸런싱 표</a>에서 수량·평단·목표 비중을 고칩니다.</div>';
+      h += '</section>';
+    })();
 
     h += '<section class="panel"><div class="card-h"><h2>캔들 차트</h2><span class="right"><span class="src" id="cspan">일봉</span></span></div>';
     h += '<div class="mkt-tabs mini" id="cspans">' +

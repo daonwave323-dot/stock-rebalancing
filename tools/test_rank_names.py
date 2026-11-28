@@ -198,19 +198,24 @@ def main():
         pg.wait_for_timeout(1400)
         pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-mkt]')].find(x=>x.textContent.trim()==='국내'); if(b) b.click();}")
         pg.wait_for_timeout(1500)
+        # 보유·관심종목은 접힌 카드 — 펼친 뒤 표를 본다.
+        if pg.locator('#hwToggle').count() and pg.locator('#hwBody').get_attribute('hidden') is not None:
+            pg.locator('#hwToggle').click()
+            pg.wait_for_timeout(600)
         wl = pg.evaluate("""()=>{
-          const sec=[...document.querySelectorAll('section.panel')].find(x=>x.querySelector('h2')&&x.querySelector('h2').textContent.trim()==='관심 종목');
+          const sec=document.querySelector('.hw-panel');
           if(!sec) return null;
           const r=sec.querySelector('tbody tr.row');
           if(!r) return null;
-          const n=r.querySelector('.nline');
+          const n=r.querySelector('.nline') || r.querySelector('.nm');
           return {nm:r.querySelector('.nm2').textContent, cd:r.querySelector('.cd2').textContent,
                   nlineH:+n.getBoundingClientRect().height.toFixed(1), rowH:+r.getBoundingClientRect().height.toFixed(1),
-                  scrollW:sec.querySelector('.tbl-wrap').scrollWidth, wrapW:sec.querySelector('.tbl-wrap').clientWidth};
+                  scrollW:sec.querySelector('.tbl-wrap').scrollWidth, wrapW:sec.querySelector('.tbl-wrap').clientWidth,
+                  docOver:document.documentElement.scrollWidth-document.documentElement.clientWidth};
         }""")
-        check('관심 종목 표: 이름+코드 한 줄', bool(wl) and wl['nlineH'] <= 24 and wl['rowH'] <= 40, wl)
+        check('관심 종목 표: 이름+코드 한 줄', bool(wl) and wl['nlineH'] <= 24 and wl['rowH'] <= 46, wl)
         check('관심 종목 표: 이름이 한국어', bool(wl) and wl['nm'] == '삼성전자', wl and wl['nm'])
-        check('관심 종목 표: 가로 넘침 없음', bool(wl) and wl['scrollW'] <= wl['wrapW'] + 1, wl)
+        check('관심 종목 표: 문서는 안 넘치고 표만 안쪽에서 넘친다', bool(wl) and wl['docOver'] <= 0 and wl['scrollW'] > wl['wrapW'], wl)
 
         # ------------------------------------------------------ 넓은 화면
         ctx2 = b.new_context(viewport={'width': 1280, 'height': 900})

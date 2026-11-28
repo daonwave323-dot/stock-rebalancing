@@ -60,6 +60,11 @@ def main():
         check('증시: 지수 값 존재', '—' not in pg.locator('.idx-cell').first.inner_text().split('\n')[1])
         check('증시: 마켓맵 캔버스', pg.locator('#mapbox canvas').count() == 1)
         check('증시: 순위 표', pg.locator('table.mkt').count() >= 2)
+        # 보유·관심종목은 접힌 카드 — 펼쳐서 확인한다.
+        if pg.locator('#hwToggle').count():
+            if pg.locator('#hwBody').get_attribute('hidden') is not None:
+                pg.locator('#hwToggle').click()
+                pg.wait_for_timeout(500)
         check('증시: 관심 종목 기본값(TQQQ)', 'TQQQ' in pg.inner_text('body'))
         # 지수 미니 차트 기간 전환 — 1개월·3개월·6개월·1년, 기본 3개월
         srg = pg.evaluate("""(()=>({b:[...document.querySelectorAll('[data-spark-range]')].map(x=>x.textContent.trim()),
@@ -100,6 +105,9 @@ def main():
         check('뒤로 → 증시 홈', pg.locator('.idx-cell').count() >= 5)
 
         # ---------------------------------------------------------- 티커 자동 검색
+        if pg.locator('#hwAdd').count():
+            pg.locator('#hwAdd').click()
+            pg.wait_for_timeout(250)
         pg.fill('#wq', 'NVDA')
         pg.wait_for_timeout(500)
         ac = pg.locator('#wac button').count()
@@ -108,7 +116,8 @@ def main():
         pg.wait_for_timeout(1200)
         body = pg.inner_text('body')
         check('티커 추가 후 행', 'NVDA' in body)
-        check('추가 직후 시세 채워짐', pg.locator('table.mkt tr.row').first.locator('td').nth(1).inner_text() not in ('', '—'))
+        hw_row = pg.locator('.hw-tbl tr.row').first.inner_text() if pg.locator('.hw-tbl tr.row').count() else ''
+        check('추가 직후 시세 채워짐', ('$' in hw_row or '원' in hw_row) and '—' not in hw_row.split('\t')[0], hw_row[:80])
 
         # 새로고침 후 유지
         pg.reload()
@@ -116,6 +125,9 @@ def main():
         check('새로고침 후 관심 종목 유지', 'NVDA' in pg.inner_text('body'))
 
         # 잘못된 티커
+        if pg.locator('#hwAdd').count():
+            pg.locator('#hwAdd').click()
+            pg.wait_for_timeout(250)
         pg.fill('#wq', 'ZZZZQQ')
         pg.wait_for_timeout(500)
         pg.locator('#wac button').first.click()
@@ -129,7 +141,7 @@ def main():
         check('순위 시총 정렬', 'on' in (pg.locator('[data-sort="cap"]').first.get_attribute('class') or ''))
 
         # 시가총액 단위
-        caps = pg.inner_text('table.mkt')
+        caps = pg.locator('table.mkt').last.inner_text()
         check('시총 단위(조 달러/조원)', ('조 달러' in caps) or ('조원' in caps), caps[:80].replace('\n', ' '))
 
         # ---------------------------------------------------------- 마켓맵 섹터 → 업종 → 종목
