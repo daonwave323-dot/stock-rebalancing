@@ -303,9 +303,6 @@
       if (key === 'm3') return returnOver(dayBars, 63);
       if (key === 'm6') return returnOver(dayBars, 126);
       if (key === 'y1') return returnOver(dayBars, 252);
-      if (key === 'y2') return returnOver(weekBars, 104);
-      if (key === 'y3') return returnOver(weekBars, 156);
-      if (key === 'y5') return returnOver(weekBars, 260);
       return null;
     }
     /* 1년차트 칸 — 봉 자료의 최근 1년 종가를 칸 안의 작은 선으로. 자료가 없으면 —. */
@@ -327,8 +324,7 @@
         '<path d="' + pts + '" fill="none" stroke="' + (up ? '#43b795' : '#e2808f') + '" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     }
 
-    var PERIODS = [['w1', '1주'], ['w2', '2주'], ['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년'],
-      ['y2', '2년'], ['y3', '3년'], ['y5', '5년']];
+    var PERIODS = [['w1', '1주'], ['w2', '2주'], ['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년']];
 
     h += '<section class="panel hw-panel">' +
       '<div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +
@@ -377,8 +373,6 @@
             ? '<button class="btn sm ghost" type="button" data-hw-rmhold="' + esc(sym) + '">삭제</button>'
             : '<button class="btn sm ghost" type="button" data-hw-del="' + esc(sym) + '">삭제</button>') +
         '</td>' +
-        '<td class="hw-dim">' + (market === 'kr' ? '국내' : '미국') + '</td>' +
-        '<td class="hw-dim">' + (cur === 'KRW' ? '원' : '달러') + '</td>' +
         '<td class="mono">' + px(price, cur) +
           (market === 'kr' ? '<span class="hw-note">시간외 포함</span>' : '') +
           (held && held.priceSrc === 'manual' ? '<span class="hw-note">직접입력</span>' : '') + '</td>' +
@@ -401,7 +395,7 @@
     if (rowsOut.length) {
       h += '<div class="tbl-wrap hw-wrap"><table class="mkt fixed hw-tbl"><thead><tr>' +
         '<th class="hw-kind">구분</th><th>종목코드</th><th class="nm hw-name">종목명</th><th class="hw-edit">수정·삭제</th>' +
-        '<th>시장</th><th>통화</th><th>현재가</th><th>전일대비</th><th>고점대비 하락</th><th>저점대비 상승</th><th>1년차트</th>' +
+        '<th>현재가</th><th>전일대비</th><th>고점대비 하락</th><th>저점대비 상승</th><th>1년차트</th>' +
         '<th>52주 최고가</th><th>52주 최저가</th>' +
         PERIODS.map(function (pp) { return '<th>' + pp[1] + '</th>'; }).join('') +
         '<th class="hw-ours">수량</th><th class="hw-ours">평단</th><th class="hw-ours">평가금액</th><th class="hw-ours">비중</th>' +
