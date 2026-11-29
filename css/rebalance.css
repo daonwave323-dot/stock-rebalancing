@@ -37,19 +37,18 @@
 .reb-sum{margin-top:8px}
 .reb-banner{margin-top:10px;border:1px solid #66333f;background:#3a1e26;color:#f5b3bd;border-radius:10px;padding:7px 10px;font-size:12.5px}
 
-/* --- 프리셋 ------------------------------------------------------------ */
-.reb-preset-tbl{width:100%}
-.reb-preset-tbl th,.reb-preset-tbl td{padding:8px 9px;font-size:12.5px}
-.reb-preset-tbl .reb-p-name{text-align:left;white-space:nowrap}
-.reb-preset-tbl .reb-p-comp{text-align:left;white-space:normal;color:var(--dim);font-size:12px;line-height:1.45}
-.reb-preset-tbl .reb-p-act{text-align:right;white-space:nowrap}
-.reb-preset-tbl .reb-p-act .btn{margin-left:4px}
-@media (max-width:700px){
-  .reb-preset-tbl thead{display:none}
-  .reb-preset-tbl tr{display:block;border-bottom:1px solid var(--line);padding:8px 1px}
-  .reb-preset-tbl td{display:block;text-align:left;border:0;padding:2px 2px}
-  .reb-preset-tbl .reb-p-act{text-align:left;padding-top:6px}
-}
+/* --- 프리셋 가로 바 (종목별 계산 안) ---------------------------------- */
+.reb-preset-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sunken)}
+.reb-preset-lbl{font-size:12px;font-weight:600;color:var(--tx2);white-space:nowrap}
+.reb-preset-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+.reb-pchip{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:999px;background:#1b2130;overflow:hidden}
+.reb-pchip.on{border-color:#4a7ec7;background:#1e3648}
+.reb-pchip-btn{border:0;background:transparent;color:var(--tx2);padding:5px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.reb-pchip.on .reb-pchip-btn{color:#a9cbe4}
+.reb-pchip-btn:hover{color:var(--tx)}
+.reb-pchip-btn em{font-style:normal;font-size:10.5px;color:var(--amber);margin-left:3px}
+.reb-pchip-x{border:0;border-left:1px solid var(--line);background:transparent;color:var(--dim);padding:5px 7px;font:inherit;font-size:11.5px;line-height:1;cursor:pointer}
+.reb-pchip-x:hover{color:var(--tx);background:rgba(255,255,255,.06)}
 
 /* --- 현재 vs 목표 그림 -------------------------------------------------- */
 .reb-fig{margin-top:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}

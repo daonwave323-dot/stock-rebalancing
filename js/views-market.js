@@ -306,7 +306,7 @@
       if (key === 'y2') return returnOver(weekBars, 104);
       if (key === 'y3') return returnOver(weekBars, 156);
       if (key === 'y5') return returnOver(weekBars, 260);
-      return null;   /* 10년 — 자료 없음 */
+      return null;
     }
     /* 1년차트 칸 — 봉 자료의 최근 1년 종가를 칸 안의 작은 선으로. 자료가 없으면 —. */
     function spark1y(sym) {
@@ -328,7 +328,7 @@
     }
 
     var PERIODS = [['w1', '1주'], ['w2', '2주'], ['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년'],
-      ['y2', '2년'], ['y3', '3년'], ['y5', '5년'], ['y10', '10년']];
+      ['y2', '2년'], ['y3', '3년'], ['y5', '5년']];
 
     h += '<section class="panel hw-panel">' +
       '<div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +

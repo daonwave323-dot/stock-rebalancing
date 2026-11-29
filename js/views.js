@@ -1829,29 +1829,32 @@
         '</div>';
     }
 
-    /* ------------------------------------------------ 프리셋 표 */
-    function presetRowsHtml() {
+    /* ------------------------------------------------ 프리셋 가로 칩 */
+    function presetBarHtml() {
       var list = rebPresetList(market);
       var chosen = S.get(rebPNameKey(market), '');
-      if (!list.length) return '<tr><td colspan="4" class="reb-empty-min">저장한 세트가 없습니다. 목표 비중을 정한 뒤 [현재 세트로 저장]을 누르면 여기에 쌓입니다.</td></tr>';
-      return list.map(function (p, i) {
+      var chips = list.map(function (p, i) {
+        var on = chosen === p.name;
         var sum = rebPresetSum(p);
-        var comp = (p.items || []).map(function (x) { return esc(x[0]) + ' ' + (Math.round(Number(x[1]) * 10) / 10) + '%'; }).join(' · ');
-        var nameHtml = '<b>' + esc(p.name) + '</b>' +
-          (p.draft ? ' <span class="badge amber">초안</span>' : '') +
-          (p.base ? ' <span class="note">기본 제공</span>' : ' <span class="note">내 세트</span>') +
-          (chosen === p.name ? ' <span class="badge blue">고른 세트</span>' : '');
-        return '<tr>' +
-          '<td class="reb-p-name">' + nameHtml + '</td>' +
-          '<td class="reb-p-comp">' + comp + ' · 현금 ' + (Math.round((100 - sum) * 10) / 10) + '%</td>' +
-          '<td class="mono' + (Math.abs(sum) > 100.001 ? ' neg' : '') + '">' + F.num(sum, 1) + '%</td>' +
-          '<td class="reb-p-act"><button class="btn sm" type="button" data-preset-act="apply" data-kind="' + (p.base ? 'base' : 'custom') + '" data-idx="' + i + '">불러오기</button>' +
-            (p.base
-              ? '<button class="btn sm ghost" type="button" data-preset-act="del" data-kind="base" data-name="' + esc(p.name) + '">숨기기</button>'
-              : '<button class="btn sm ghost" type="button" data-preset-act="rename" data-kind="custom" data-idx="' + i + '">이름 변경</button>' +
-                '<button class="btn sm ghost" type="button" data-preset-act="del" data-kind="custom" data-idx="' + i + '">삭제</button>') +
-            '</td></tr>';
+        var tip = (p.items || []).map(function (x) { return x[0] + ' ' + (Math.round(Number(x[1]) * 10) / 10) + '%'; }).join(' · ') +
+          ' · 현금 ' + (Math.round((100 - sum) * 10) / 10) + '%';
+        return '<span class="reb-pchip' + (on ? ' on' : '') + '" title="' + esc(tip) + '">' +
+          '<button class="reb-pchip-btn" type="button" data-preset-act="apply" data-kind="' + (p.base ? 'base' : 'custom') + '" data-idx="' + i + '">' +
+            esc(p.name) + (p.draft ? ' <em>초안</em>' : '') +
+          '</button>' +
+          (p.base
+            ? '<button class="reb-pchip-x" type="button" title="숨기기" aria-label="' + esc(p.name) + ' 숨기기" data-preset-act="del" data-kind="base" data-name="' + esc(p.name) + '">×</button>'
+            : '<button class="reb-pchip-x" type="button" title="이름 변경" aria-label="' + esc(p.name) + ' 이름 변경" data-preset-act="rename" data-kind="custom" data-idx="' + i + '">✎</button>' +
+              '<button class="reb-pchip-x" type="button" title="삭제" aria-label="' + esc(p.name) + ' 삭제" data-preset-act="del" data-kind="custom" data-idx="' + i + '">×</button>') +
+          '</span>';
       }).join('');
+      return '<div class="reb-preset-bar" id="rebPresetBar" role="group" aria-label="프리셋">' +
+        '<span class="reb-preset-lbl">프리셋</span>' +
+        '<div class="reb-preset-chips" id="rebPresetBody">' +
+          (chips || '<span class="note">저장된 세트가 없습니다</span>') +
+        '</div>' +
+        '<button class="btn sm ghost" type="button" id="presetSave">+ 현재 세트로 저장</button>' +
+      '</div>';
     }
 
     /* ------------------------------------------------ 표 한 줄 */
@@ -1945,27 +1948,8 @@
       '</div>' +
 
       '<div class="panel">' +
-        '<div class="panel-h"><h2>프리셋</h2><span class="note">목표 비중 세트 · 불러오면 표에 바로 들어갑니다</span>' +
-          '<span class="spacer"></span><button class="btn sm" type="button" id="presetSave">현재 세트로 저장</button></div>' +
-        '<div class="tbl-wrap"><table class="tbl reb-preset-tbl"><thead><tr>' +
-          '<th>세트</th><th>구성</th><th>종목 합계</th><th>동작</th></tr></thead><tbody id="rebPresetBody">' + presetRowsHtml() + '</tbody></table></div>' +
-        '<p class="note">세트 합계(종목 + 현금)는 100%여야 합니다. 기본 제공 세트를 숨겨도 다시 나타나지 않습니다. ' +
-          (market === 'kr' ? '국내 세트는 초안입니다 — 종목·비중을 확인하고 고쳐 쓰세요.' : '미국 세트는 원본 앱 기본값과 같습니다.') + '</p>' +
-      '</div>' +
-
-      '<div class="panel">' +
-        '<div class="panel-h"><h2>현재 비중 vs 목표 비중</h2><span class="note">두 막대는 같은 눈금 — 높이를 그대로 견줍니다</span></div>' +
-        '<div class="reb-fig" id="rebBars"></div>' +
-        '<div class="reb-legend"><span><i class="sw sw-cur"></i>현재 비중</span><span><i class="sw sw-tgt"></i>목표 비중</span>' +
-          '<span class="note">막대 아래 작은 숫자 = 현재 − 목표 (%p)</span></div>' +
-        '<div class="grid g2 reb-donuts">' +
-          '<div class="reb-donut-card"><h3>현재 비중</h3><div id="rebDonutNow"></div><div class="reb-dl" id="rebDlNow"></div></div>' +
-          '<div class="reb-donut-card"><h3>목표 비중</h3><div id="rebDonutTarget"></div><div class="reb-dl" id="rebDlTarget"></div></div>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="panel">' +
         '<div class="panel-h"><h2>종목별 계산</h2><span class="note" id="quoteLine">' + esc(quoteLine) + '</span></div>' +
+        presetBarHtml() +
         '<div class="row reb-tools">' +
           '<button class="btn" type="button" id="rebAdd">＋ 종목 추가</button>' +
           '<button class="btn ghost" type="button" id="fetchPx">시세 자동 조회</button>' +
@@ -2007,6 +1991,17 @@
         '<p class="note">행을 누르면 종목 상세(1년 차트 · 보유 입력 · 최근 거래)가 열립니다. ' +
           (market === 'kr' ? '국장 금액은 만·억 단위로 줄여 적었습니다.' : '미국장 금액은 100달러 미만만 센트까지 적습니다.') + '</p>' +
         '<div id="pxNotice"></div>' +
+      '</div>' +
+
+      '<div class="panel">' +
+        '<div class="panel-h"><h2>현재 비중 vs 목표 비중</h2><span class="note">두 막대는 같은 눈금 — 높이를 그대로 견줍니다</span></div>' +
+        '<div class="reb-fig" id="rebBars"></div>' +
+        '<div class="reb-legend"><span><i class="sw sw-cur"></i>현재 비중</span><span><i class="sw sw-tgt"></i>목표 비중</span>' +
+          '<span class="note">막대 아래 작은 숫자 = 현재 − 목표 (%p)</span></div>' +
+        '<div class="grid g2 reb-donuts">' +
+          '<div class="reb-donut-card"><h3>현재 비중</h3><div id="rebDonutNow"></div><div class="reb-dl" id="rebDlNow"></div></div>' +
+          '<div class="reb-donut-card"><h3>목표 비중</h3><div id="rebDonutTarget"></div><div class="reb-dl" id="rebDlTarget"></div></div>' +
+        '</div>' +
       '</div>' +
 
       '<div class="panel">' +
