@@ -1000,8 +1000,8 @@
   .sj-hero-head{display:flex;align-items:center;gap:9px;padding:15px 16px 9px;
     font-family:var(--serif);font-size:19px;font-weight:700;color:var(--sj-green3);letter-spacing:-.01em;line-height:1.3}
   .sj-hero-head::after{content:"";flex:1 1 auto;height:1px;background:linear-gradient(90deg,#DCC49A,rgba(220,196,154,0))}
-  .sj-hero-media{position:relative;display:block;height:172px;overflow:hidden;background:#EDE0C2}
-  .sj-hero-media img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 32%}
+  .sj-hero-media{position:relative;display:block;overflow:hidden;background:#EDE0C2}
+  .sj-hero-media img{display:block;width:100%;height:auto}
   .sj-hero-media::after{content:"";position:absolute;inset:0;pointer-events:none;
     background:linear-gradient(180deg,rgba(248,240,221,0) 52%,rgba(248,240,221,.55) 86%,#F8F0DD 100%)}
   .sj-hero-txt{position:relative;z-index:2;display:block;padding:0 16px 15px}
@@ -1018,7 +1018,7 @@
   @media (min-width:600px){
     .cat[data-layout="A"] .cat-card#sc-sinjeom{border-radius:22px}
     .sj-hero-head{font-size:21px;padding:18px 24px 11px}
-    .sj-hero-media{height:216px}
+    .sj-hero-media img{width:100%;height:auto}
     .sj-hero-txt{padding:0 24px 20px}
     .sj-hero-t{font-size:27px}
     .sj-hero-d{font-size:14px}
@@ -1029,7 +1029,8 @@
     .sj-hero{display:grid;grid-template-columns:1.02fr 1fr;grid-template-areas:"head head" "media txt";
       align-items:stretch}
     .sj-hero-head{grid-area:head}
-    .sj-hero-media{grid-area:media;height:100%;min-height:230px}
+    .sj-hero-media{grid-area:media;min-height:230px}
+    .sj-hero-media img{height:100%;object-fit:cover;object-position:50% 40%}
     .sj-hero-media::after{background:linear-gradient(90deg,rgba(248,240,221,0) 70%,#F8F0DD 100%)}
     .sj-hero-txt{grid-area:txt;align-self:center;padding:6px 30px 22px 26px}
     .sj-hero-t{font-size:30px}
@@ -1313,6 +1314,21 @@
 
   .sj-link{appearance:none;border:0;background:none;padding:0;margin:0;font:inherit;color:var(--gold);
     font-weight:800;text-decoration:underline;text-underline-offset:2px;cursor:pointer;display:inline}
+
+  .sj-result-share{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:11px}
+  .sj-result-share button{appearance:none;font-family:inherit;cursor:pointer;border-radius:11px;padding:13px 8px;
+    font-size:13.5px;font-weight:800;border:1px solid #C9A461;background:#FBF3E0;color:var(--sj-green3)}
+  .sj-result-share button:first-child{background:var(--sj-green);border-color:var(--sj-green3);color:#FBEFD2}
+  .sj-result-share button:active{transform:translateY(1px)}
+
+  .sj-guide{margin:20px 0 0;padding:14px 15px;border-radius:14px;background:#FBF4E4;border:1px solid #E7DBC2}
+  .sj-guide p{display:flex;align-items:center;gap:9px;margin:0;font-size:12.4px;line-height:1.5;color:#5B4E3D}
+  .sj-guide p + p{margin-top:7px}
+  .sj-guide b{flex:0 0 auto;width:18px;height:18px;border-radius:50%;background:#E7D3A5;color:#6B5320;
+    font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+
+  /* 오늘의 신점 칸은 폭 전체 — 배치 A 의 .big 칸 규칙보다 세게 */
+  .cat[data-layout="A"] .cat-card#sc-sinjeom{grid-column:1/-1}
 
 
 </style>
@@ -2194,7 +2210,17 @@
         <button class="sj-b1" id="sj-buy-one" type="button">990원에 긴 풀이 <small>한 장</small></button>
         <button class="sj-b2" id="sj-buy-three" type="button">1,900원에 세 장 조합 풀이 <small>지난 · 지금 · 앞으로</small></button>
       </div>
+      <div class="sj-result-share">
+        <button id="sj-free-share" type="button">공유하기</button>
+        <button id="sj-free-save" type="button">내보내기</button>
+      </div>
       <p class="sj-fine">오늘 고른 카드는 하루 한 장 · 자정에 새로 열립니다</p>
+    </div>
+
+    <div class="sj-guide" id="sj-guide">
+      <p><b>1</b>카드 뭉치를 눌러 부채로 펼칩니다</p>
+      <p><b>2</b>마음에 드는 한 장을 누릅니다</p>
+      <p><b>3</b>사주를 넣으면 그 카드로 긴 풀이가 열립니다</p>
     </div>
 
     <p class="sj-ret" id="sj-ret">처음 보신다면 <button class="sj-link" id="sj-go-input" type="button">사주 진단</button>부터 보셔도 됩니다.<br>카드를 고르는 데는 생년월일이 필요 없습니다.</p>
@@ -7904,7 +7930,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     /* 히어로 = 무료 오늘의 팔자(그림은 2027 카드의 두비), 그 아래 2027 세운 달력(990원 단품) */
     cards: [
       { id: 'btn-start', slot: 'hero', span: 'full' },
-      { id: 'sc-sinjeom', slot: 'big', span: 'half' },
+      { id: 'sc-sinjeom', slot: 'big', span: 'full' },
       { id: 'sc-cal2027', slot: 'small', span: 1 },
       { id: 'sc-dream', slot: 'mid', span: 1 },
       { id: 'sc-worry', slot: 'mid', span: 1 },
@@ -8354,6 +8380,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     $('#sj-slots').hidden = true;
     $$('#sj-slots .sj-frame').forEach((f) => { f.className = 'sj-frame is-empty'; f.innerHTML = '<span>—</span>'; });
     $('#sj-hint').textContent = '카드 뭉치를 누르면 두비가 부채로 펼칩니다';
+    $('#sj-guide').hidden = false;
+    $('#sj-ret').hidden = false;
     $('#sj-cta-row').hidden = false;
     $('#sj-cta').innerHTML = (SJ.mode === 'three' ? '세 장 고르기' : '무료로 한 장 고르기') + ' <b aria-hidden="true">→</b>';
     $('#sj-eyebrow').textContent = SJ.mode === 'three' ? '오늘의 신점 · 세 장 조합' : '오늘의 신점 · 하루 한 장';
@@ -8484,7 +8512,11 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       s.className = 'sj-chip'; s.textContent = k;
       chips.appendChild(s);
     });
+    SJ.report = { kind: 'one', cards: [card] };
     $('#sj-result').hidden = false;
+    $('#sj-guide').hidden = true;
+    $('#sj-ret').hidden = true;
+    sjShareCanvas([card]).then((cv) => { SJ.shareCv = cv; });
   }
 
   /* ── 결제(데모) ─────────────────────────────────────────── */
@@ -8566,13 +8598,35 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     return { a, counts, strongEl, weakEl, sipseongTop, strength, daewoon, sewoon };
   }
 
+  /* 오행 글자 뒤 조사 — 목이/화가 · 목과/화와 · 목으로/화로 · 목을/화를 */
+  function sjJosa(word, kind) {
+    const s = String(word || '');
+    const c = s.charCodeAt(s.length - 1);
+    const jong = (c >= 0xAC00 && c <= 0xD7A3) ? (c - 0xAC00) % 28 : 0;
+    if (kind === 'ga') return jong ? '이' : '가';
+    if (kind === 'wa') return jong ? '과' : '와';
+    if (kind === 'reul') return jong ? '을' : '를';
+    return (jong === 0 || jong === 8) ? '로' : '으로';   /* ㄹ받침은 '로' */
+  }
+
   function sjFill(t, B) {
-    return String(t || '')
+    const dw = B.daewoon || B.strongEl;
+    let out = String(t || '');
+    out = out.replace(/\{strong_element\}가/g, B.strongEl + sjJosa(B.strongEl, 'ga'))
+      .replace(/\{weak_element\}가/g, B.weakEl + sjJosa(B.weakEl, 'ga'))
+      .replace(/\{sewoon_element\}가/g, B.sewoon + sjJosa(B.sewoon, 'ga'))
+      .replace(/\{daewoon_element\}가/g, dw + sjJosa(dw, 'ga'))
+      .replace(/\{daewoon_element\}와/g, dw + sjJosa(dw, 'wa'))
+      .replace(/\{sewoon_element\}로/g, B.sewoon + sjJosa(B.sewoon, 'ro'))
+      .replace(/\{daewoon_element\}로/g, dw + sjJosa(dw, 'ro'))
+      .replace(/\{sewoon_element\}를/g, B.sewoon + sjJosa(B.sewoon, 'reul'))
+      .replace(/\{daewoon_element\}를/g, dw + sjJosa(dw, 'reul'));
+    return out
       .replace(/\{strong_element\}/g, B.strongEl)
       .replace(/\{weak_element\}/g, B.weakEl)
       .replace(/\{day_stem\}/g, B.a.dayStem || '')
       .replace(/\{strength\}/g, B.strength)
-      .replace(/\{daewoon_element\}/g, B.daewoon || B.strongEl)
+      .replace(/\{daewoon_element\}/g, dw)
       .replace(/\{sewoon_element\}/g, B.sewoon);
   }
 
@@ -8780,7 +8834,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     return '<div class="sjr-share">'
       + '<p class="sjr-share-h">공유<span>카드 한 장</span></p>'
       + '<img class="sjr-share-img" id="sj-share-img" alt="오늘의 신점 공유 카드">'
-      + '<p class="sjr-share-note">카드 그림 · 새 이름 · 한 줄 뜻만 담습니다 · 사주와 생년월일은 넣지 않습니다<br>인스타는 저장한 이미지를 올려 주세요</p>'
+      + '<p class="sjr-share-note">카드 그림 · 이름 · 한 줄 뜻 · 사주에 비춘 두세 줄<br>인스타는 저장한 이미지를 올려 주세요</p>'
       + '<div class="sjr-share-btns">'
       + '<button id="sj-share-main" type="button">공유하기</button>'
       + '<button id="sj-share-save" type="button">내보내기</button>'
@@ -8810,7 +8864,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  /* ── 공유 카드 (canvas) — 매뉴얼 12-2 : 1080×1620, 사주·이름 없음 ── */
+  /* ── 공유 카드 (canvas) — 1080×1620 · 1장과 3장 같은 톤 ── */
   function sjWrapText(c, txt, cx, y, maxW, lh, maxLines) {
     const words = String(txt || '').split(' ');
     const lines = [];
@@ -8838,6 +8892,23 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     });
   }
 
+  function sjDateStr() {
+    const t = kstNow();
+    return t.y + '.' + pad(t.m) + '.' + pad(t.d);
+  }
+  function sjShort(t, max) {
+    const s = String(t || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= max) return s;
+    const cut = s.lastIndexOf(' ', max);
+    return s.slice(0, cut > max * 0.6 ? cut : max).replace(/[.,·]$/, '') + '…';
+  }
+  function sjSajuShort(card) {
+    const B = sjBits();
+    if (!B) return '';
+    const tail = '일간 ' + B.a.dayStem + ' · ' + B.strength + ' · ' + B.sipseongTop + ' 우세 · 세운 ' + B.sewoon;
+    return sjShort(sjElementClause(B, card) + ' ' + tail, 96);
+  }
+
   async function sjShareCanvas(cards) {
     const list = Array.isArray(cards) ? cards : [cards];
     const W = 1080, H = 1620;
@@ -8848,57 +8919,78 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const table = await sjLoadImg(SJIMG.table);
 
     c.fillStyle = '#F7F1E4'; c.fillRect(0, 0, W, H);
-    if (table) { c.save(); c.globalAlpha = 0.16; c.drawImage(table, 0, 0, W, W * table.height / table.width); c.restore(); }
-    const g = c.createRadialGradient(W / 2, H * 0.28, 90, W / 2, H * 0.5, H * 0.95);
-    g.addColorStop(0, 'rgba(255,253,246,.94)');
-    g.addColorStop(1, 'rgba(238,225,197,.72)');
+    if (table) { c.save(); c.globalAlpha = 0.10; c.drawImage(table, 0, 0, W, W * table.height / table.width); c.restore(); }
+    const g = c.createRadialGradient(W / 2, H * 0.26, 80, W / 2, H * 0.52, H * 0.98);
+    g.addColorStop(0, 'rgba(255,253,246,.95)');
+    g.addColorStop(1, 'rgba(238,225,197,.78)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#C09A55'; c.lineWidth = 3; c.strokeRect(52, 52, W - 104, H - 104);
-    c.strokeStyle = 'rgba(192,154,85,.45)'; c.lineWidth = 1.5; c.strokeRect(66, 66, W - 132, H - 132);
+    c.strokeStyle = '#C09A55'; c.lineWidth = 3; c.strokeRect(48, 48, W - 96, H - 96);
+    c.strokeStyle = 'rgba(192,154,85,.45)'; c.lineWidth = 1.5; c.strokeRect(62, 62, W - 124, H - 124);
     c.textAlign = 'center';
+    const oy = list.length > 1 ? 128 : 0;    /* 3장은 전체를 아래로 내려 위아래 여백을 맞춘다 */
     c.fillStyle = '#8E6A2C';
-    c.font = '700 30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-    c.fillText('오 늘 의   신 점', W / 2, 126);
+    c.font = '700 34px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+    c.fillText('오 늘 의   신 점', W / 2, 128 + oy);
 
-    const note = '성향 참고, 투자 조언 아님';
+    c.fillStyle = '#6B5B44';
+    c.font = '400 30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+    c.fillText(list.length > 1 ? '지난 · 지금 · 앞으로, 세 장을 엮어 읽음' : '오늘 내 팔자에 얹어 고른 한 장', W / 2, 186 + oy);
+
     if (list.length === 1) {
-      const cw = 596, ch = 894, cx = (W - cw) / 2, cy = 176;
+      const cw = 520, ch = 780, cx = (W - cw) / 2, cy = 236;
       c.fillStyle = '#FBF5E6'; c.fillRect(cx - 12, cy - 12, cw + 24, ch + 24);
       c.strokeStyle = '#C9A461'; c.lineWidth = 2.5; c.strokeRect(cx - 9, cy - 9, cw + 18, ch + 18);
       if (imgs[0]) c.drawImage(imgs[0], cx, cy, cw, ch);
       else { c.fillStyle = '#EFE3C6'; c.fillRect(cx, cy, cw, ch); }
+
       c.fillStyle = '#16351F';
-      c.font = '700 58px "AppleMyungjo","Nanum Myeongjo","Noto Serif KR",serif';
-      const y1 = sjWrapText(c, list[0].name_dubi, W / 2, cy + ch + 92, W - 240, 70, 2);
+      c.font = '700 54px "AppleMyungjo","Nanum Myeongjo","Noto Serif KR",serif';
+      const y1 = sjWrapText(c, list[0].name_dubi, W / 2, cy + ch + 86, W - 200, 64, 2);
       c.fillStyle = '#4A3E31';
-      c.font = '400 32px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-      sjWrapText(c, list[0].one.line, W / 2, y1 + 22, W - 200, 46, 3);
+      c.font = '400 30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+      const y2 = sjWrapText(c, list[0].one.line, W / 2, y1 + 16, W - 220, 42, 2);
+      const saju = sjSajuShort(list[0]) || '사주를 넣으면 내 팔자로 읽은 요약이 붙습니다';
+      if (saju) {
+        c.strokeStyle = 'rgba(192,154,85,.5)'; c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(W / 2 - 60, y2 + 14); c.lineTo(W / 2 + 60, y2 + 14); c.stroke();
+        c.fillStyle = '#5B4E3D';
+        c.font = '400 27px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+        sjWrapText(c, saju, W / 2, y2 + 62, W - 220, 38, 3);
+      }
     } else {
-      const cw = 252, ch = 378, gap = 34, total = cw * 3 + gap * 2;
-      let x = (W - total) / 2; const cy = 240;
-      c.font = '700 28px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+      const cw = 270, ch = 405, gap = 34, total = cw * 3 + gap * 2;
+      let x = (W - total) / 2;
+      const cy = 250 + oy;
+      c.font = '700 30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
       list.slice(0, 3).forEach((cd, i) => {
         c.fillStyle = '#A97B2B';
-        c.fillText(['지난', '지금', '앞으로'][i], x + cw / 2, cy - 22);
+        c.fillText(['지난', '지금', '앞으로'][i], x + cw / 2, cy - 20);
         c.fillStyle = '#FBF5E6'; c.fillRect(x - 8, cy - 8, cw + 16, ch + 16);
         c.strokeStyle = '#C9A461'; c.lineWidth = 2; c.strokeRect(x - 6, cy - 6, cw + 12, ch + 12);
         if (imgs[i]) c.drawImage(imgs[i], x, cy, cw, ch);
         else { c.fillStyle = '#EFE3C6'; c.fillRect(x, cy, cw, ch); }
         c.fillStyle = '#16351F';
         c.font = '700 27px "AppleMyungjo","Nanum Myeongjo",serif';
-        sjWrapText(c, cd.name_dubi, x + cw / 2, cy + ch + 52, cw + 26, 34, 2);
+        const yn = sjWrapText(c, cd.name_dubi, x + cw / 2, cy + ch + 50, cw + 24, 33, 2);
+        c.fillStyle = '#5B4E3D';
+        c.font = '400 21px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+        sjWrapText(c, sjShort(cd.one.line, 34), x + cw / 2, yn + 4, cw + 20, 28, 2);
         x += cw + gap;
       });
+      const combo = sjShort(sjLinkFor(list.slice(0, 3)), 120);
       c.fillStyle = '#4A3E31';
-      c.font = '400 30px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-      sjWrapText(c, list[1].one.line, W / 2, 900, W - 200, 44, 3);
+      c.font = '400 28px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+      c.strokeStyle = 'rgba(192,154,85,.5)'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(W / 2 - 80, 862 + oy); c.lineTo(W / 2 + 80, 862 + oy); c.stroke();
+      sjWrapText(c, combo, W / 2, 916 + oy, W - 220, 44, 3);
     }
+
     c.fillStyle = '#8E6A2C';
-    c.font = '700 25px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-    c.fillText('머니팔자 · 두비 타로', W / 2, H - 116);
+    c.font = '700 24px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+    c.fillText('moneypalja.com · ' + sjDateStr(), W / 2, H - 126);
     c.fillStyle = '#8E7F68';
     c.font = '400 21px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';
-    c.fillText(note, W / 2, H - 80);
+    c.fillText('성향 참고, 투자 조언 아님', W / 2, H - 88);
     return cv;
   }
 
@@ -8995,6 +9087,12 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   $('#sj-birth-form').addEventListener('submit', sjBirthSubmit);
   $('#sj-go-input').addEventListener('click', () => go('input'));
   $('#sjr-again').addEventListener('click', sjEnter);
+  $('#v-sinjeom').addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#sj-free-share')) { sjShare('main'); return; }
+    if (t.closest('#sj-free-save')) { sjShare('save'); return; }
+  });
   $('#v-sinjeom-read').addEventListener('click', (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
