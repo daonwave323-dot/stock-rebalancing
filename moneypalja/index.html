@@ -104,6 +104,12 @@
     padding:12px 28px 12px 12px;font-size:16px;font-family:inherit;
     font-variant-numeric:tabular-nums;
   }
+  .name-in{
+    width:100%;box-sizing:border-box;background:var(--paper2);color:var(--ink);
+    border:1px solid var(--line2);border-radius:11px;
+    padding:12px;font-size:16px;font-family:inherit;
+  }
+  .name-in::placeholder{color:var(--sub2);font-size:13.5px}
   select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
   .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:9px}
   .seg label{
@@ -1284,6 +1290,12 @@
 
     <form id="birth-form" class="card" novalidate>
       <div class="field">
+        <span class="field-label">부르는 이름(선택)</span>
+        <input class="name-in" type="text" id="in-name" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="결과지에서 이 이름으로 부릅니다">
+        <p class="micro">비워 두어도 됩니다. 계산에 쓰지 않고, 저장하지도 않습니다.</p>
+      </div>
+
+      <div class="field">
         <span class="field-label">태어난 날 <span class="req">필수</span></span>
         <div class="date-row">
           <div class="sel-wrap"><label class="sr" for="in-year">출생 연도</label><select id="in-year"></select></div>
@@ -1787,7 +1799,7 @@
   <div class="modal-back" data-close="result"></div>
   <div class="mcard" id="mcard">
     <button class="mclose" type="button" data-close="result" aria-label="닫기">✕</button>
-    <p class="char-eyebrow">나의 주식 팔자</p>
+    <p class="char-eyebrow" id="char-eyebrow">나의 주식 팔자</p>
     <h2 class="char-name" id="char-name">불나방 추격매수형</h2>
     <ul class="mfacts" id="mfacts"></ul>
     <div class="mbadges">
@@ -1812,7 +1824,7 @@
   <div class="sheet" id="sheet-body">
     <div class="grip"></div>
     <div class="sheet-head">
-      <h2>내 사주 팔자 · 자세히</h2>
+      <h2 id="sheet-h">내 사주 팔자 · 자세히</h2>
       <button class="mclose" type="button" data-close="sheet" style="position:static;width:28px;height:28px">✕</button>
     </div>
     <div class="sheet-scroll">
@@ -4257,7 +4269,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const cards = [];
 
     cards.push({
-      t: '당신은 이런 사람',
+      t: callName('eun', '당신은') + ' 이런 사람',
       body: [
         `${H(a.dom)} ${a.scores[a.dom]} · ${H(a.weak)} ${a.scores[a.weak]} — ${TAIL[a.dom]}`,
         CHAR_LINE[a.dom],
@@ -4289,13 +4301,13 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       }
       body.push(`${H(a.dom)} 성향은 ${cur && cur.tier.short === '세게 옴' ? '지금처럼 힘이 실리는 구간에 결정을 몰아넣기 쉽습니다. 그럴수록 한 번에 정하지 말고 나눠 적으세요.' : '힘이 약한 구간에 조급해지기 쉽습니다. 조급할수록 확인할 것을 먼저 정하세요.'}`);
       cards.push({
-        t: '이 성향이 힘을 받는 시기',
+        t: callName('i', '이 성향이') + ' 힘을 받는 시기',
         body,
         ev: `대운 ${L.forward ? '순행' : '역행'} · 대운수 ${L.startAge}년 · ${cur ? `${cur.ganji}(${cur.god}/${cur.godBranch}·${cur.rel}) ${cur.score}` : `첫 구간 ${L.items[0].score}`}`,
       });
     } else {
       cards.push({
-        t: '이 성향이 힘을 받는 시기',
+        t: callName('i', '이 성향이') + ' 힘을 받는 시기',
         body: [
           '대운은 태어난 해의 음양과 성별로 순행·역행이 갈립니다. 성별을 넣으면 10년 단위 구간이 열립니다.',
           '아래 대운 차트에서 지금 구간과 다음 구간이 몇 살에 시작하는지, 그 구간이 세게 오는지 쉬어가는지 함께 봅니다.',
@@ -4451,6 +4463,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     me: null, mate: null, mateName: '', match: null, payCtx: 'report',
     lv: 0, payPlan: 'persona', paidMatch: false, paidCards: false, typeElem: null, calSel: null, stack: ['start'], qUsed: 0,
     pick: null, pickPos: 0, shareId: 0,
+    /* 부르는 이름 — 호칭 전용. 메모리에만 있고 계산·저장에 쓰지 않는다 */
+    name: '',
   };
   /* S.paidReport 는 990원 이상 결제 여부(단계 1 이상)로 계속 쓴다 — 기존 화면들이 이 값을 본다 */
   Object.defineProperty(S, 'paidReport', {
@@ -4632,6 +4646,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     S.me = a;
     S.typeElem = a.dom;
     S.calSel = null;
+    S.name = ($('#in-name').value || '').replace(/[<>&]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
     markDiag();
     $('#recheck-banner').hidden = true;
     if (GIFT) { GIFT = false; toast('선물 카드를 받았습니다 — 내 사주로 패를 뽑아 보세요.'); }
@@ -4639,6 +4654,36 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     renderSheet(a);
     openModal('result');
   });
+
+  /* ══════════ 부르는 이름 · 조사 처리 ══════════
+     이름은 결과지 문장에서 사람을 부를 때만 쓴다. 사주·오행·점수·궁합 계산과
+     보관함·주소·이미지 어디에도 넣지 않고, 저장하지 않는다. 비면 '당신'으로 부른다. */
+  const JOSA = {
+    eun: ['은', '는'],    // 은/는
+    i: ['이', '가'],      // 이/가
+    eul: ['을', '를'],    // 을/를
+    gwa: ['과', '와'],    // 과/와
+    ro: ['으로', '로'],   // 으로/로 — ㄹ받침은 '로'
+  };
+  const JONG_RIEUL = 8;                      // 한글 종성 ㄹ
+  function josaOf(word, kind) {
+    const pair = JOSA[kind];
+    if (!pair) return '';
+    const s = String(word == null ? '' : word).trim();
+    if (!s) return pair[1];                  // 빈칸 → 받침 없는 기본형
+    const code = s.charCodeAt(s.length - 1);
+    if (code >= 0xAC00 && code <= 0xD7A3) {  // 한글 음절만 받침을 본다
+      const jong = (code - 0xAC00) % 28;
+      if (kind === 'ro') return (jong === 0 || jong === JONG_RIEUL) ? '로' : '으로';
+      return jong === 0 ? pair[1] : pair[0];
+    }
+    return kind === 'ro' ? '로' : pair[1];   // 영문·기타 → 기본형
+  }
+  function withJosa(word, kind) { return String(word) + josaOf(word, kind); }
+  /* 이름이 있으면 이름+조사, 없으면 넘긴 기본 문구 그대로 */
+  function callName(kind, fallback) {
+    return S.name ? withJosa(S.name, kind) : fallback;
+  }
 
   /* ══════════ A2 · 결과 카드 ══════════ */
   function tierPanic(v) {
@@ -4680,6 +4725,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
 
   function renderResult(a) {
     const d = dailyOf(a, 0);
+    $('#char-eyebrow').textContent = S.name ? `${S.name}의 주식 팔자` : '나의 주식 팔자';
     $('#char-name').textContent = CHAR_NAMES[a.dom];
     $('#mfacts').innerHTML = `
       <li>${CHAR_LINE[a.dom]}</li>
@@ -4848,6 +4894,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   }
 
   function renderSheet(a) {
+    $('#sheet-h').textContent = S.name ? `${S.name}의 사주 팔자 · 자세히` : '내 사주 팔자 · 자세히';
     const order = [['연', a.r.year], ['월', a.r.month], ['일', a.r.day]];
     if (!a.unknown) order.push(['시', a.r.hour]);
     $('#pillars').innerHTML = order.map(([pos, p]) => `
@@ -5025,14 +5072,17 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   function renderPaid(a) {
     const cards = personaCards(a);
     const shown = lv() >= 2 ? cards : cards.slice(0, 1);
+    $('#paid-h').textContent = S.name ? `${S.name}의 성향 카드 네 장` : '당신의 성향 카드 네 장';
     $('#persona-cards').innerHTML = shown.map((c, i) => `
       <article class="pcard">
         <p class="pcard-n">성향 카드 ${i + 1}</p>
-        <h3 class="pcard-t">${c.t}</h3>
+        <h3 class="pcard-t"></h3>
         <div class="pcard-b">${c.body.map((p) => `<p>${p}</p>`).join('')}</div>
         <p class="pcard-r">근거: ${c.ev}</p>
       </article>`).join('')
       + (lv() >= 2 ? '' : lockCard('persona', '성향 카드 네 장은 1,900원입니다', ['2번 숨은 강점 · 3번 힘을 받는 시기 · 4번 맞는 투자 방식이 남아 있습니다.', '1번 카드까지는 990원 오늘의 팔자에 들어 있습니다.']));
+    /* 카드 제목에는 부르는 이름이 들어간다 — innerHTML 대신 textContent로 넣는다 */
+    $$('#persona-cards .pcard-t').forEach((el, i) => { el.textContent = shown[i].t; });
     $('#luck-body').innerHTML = luckChartHtml(a);
     drawLuck(a);
 
@@ -5064,7 +5114,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
         <p class="asset-line"><b>편한 사람</b> — ${c.good}</p>
         <p class="asset-line"><b>흔들리는 조건</b> — ${c.bad}</p>
       </div>`;
-    }).join('') + `<p class="micro" style="margin-top:9px">${a.assetKey}인 당신은 ${rank[0]}·${rank[1]} 성격이 상대적으로 편합니다. 비중은 정하지 않습니다.</p>`;
+    }).join('') + '<p class="micro" id="asset-class-note" style="margin-top:9px"></p>';
+    $('#asset-class-note').textContent =
+      `${a.assetKey}인 ${callName('eun', '당신은')} ${rank[0]}·${rank[1]} 성격이 상대적으로 편합니다. 비중은 정하지 않습니다.`;
 
     const w = a.wealth;
     $('#wealth-detail').innerHTML = `
@@ -5096,7 +5148,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
         <p class="asset-line">${r.why} 안 맞으면 ${r.bad}</p>
       </div>`).join('');
     $('#industry-table').insertAdjacentHTML('afterbegin',
-      `<p class="micro" style="margin:0 0 8px">당신의 ${a.dom}(${HANJA[a.dom]}) 기운은 ${INDUSTRY.find((x) => x.el === a.dom).ind} 쪽 성격과 맞습니다.</p>`);
+      `<p class="micro" id="industry-note" style="margin:0 0 8px"></p>`);
+    $('#industry-note').textContent =
+      `${S.name ? S.name : '당신'}의 ${a.dom}(${HANJA[a.dom]}) 기운은 ${INDUSTRY.find((x) => x.el === a.dom).ind} 쪽 성격과 맞습니다.`;
 
     $('#q-answer').hidden = true;
     $('#q-text').value = '';
@@ -5567,6 +5621,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       a.input = x.input;
       if (x.kind === 'me') {
         S.me = a; S.typeElem = a.dom;
+        S.name = '';            /* 보관함에는 이름을 저장하지 않으므로 빈 이름으로 불러온다 */
         renderResult(a); renderSheet(a);
         go('input');
         openModal('result');
