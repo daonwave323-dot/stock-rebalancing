@@ -2459,8 +2459,7 @@
       </div>
       <div class="sj-chips" id="sj-chips"></div>
       <div class="sj-buy" id="sj-buy">
-        <button class="sj-b1" id="sj-buy-one" type="button">990원에 긴 풀이 <small>한 장</small></button>
-        <button class="sj-b2" id="sj-buy-three" type="button">1,900원에 세 장 조합 풀이 <small>지난 · 지금 · 앞으로</small></button>
+        <button class="sj-b1" id="sj-buy-one" type="button">990원에 긴 풀이 · 세 장 조합까지 <small>한 장 + 지난·지금·앞으로</small></button>
       </div>
       <div class="sj-result-share">
         <button id="sj-free-share" type="button">공유하기</button>
@@ -2483,6 +2482,7 @@
     <div id="sjr-body"></div>
     <div class="sj-rep-foot" id="sjr-foot"></div>
     <div class="actions" style="margin-top:12px">
+      <button class="btn btn-coin" id="sjr-three" type="button">세 장 조합으로 더 보기 — 오늘의 팔자에 들어 있네</button>
       <button class="btn btn-ghost" id="sjr-again" type="button">오늘의 신점으로 돌아가기</button>
     </div>
   </section>
@@ -2865,6 +2865,7 @@
     <p class="sj-demo-note" id="sj-pay-demo">결제 연동 전 — 시험판이라 열어 드립니다</p>
     <div class="actions" style="margin-top:10px">
       <button class="btn" id="sj-pay-go" type="button">결제하고 열기</button>
+      <button class="btn btn-coin" id="sj-pay-coin" type="button">🪙 두비 코인 1개로 열기</button>
     </div>
     <p class="mhint">성향 참고, 투자 조언 아님<br>종목·매수 추천이 아닙니다</p>
   </div>
@@ -4594,7 +4595,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   const SITE = 'moneypalja.com';
   /* ── 가격 사다리 (2026-12-01 밤 무아 님 재조정) ─────────────────────────
      가격을 바꿀 때 고치는 곳은 여기 한 곳뿐이다. 화면·결제 모달·코인 환산·차액 계산이
-     모두 이 표에서 나온다. (1,900원 '성향 카드' 단은 4,900원 본편에 합쳤다 — 본편이
+     모두 이 표에서 나온다. (성향 카드 단은 4,900원 본편에 합쳤다 — 본편이
      성향 카드 4장을 포함하므로 따로 세우면 같은 것을 두 번 파는 셈이 된다.)
        level 1  오늘의 팔자   990원  · 1코인
        level 2  본편        4,900원  · 5코인
@@ -9597,21 +9598,38 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     sjShareCanvas([card]).then((cv) => { SJ.shareCv = cv; });
   }
 
-  /* ── 결제(데모) ─────────────────────────────────────────── */
+  /* ── 결제(데모) ───────────────────────────────────────────
+     2026-12-01 무아 님 지시: ‘세 장 조합’ 별도 판매를 없애고 990원 ‘오늘의 팔자’에 합쳤다.
+     그래서 결제 모달은 하나이고, 세 장 조합은 한 장 풀이 뒤에 이어진다. */
   function sjAskPay(kind) {
-    if (kind === 'one' && !SJ.daily) { toast('먼저 한 장을 뽑아 주세요.'); return; }
-    SJ.pending = kind;
-    const one = kind === 'one';
-    $('#sj-pay-eyebrow').textContent = '오늘의 신점 · ' + (one ? '990원' : '1,900원');
-    $('#sj-pay-name').textContent = one ? '한 장 긴 풀이' : '세 장 조합 풀이';
-    $('#sj-pay-price').textContent = one ? '990원' : '1,900원';
-    const items = one
-      ? ['오늘 고른 카드의 긴 풀이', '사주 여덟 글자에 얹은 이유', '오늘 어디까지 손댈지 한 줄']
-      : ['세 장을 지난 · 지금 · 앞으로', '세 장을 엮어 읽는 해설', '오늘 지킬 것 하나'];
+    if (!SJ.daily) { toast('먼저 한 장을 뽑아 주세요.'); return; }
+    SJ.pending = 'one';
+    const price = won(PLAN.today.price);
+    $('#sj-pay-eyebrow').textContent = '오늘의 신점 · ' + price;
+    $('#sj-pay-name').textContent = '한 장 긴 풀이 · 세 장 조합';
+    $('#sj-pay-price').textContent = price;
+    const items = ['오늘 고른 카드의 긴 풀이', '사주 여덟 글자에 얹은 이유', '세 장을 지난 · 지금 · 앞으로', '오늘 지킬 것 하나'];
     const ul = $('#sj-pay-list');
     ul.innerHTML = '';
     items.forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    const cb = $('#sj-pay-coin');
+    if (cb) {
+      const cost = COIN_COST.today;
+      const bal = coins();
+      cb.textContent = bal >= cost ? `🪙 두비 코인 ${cost}개로 열기` : `🪙 친구를 초대하고 코인 ${cost}개 받기`;
+      cb.classList.toggle('is-short', bal < cost);
+    }
     openModal('sjpay');
+  }
+
+  /* 신점도 다른 990원 칸과 같이 코인으로 열린다 */
+  function sjPayWithCoin() {
+    const cost = COIN_COST.today;
+    if (coins() < cost) { closeModal('sjpay'); openCoin(); toast(`코인 ${cost}개가 필요하네. 친구를 초대해 모아 보게나.`); return; }
+    if (!spendCoins(cost, '오늘의 신점 — 코인으로 열기')) return;
+    closeModal('sjpay');
+    if (!S.me) { openModal('sjbirth'); return; }
+    sjProceed();
   }
 
   function sjAfterPay() {
@@ -9932,6 +9950,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     body.insertAdjacentHTML('beforeend', sjShareHtml());
     const mainBtn = $('#sj-share-main');
     if (mainBtn && !(navigator.share || (navigator.canShare && navigator.canShare()))) mainBtn.textContent = '링크 복사';
+    const threeBtn = $('#sjr-three');
+    if (threeBtn) threeBtn.hidden = (kind === 'three');   /* 한 장 풀이 뒤에만 '세 장으로 더 보기'를 둔다 */
     $('#sjr-foot').textContent = (SJD.meta && SJD.meta.disclaimer_long)
       || '이 보고서는 카드가 가리키는 오늘의 성향을 사주에 얹어 읽은 참고 자료입니다.';
     sjShareCanvas(cards).then((cv) => {
@@ -10160,10 +10180,17 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sjOpenFan(); }
   });
   $('#sj-buy-one').addEventListener('click', () => sjAskPay('one'));
-  $('#sj-buy-three').addEventListener('click', () => sjAskPay('three'));
   $('#sj-pay-go').addEventListener('click', sjAfterPay);
+  const sjCoinBtn = document.getElementById('sj-pay-coin');
+  if (sjCoinBtn) sjCoinBtn.addEventListener('click', sjPayWithCoin);
   $('#sj-birth-form').addEventListener('submit', sjBirthSubmit);
   $('#sj-go-input').addEventListener('click', () => go('input'));
+  /* 신점 세 장 조합 — 2026-12-01부터 990원 '오늘의 팔자'에 포함. 한 장 풀이 뒤에 이 버튼으로 이어진다 */
+  $('#sjr-three').addEventListener('click', () => {
+    if (!S.me) { go('input'); return; }
+    SJ.pending = 'three';
+    sjProceed();
+  });
   $('#sjr-again').addEventListener('click', sjEnter);
   $('#v-sinjeom').addEventListener('click', (e) => {
     const t = e.target;
@@ -10234,9 +10261,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
 </script>
 <script>
 /* 머니팔자 자동 갱신 — 서버에 새 빌드가 있으면 사용자가 아무것도 하지 않아도 그 화면으로 넘어간다.
-   내 빌드 표시: 20261201-2126-ca654c84 · 확인용 파일: 같은 폴더의 version.json */
+   내 빌드 표시: 20261201-2129-e6ab4524 · 확인용 파일: 같은 폴더의 version.json */
 (function () {
-  var BUILD = '20261201-2126-ca654c84';
+  var BUILD = '20261201-2129-e6ab4524';
   var FILE = 'version.json';
   var HOP = 'mp_build_hop';
   var last = 0;
