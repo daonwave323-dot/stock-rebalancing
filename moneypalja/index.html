@@ -873,29 +873,6 @@
   .bufu-row:first-of-type{border-top:0}
   .bufu-t{font-size:11.5px;font-weight:800;color:var(--ink2);margin:0 0 2px}
   .bufu-l{font-size:11px;color:var(--sub);margin:0;line-height:1.55}
-  .bufu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
-  .bufu-card{display:block;width:100%;appearance:none;background:#FFFDF7;border:1px solid var(--line);border-radius:10px;padding:5px 5px 6px;font-family:inherit;color:inherit;cursor:pointer;text-align:center}
-  .bufu-card.is-mine{grid-column:span 2}
-  .bufu-grid.is-open{grid-template-columns:repeat(2,1fr)}
-  .bufu-card img{width:100%;display:block;border-radius:6px}
-  .bufu-card .bn{display:block;margin-top:5px;font-size:10.5px;font-weight:800;color:var(--ink2);line-height:1.35}
-  .bufu-card.is-lock .bl-thumb{position:relative;display:block;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:#F1E6CF}
-  .bufu-card.is-lock .bl-thumb img{width:100%;height:100%;object-fit:cover;filter:blur(4px) saturate(.55);transform:scale(1.08)}
-  .bufu-card.is-lock .bl-ico{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;background:rgba(251,247,238,.3);text-shadow:0 1px 3px rgba(255,255,255,.8)}
-  .bufu-card.is-lock .bn{color:var(--sub)}
-  .bufu-card.is-mine{border-color:var(--gold2)}
-  .bufu-mine{display:inline-block;margin-top:3px;font-size:9.5px;font-weight:800;color:#fff;background:var(--gold);border-radius:99px;padding:2px 7px;letter-spacing:.01em}
-  .bufu .bf-img{display:block;width:132px;max-width:46%;border-radius:9px;margin:0 0 7px;border:1px solid var(--line)}
-  #modal-bufu .mclose{background:rgba(255,253,247,.94);border:1px solid var(--line);box-shadow:0 1px 6px rgba(90,60,20,.14);z-index:3}
-  @media (min-width:900px){
-    .bufu-grid{grid-template-columns:repeat(5,1fr);gap:10px}
-    .bufu-grid.is-open{grid-template-columns:repeat(4,1fr);gap:10px}
-    .bufu-card .bn{font-size:12px}
-  }
-  @media (min-width:1400px){
-    .bufu-grid{grid-template-columns:repeat(6,1fr)}
-    .bufu-grid.is-open{grid-template-columns:repeat(6,1fr)}
-  }
 
   /* ══════════ 데스크탑 (웹 퍼스트) ══════════ */
   @media (min-width:1100px){
@@ -1469,6 +1446,105 @@
     .chat-typing i{animation:none;opacity:.6}
   }
 
+  /* ══════════ 두비 코인 · 친구 초대 (2026-12-01) ══════════ */
+  .coin-chip{
+    appearance:none;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:3px;
+    border:1px solid #DCC9A4;background:linear-gradient(180deg,#FDF6E6,#F8EDD6);color:#8C6A22;
+    font-size:12px;font-weight:800;padding:4px 9px 4px 7px;border-radius:999px;line-height:1.1;flex:0 0 auto
+  }
+  .coin-chip b{font-size:12.5px;font-weight:900;color:#7A5A15}
+  .coin-chip .coin-glyph{font-size:12px;line-height:1}
+  .coin-chip.is-empty{opacity:.72;border-style:dashed}
+  .coin-chip:active{transform:translateY(1px)}
+
+  .btn-coin{
+    background:linear-gradient(180deg,#F7E4AF,#EFD08A);color:#5E4410;border:1px solid #DCBE76;
+    box-shadow:0 3px 10px rgba(169,123,43,.14)
+  }
+  .btn-coin.is-short{background:transparent;color:#8C6A22;border:1px dashed #D6BF8C;box-shadow:none}
+  .coin-pay{margin-top:9px;display:grid;gap:5px}
+  .coin-line{font-size:11.5px;color:var(--sub2);line-height:1.55;margin:0;text-align:center}
+  .coin-line b{color:#8C6A22}
+
+  .coin-mcard{max-width:400px}
+  .coin-bal{display:flex;align-items:baseline;gap:5px;margin:2px 0 6px}
+  .coin-bal .coin-glyph{font-size:26px}
+  .coin-bal b{font-family:var(--serif);font-size:40px;line-height:1;color:var(--ink)}
+  .coin-bal small{font-size:13px;color:var(--sub2);font-weight:700}
+  .coin-say{font-size:13px;color:var(--ink2);line-height:1.65;margin:0 0 12px}
+  .coin-box{padding:13px 13px}
+  .coin-box h2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .coin-box .coin-earn{font-size:11px;color:var(--sub2);letter-spacing:0;font-weight:800}
+  .coin-say2{font-size:12px;color:var(--sub2);line-height:1.6;margin:0 0 9px}
+  .coin-price{list-style:none;margin:0;padding:0}
+  .coin-price li{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+    font-size:12px;color:var(--ink2);padding:7px 0;border-bottom:1px dashed #E8DCC3}
+  .coin-price li:last-child{border-bottom:0}
+  .coin-price li span{flex:1 1 auto;min-width:0}
+  .coin-price li b{flex:0 0 auto;font-size:12px;color:#7A5A15;white-space:nowrap}
+  .coin-price li b i{font-style:normal;font-weight:600;color:var(--sub2);font-size:11px;margin-left:4px}
+  .coin-price li em{font-style:normal;font-size:10px;color:var(--sub2);border:1px solid var(--line2);
+    border-radius:999px;padding:1px 5px;margin-left:3px}
+  .coin-code-line{font-size:12px;color:var(--sub2);margin:0 0 9px}
+  .coin-code-line b{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink);
+    letter-spacing:.08em;background:#FBF3E2;border:1px solid #E4D2AE;border-radius:7px;padding:2px 7px
+  }
+  .coin-cap{font-size:11.5px;font-weight:800;color:#9B3A28;margin:8px 0 0}
+  .coin-input-row{display:flex;gap:6px;align-items:stretch}
+  .coin-input-row input{
+    flex:1 1 auto;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:13px;letter-spacing:.06em;padding:10px 11px;border:1px solid var(--line2);
+    border-radius:11px;background:#FFFDF7;color:var(--ink)
+  }
+  .coin-input-row .btn{width:auto;flex:0 0 auto;padding:11px 15px;font-size:13px}
+  .coin-log{list-style:none;margin:0;padding:0}
+  .coin-log li{display:flex;align-items:baseline;gap:7px;font-size:12px;color:var(--ink2);padding:6px 0;
+    border-bottom:1px dashed #E8DCC3}
+  .coin-log li:last-child{border-bottom:0}
+  .coin-log li span{font-size:10.5px;color:var(--sub2);flex:0 0 32px}
+  .coin-log li b{flex:0 0 26px;text-align:right;font-size:12px}
+  .coin-log li b.up{color:#3E6B4F}
+  .coin-log li b.down{color:#9B3A28}
+  .coin-log .coin-log-empty{justify-content:center;color:var(--sub2);font-size:11.5px;border-bottom:0}
+  .res-invite{margin-top:10px;padding:12px;border:1px solid #E2CDA4;border-radius:12px;background:#FFF9EA}
+  .res-invite[hidden]{display:none}
+  .res-invite-h{font-size:12px;font-weight:800;color:#8C6A22;margin:0 0 4px}
+  .res-invite-l{font-size:12px;color:var(--ink2);line-height:1.6;margin:0}
+  .res-invite-l b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em}
+  .res-invite .mactions{margin-top:8px}
+
+  @media (max-width:430px){
+    .top{gap:7px}
+    .brand-url{display:none}
+    .top-link{font-size:11.5px}
+    .coin-chip{font-size:11.5px;padding:4px 8px 4px 6px}
+  }
+
+  .bufu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+  .bufu-card{display:block;width:100%;appearance:none;background:#FFFDF7;border:1px solid var(--line);border-radius:10px;padding:5px 5px 6px;font-family:inherit;color:inherit;cursor:pointer;text-align:center}
+  .bufu-card.is-mine{grid-column:span 2}
+  .bufu-grid.is-open{grid-template-columns:repeat(2,1fr)}
+  .bufu-card img{width:100%;display:block;border-radius:6px}
+  .bufu-card .bn{display:block;margin-top:5px;font-size:10.5px;font-weight:800;color:var(--ink2);line-height:1.35}
+  .bufu-card.is-lock .bl-thumb{position:relative;display:block;aspect-ratio:1/1;border-radius:6px;overflow:hidden;background:#F1E6CF}
+  .bufu-card.is-lock .bl-thumb img{width:100%;height:100%;object-fit:cover;filter:blur(4px) saturate(.55);transform:scale(1.08)}
+  .bufu-card.is-lock .bl-ico{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px;background:rgba(251,247,238,.3);text-shadow:0 1px 3px rgba(255,255,255,.8)}
+  .bufu-card.is-lock .bn{color:var(--sub)}
+  .bufu-card.is-mine{border-color:var(--gold2)}
+  .bufu-mine{display:inline-block;margin-top:3px;font-size:9.5px;font-weight:800;color:#fff;background:var(--gold);border-radius:99px;padding:2px 7px;letter-spacing:.01em}
+  .bufu .bf-img{display:block;width:132px;max-width:46%;border-radius:9px;margin:0 0 7px;border:1px solid var(--line)}
+  #modal-bufu .mclose{background:rgba(255,253,247,.94);border:1px solid var(--line);box-shadow:0 1px 6px rgba(90,60,20,.14);z-index:3}
+  @media (min-width:900px){
+    .bufu-grid{grid-template-columns:repeat(5,1fr);gap:10px}
+    .bufu-grid.is-open{grid-template-columns:repeat(4,1fr);gap:10px}
+    .bufu-card .bn{font-size:12px}
+  }
+  @media (min-width:1400px){
+    .bufu-grid{grid-template-columns:repeat(6,1fr)}
+    .bufu-grid.is-open{grid-template-columns:repeat(6,1fr)}
+  }
+
 
 </style>
 </head>
@@ -1482,6 +1558,7 @@
       <span class="brand-url">moneypalja.com</span>
     </div>
     <button class="top-link" id="btn-archive" type="button">보관함</button>
+    <button class="coin-chip is-empty" id="btn-coin" type="button" aria-label="두비 코인 지갑 · 친구 초대"><span class="coin-glyph" aria-hidden="true">🪙</span><b data-coin-bal>0</b></button>
     <button class="top-link" id="btn-daily-top" type="button">이번 달 흐름</button>
   </header>
 
@@ -1497,7 +1574,7 @@
       <p id="recheck-text">마지막 진단에서 90일 지났습니다. 다시 볼까요?</p>
       <button type="button" id="btn-recheck">다시 진단</button>
     </div>
-    <p class="invite" id="invite-banner" hidden>🎁 친구가 보낸 선물이에요 — 오늘의 팔자를 무료로 열어 드립니다.</p>
+    <p class="invite" id="invite-banner" hidden>🎁 친구가 보낸 초대일세 — 사주를 넣고 결과를 받으면 두비 코인 하나가 네 지갑에 들어가네.</p>
     <p class="invite" id="gift-banner" hidden>🎁 선물 받았습니다 — 먼저 내 사주를 넣어 주세요</p>
 
     <!-- 카탈로그: 내용은 여기, 배치는 .cat[data-layout] + app.js 의 HOME_LAYOUT -->
@@ -1615,8 +1692,9 @@
       <button class="ms-btn" id="sc-match" type="button">궁합 보기</button>
     </section>
 
-    <p class="micro" style="text-align:center;margin-top:11px" id="start-free">무료 — 오늘의 패 · 오늘의 고민 한 줄 · 컨디션 점수 · 꿈 3줄 · 유형 이름 · 신살<br>990원 오늘의 팔자 → 1,900원 성향 카드 → 2,900원 본편 → 3,900원 전체</p>
+    <p class="micro" style="text-align:center;margin-top:11px" id="start-free">무료 — 오늘의 패 · 오늘의 고민 한 줄 · 컨디션 점수 · 꿈 3줄 · 유형 이름 · 신살<br>990원 오늘의 팔자 → 4,900원 본편 → 9,900원 전체 → 19,900원 PDF 소장품</p>
     <div style="margin-top:6px">
+      <button class="crosslink" id="link-coin" type="button">🪙 친구 초대하고 두비 코인 받기 →</button>
       <button class="crosslink" id="link-diag" type="button">사주 진단부터 자세히 보기 →</button>
       <button class="crosslink" id="link-challenge" type="button">7일 습관 챌린지 →</button>
     </div>
@@ -1908,7 +1986,7 @@
 
   <!-- ══════════ A3 · 결제(데모) ══════════ -->
   <section class="view" id="v-pay" hidden aria-labelledby="pay-h">
-    <p class="eyebrow">990원 · 1,900원 · 2,900원 · 3,900원</p>
+    <p class="eyebrow" id="pay-eyebrow">990원 · 4,900원 · 9,900원 · 19,900원</p>
     <h1 id="pay-h">심층 리포트 열기</h1>
 
     <div class="demo-note">
@@ -1922,7 +2000,7 @@
           <p class="prod-name" id="pay-product">본편 — 나쁜 습관 3 · 스타일 궁합 · 부적</p>
           <p class="prod-sub" id="pay-sub">카드뉴스 5번 분량 · 근거 글자 · 재열람 무료</p>
         </div>
-        <div class="prod-price"><span class="p" id="pay-price">1,900원</span><span class="u">1회 결제</span></div>
+        <div class="prod-price"><span class="p" id="pay-price">990원</span><span class="u">1회 결제</span></div>
       </div>
     </div>
 
@@ -1954,8 +2032,9 @@
       </label>
       <p class="error" id="pay-error" role="alert">동의에 체크해야 열립니다.</p>
       <div class="actions" style="margin-top:12px">
-        <button class="btn btn-pay" id="btn-pay-go" type="button">1,900원 결제하고 열기 <small>토스페이 · 카드</small></button>
+        <button class="btn btn-pay" id="btn-pay-go" type="button">990원 결제하고 열기 <small>토스페이 · 카드</small></button>
       </div>
+      <div class="coin-pay" id="pay-coin"></div>
       <p class="micro" style="text-align:center;margin-top:9px">시험판: 결제 없이 즉시 열립니다</p>
     </div>
     <div style="height:6px"></div>
@@ -1978,7 +2057,7 @@
       <span class="pill green" id="paid-pill">결제 완료 · 재열람 무료</span>
       <span class="date-txt" id="paid-demo">시험판 · 결제 없이 열림</span>
     </div>
-    <p class="eyebrow">990원 본편 · 성향 카드 네 장 + 대운 차트</p>
+    <p class="eyebrow" id="paid-eyebrow">본편 4,900원 · 성향 카드 네 장 + 대운 차트</p>
     <h1 id="paid-h">당신의 성향 카드 네 장</h1>
     <p class="result-sub" id="paid-sub"></p>
     <div class="paid-head">
@@ -2435,6 +2514,14 @@
     <button class="btn" id="btn-goto-draw" type="button" style="margin-top:8px">오늘의 팔자 패 뽑기 →</button>
     <button class="btn btn-ghost chat-open" id="btn-open-chat" type="button">💬 두비 도사에게 묻기 <small>무료 · 내 사주로 답합니다</small></button>
     <p class="res-funnel-foot" id="res-funnel-foot" hidden></p>
+    <div class="res-invite" id="res-invite" hidden>
+      <p class="res-invite-h">코인 하나가 들어왔네</p>
+      <p class="res-invite-l">너를 초대한 친구에게도 하나를 보낼 수 있네. 확인 코드는 <b id="res-invite-code"></b>일세.</p>
+      <div class="mactions">
+        <button class="btn btn-coin" id="res-invite-share" type="button">친구에게 확인 링크 보내기</button>
+        <button class="btn btn-ghost" id="res-invite-open" type="button">내 코인 보기</button>
+      </div>
+    </div>
     <p class="mhint">아래로 내리거나 바깥을 눌러 닫기<br><span style="color:var(--sub);font-weight:700">성향 참고용 · 종목·매수 추천 아님</span></p>
   </div>
 </div>
@@ -2524,8 +2611,9 @@
         <p class="paid-list" id="lock-list">2. 숨은 강점 · 3. 힘을 받는 시기 · 4. 맞는 투자 방식</p>
         <p class="hook" id="pay-hook">지금 이대로면 다음에도 같은 자리에서 멈춥니다.</p>
         <div class="actions">
-          <button class="btn btn-pay" id="btn-pay-free" type="button">990원 결제하고 열기</button>
-          <p class="pay-hint">지금은 시험판이라 결제 없이 열립니다</p>
+          <button class="btn btn-pay" id="btn-pay-free" type="button">4,900원 결제하고 열기</button>
+          <button class="btn btn-coin is-short" id="btn-coin-lock" type="button" data-coin="main">🪙 초대하고 코인 5개 만들기</button>
+          <p class="pay-hint" id="lock-coin-hint">지금 코인 0개 · 이 칸은 5개 — 결제하거나, 친구를 초대해 모으게나</p>
         </div>
       </div>
 
@@ -2630,6 +2718,7 @@
     <div id="pick-bufu"></div>
     <div class="mactions" style="margin-top:10px;grid-template-columns:1fr">
       <button class="btn btn-pay" id="btn-pay-cards" type="button">990원에 이 패의 전체 해설 보기</button>
+      <button class="btn btn-coin" type="button" data-coin="cards">🪙 두비 코인 1개로 열기</button>
     </div>
     <p class="pay-hint">지금은 시험판이라 결제 없이 열립니다</p>
     <div class="mactions" style="margin-top:8px">
@@ -2663,9 +2752,9 @@
     <button class="mclose" type="button" data-close="bufuset" aria-label="닫기">✕</button>
     <p class="char-eyebrow">부적 23종 카탈로그</p>
     <p class="char-name" style="font-size:21px;margin-bottom:6px">오늘 뽑은 부적은<br>한 장입니다</p>
-    <p class="micro" style="margin:0 0 6px">나머지 22장은 '전체'(3,900원)의 부적 세트에서 그림과 문구를 함께 볼 수 있습니다. 오늘 뽑은 부적 한 장은 위에서 크게 보고 저장할 수 있습니다.</p>
+    <p class="micro" style="margin:0 0 6px" id="bufuset-line">나머지 22장은 '전체'의 부적 세트에서 그림과 문구를 함께 볼 수 있습니다. 오늘 뽑은 부적 한 장은 위에서 크게 보고 저장할 수 있습니다.</p>
     <div class="mactions" style="margin-top:10px;grid-template-columns:1fr">
-      <button class="btn btn-pay" id="btn-bufuset-open" type="button">부적 23장 전체 보기 · 3,900원</button>
+      <button class="btn btn-pay" id="btn-bufuset-open" type="button">부적 23장 전체 보기</button>
       <button class="btn btn-ghost" type="button" data-close="bufuset">닫기</button>
     </div>
     <p class="mhint">지금은 시험판이라 결제 없이 열립니다</p>
@@ -2702,6 +2791,64 @@
       <button class="btn btn-ghost" id="btn-gift-copy" type="button">선물 링크 복사</button>
     </div>
     <p class="mhint">시험판이라 결제 없이 만들어졌습니다<br><span style="color:var(--sub);font-weight:700">성향 참고용 · 종목·매수 추천 아님</span></p>
+  </div>
+</div>
+
+<!-- ══════════ 두비 코인 지갑 · 친구 초대 ══════════ -->
+<div class="modal" id="modal-coin" hidden>
+  <div class="modal-back" data-close="coin"></div>
+  <div class="mcard coin-mcard">
+    <button class="mclose" type="button" data-close="coin" aria-label="닫기">✕</button>
+    <p class="char-eyebrow">두비 코인 지갑</p>
+    <p class="coin-bal"><span class="coin-glyph" aria-hidden="true">🪙</span><b id="coin-bal-big">0</b><small>개</small></p>
+    <p class="coin-say">코인 하나면 990원짜리 한 칸이 열리네. 오늘의 팔자·꿈 풀이·고민 풀이가 그 한 칸일세.</p>
+
+    <div class="card coin-box">
+      <h2>코인으로 열리는 칸</h2>
+      <ul class="coin-price">
+        <li><span>오늘의 팔자 · 꿈 풀이 · 고민 풀이</span><b>1코인 <i>990원</i></b></li>
+        <li><span>본편 — 성향 카드 · 대운 전체 · 2026 세운</span><b>5코인 <i>4,900원</i></b></li>
+        <li><span>전체 — 세운 2027~2029 · 십이운성 · 부적 23종</span><b>10코인 <i>9,900원</i></b></li>
+        <li><span>PDF 소장품 <em>준비 중</em></span><b>20코인 <i>19,900원</i></b></li>
+      </ul>
+      <p class="micro" style="margin:8px 0 0">초대 보상은 한 기기에서 <b>세 코인까지</b>일세. 그래서 코인으로는 990원 입구를 열고, 위 단은 결제로 가네.</p>
+    </div>
+
+    <div class="card coin-box">
+      <h2>친구 초대 <span class="coin-earn" id="coin-earn">0 / 3</span></h2>
+      <p class="coin-say2">친구가 네 링크로 들어와 사주를 넣고 결과를 받으면 그 기기에 코인 하나가 들어오네. 그 친구가 보낸 확인 링크를 열면 너도 하나 받네.</p>
+      <p class="coin-code-line">내 초대 코드 <b id="coin-code">········</b></p>
+      <div class="mactions">
+        <button class="btn btn-coin" id="btn-coin-share" type="button">친구에게 보내기</button>
+        <button class="btn btn-ghost" id="btn-coin-copy" type="button">문구 복사</button>
+      </div>
+      <p class="coin-cap" id="coin-cap" hidden>이 기기에서는 초대 보상 세 개를 다 받았네.</p>
+    </div>
+
+    <div class="card coin-box" id="coin-back" hidden>
+      <h2>초대해 준 친구에게</h2>
+      <p class="coin-say2" id="coin-claim-wait">사주를 넣어 결과를 받으면 여기에 확인 링크가 생기네. 그 링크를 열면 친구 지갑에 코인 하나가 들어가네.</p>
+      <div id="coin-claim-ready" hidden>
+        <p class="coin-code-line">확인 코드 <b id="coin-claim-code">········-··</b></p>
+        <div class="mactions"><button class="btn btn-coin" id="btn-claim-share" type="button">확인 링크 보내기</button></div>
+      </div>
+    </div>
+
+    <div class="card coin-box">
+      <h2>확인 코드 받기</h2>
+      <p class="coin-say2">친구가 확인 코드를 보내 왔으면 여기에 넣게나. 같은 코드는 한 번만 셈하네.</p>
+      <div class="coin-input-row">
+        <input id="coin-input" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: VZVK4KCZ-X37-97">
+        <button class="btn btn-ghost" id="btn-claim-apply" type="button">확인</button>
+      </div>
+    </div>
+
+    <div class="card coin-box">
+      <h2>코인 기록</h2>
+      <ul class="coin-log" id="coin-log"></ul>
+    </div>
+
+    <p class="mhint">코인과 초대 기록은 이 브라우저에만 쌓입니다. 서버로 보내지 않습니다.<br><span style="color:var(--sub);font-weight:700">성향 참고용 · 종목·매수 추천 아님</span></p>
   </div>
 </div>
 
@@ -4445,29 +4592,44 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
 
   const BRAND = '머니팔자';
   const SITE = 'moneypalja.com';
-  /* ── 가격 사다리 (2026-11-30 무아 님 확정 · 1,000원 단위 · 언제든 이 표만 고치면 된다) ── */
+  /* ── 가격 사다리 (2026-12-01 밤 무아 님 재조정) ─────────────────────────
+     가격을 바꿀 때 고치는 곳은 여기 한 곳뿐이다. 화면·결제 모달·코인 환산·차액 계산이
+     모두 이 표에서 나온다. (1,900원 '성향 카드' 단은 4,900원 본편에 합쳤다 — 본편이
+     성향 카드 4장을 포함하므로 따로 세우면 같은 것을 두 번 파는 셈이 된다.)
+       level 1  오늘의 팔자   990원  · 1코인
+       level 2  본편        4,900원  · 5코인
+       level 3  전체        9,900원  · 10코인
+       level 4  PDF 소장품  19,900원 · 20코인   (인쇄용 PDF · 아직 준비 중) */
   const PLANS = [
     { key: 'today', price: 990, name: '오늘의 팔자',
       opens: ['오늘 카드 전체 해설', '오늘의 3줄 요약', '대운 막대 — 지금 구간 한 칸', '오늘 부적 1장'] },
-    { key: 'persona', price: 1900, name: '성향 카드',
-      opens: ['990원 전부', '성향 카드 4장', '유형 이름의 뜻', '오늘 지킬 것 한 줄'] },
-    { key: 'main', price: 2900, name: '본편',
-      opens: ['1,900원 전부', '대운 차트 전체(10년 단위 8칸)', '2026 세운 · 2027 세운 달력(열두 달)', '내 유형 심화 해설'] },
-    { key: 'all', price: 3900, name: '전체',
-      opens: ['2,900원 전부', '세운 2027·2028·2029', '십이운성 12단계', '유형 18종 사전', '부적 23종 카탈로그', '신살 상세'] },
+    { key: 'main', price: 4900, name: '본편',
+      opens: ['990원 전부', '성향 카드 4장', '대운 차트 전체(10년 단위 8칸)', '2026 세운 · 2027 세운 달력(열두 달)', '내 유형 심화 해설'] },
+    { key: 'all', price: 9900, name: '전체',
+      opens: ['본편 전부', '세운 2027·2028·2029', '십이운성 12단계', '유형 18종 사전', '부적 23종 카탈로그', '신살 상세'] },
+    { key: 'pdf', price: 19900, name: 'PDF 소장품', soon: true,
+      opens: ['인쇄용 30쪽 PDF', '본편·전체 전부', '다시 인쇄할 수 있는 파일'] },
   ];
   const PLAN = PLANS.reduce((o, p, i) => { o[p.key] = Object.assign({ level: i + 1 }, p); return o; }, {});
-  const PRICE = PLAN.today.price;
   const won = (n) => Number(n).toLocaleString('ko-KR') + '원';
-  const paidSoFar = (lv) => (lv >= 4 ? PLAN.all.price : lv === 3 ? PLAN.main.price : lv === 2 ? PLAN.persona.price : lv === 1 ? PLAN.today.price : 0);
+  /* 이미 낸 금액 = 지금 단계 상품의 가격 (사다리가 오르는 방식이라 합계가 아니라 그 단의 값) */
+  const paidSoFar = (v) => {
+    const i = Math.min(Math.max(0, Math.floor(v || 0)), PLANS.length) - 1;
+    return i >= 0 ? PLANS[i].price : 0;
+  };
+  /* 두비 코인 — 1코인 = 990원 상당. 초대 보상이 기기당 3코인까지라 실제로는 990원 입구만 열린다. */
+  const COIN_VALUE = 990;
+  const COIN_COST = { today: 1, main: 5, all: 10, pdf: 20 };
   /* 공유 보상 — 아직 확정 아님(2026-11-30). 무아 님은 '받는 사람 990원 무료(1회)'는 승인했고,
      '보낸 사람에게 부적 1장'은 의미 없다고 지적했다. 현재 검토 중인 안은 후보 B:
        · 받는 사람: 오늘의 팔자 990원 무료(1회)  ← 승인됨
        · 보낸 사람: 투자 궁합 '누가 먼저 패닉셀할까' 1회 무료  ← 후보 B, 확정 전
      확정 전이라 화면에는 어떤 보상 문구도 내보내지 않는다. 공유 버튼만 둔다.
      확정되면 공유 카드 팝업(#modal-share) 아래에 안내 박스를 되살린다. */
-  /* 시험판: 유료 화면을 결제·동의 없이 연다. 실제 서비스 흐름은 화면에 그대로 남긴다. */
-  const TRIAL = true;
+  /* 시험판: 유료 화면을 결제·동의 없이 연다. 실제 서비스 흐름은 화면에 그대로 남긴다.
+     주소에 ?trial=off 를 붙이면 잠금이 살아나는 검토용 스위치다 — 코인·초대·차액을
+     실제 서비스처럼 확인할 때만 쓴다. 정식 오픈 때 이 스위치와 TRIAL 을 함께 지운다. */
+  const TRIAL = !/(?:^|[?&])trial=off(?:&|$)/.test(location.search);
 
   /* ── 바꿀 때 여기만 고치면 되는 값들 (캐릭터 확정 뒤 한 번에 교체) ── */
   const THEME = {
@@ -4814,7 +4976,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     if (!a.solar) {
       return '<p class="lk-warn">생년월일을 확인해 주세요 — 생년월일이 없으면 나이를 추정해 그리지 않습니다.</p>';
     }
-    if (lv() < 3) return luckOneBarHtml(a, L);
+    if (lv() < 2) return luckOneBarHtml(a, L);
     const cur = L.cur;
     const head = `<p class="lk-head"><b>${a.solar.y}년생</b> · 지금 <b>만 ${L.age}세</b>`
       + (cur ? ` · 지금은 만 ${cur.startAge}세에 시작한 <b>${cur.ganji}</b> 구간(${cur.startYear}~${cur.endYear})입니다` : '') + '</p>';
@@ -4922,11 +5084,12 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
         <p class="luck-one-t">지금 구간 — ${cur.ganji} · ${cur.tier.label}</p>
         <p class="micro" style="margin:4px 0 0">지금 구간 한 칸만 보입니다. 대운 차트 전체(10년 단위 8칸)는 <b>본편 ${won(PLAN.main.price)}</b>에서 열립니다.</p>
         <button class="btn btn-pay" type="button" data-gate="main" style="margin-top:9px;font-size:13px;padding:11px">${won(Math.max(0, PLAN.main.price - paidSoFar(lv())))} 차액 결제하고 전체 보기</button>
+        <button class="btn btn-coin" type="button" data-coin="main" style="margin-top:6px;font-size:13px;padding:11px">🪙 두비 코인 ${COIN_COST.main}개로 열기</button>
       </div>
     </div>`;
   }
 
-  /* ══════════ 성향 카드 네 장 (1,900원 성향 카드의 본문) ══════════ */
+  /* ══════════ 성향 카드 네 장 (본편 4,900원의 본문) ══════════ */
   const GOD_MEAN = {
     재성: '돈이 도는 자리를 먼저 봅니다. 들어오고 나가는 것을 셈하고, 남이 잘 안 보는 새는 자리를 먼저 찾습니다.',
     식상: '생각을 말과 행동으로 먼저 옮깁니다. 머리에 담아 두기보다 꺼내서 굴리는 쪽입니다.',
@@ -5146,6 +5309,140 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     set(k, v) { return lsSet(k, v); },
     del(k) { try { window.localStorage.removeItem(k); return true; } catch (e) { return false; } },
   };
+  /* ══════════ 두비 코인 지갑 · 친구 초대 (2026-12-01 무아 님) ══════════
+     · 서버가 없다. 코인·초대 기록은 이 브라우저(localStorage)에만 쌓이고 밖으로 나가지 않는다.
+     · 1코인 = 990원 상당. 990원 단품 1코인 · 본편 5코인 · 전체 10코인 · PDF 20코인.
+     · 초대 보상은 기기당 3코인까지 → 코인으로는 990원 입구만 열리고, 위 단은 결제로 간다.
+     · 서버가 없으므로 '친구가 응했다'를 자동으로 알 수 없다. 그래서 서버 없이 실제로
+       동작하는 가장 단순한 고리로 만들었다:
+         1) 초대받은 기기가 처음 사주 결과를 받으면 그 기기에 1코인(환영)이 쌓이고,
+         2) 그 화면이 '확인 링크'를 만든다. 초대한 사람이 그 링크를 열면 자기 기기에 1코인.
+       자동 적립이 아니다 — 링크를 한 번 건네야 한다. 서버가 붙기 전까지의 한계이고,
+       확인 코드는 이 기기 안에서만 대조되므로 마음먹으면 돌려막을 수 있다(한도 3코인). */
+  const COIN_KEYS = {
+    bal: 'mp_coins_v1', log: 'mp_coin_log_v1', code: 'mp_invite_code_v1',
+    used: 'mp_invite_used_v1', earn: 'mp_invite_earn_v1', claims: 'mp_invite_claims_v1',
+    pending: 'mp_invite_pending_v1', done: 'mp_invite_done_v1', lv: 'mp_lv_v1',
+  };
+  const INVITE_MAX = 3;                       /* 기기당 초대 보상 한도(코인) */
+  const INVITE_BASE = 'https://daonwave323-dot.github.io/stock-rebalancing/moneypalja/';
+  const CODE_AB = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   /* 0·O·1·I 는 안 쓴다 */
+
+  function codeRandom(n) {
+    let buf = null;
+    try { buf = window.crypto.getRandomValues(new Uint8Array(n)); } catch (e) { buf = null; }
+    let s = '';
+    for (let i = 0; i < n; i++) s += CODE_AB[(buf ? buf[i] : Math.floor(Math.random() * 256)) % CODE_AB.length];
+    return s;
+  }
+  /* 확인용 두 글자 — 코드를 그대로 베끼지 않고 이 기기에서 만든 것인지 보는 정도의 표시 */
+  function coinChk(code) {
+    let h = 7;
+    for (let i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) % 1024;
+    return CODE_AB[h % CODE_AB.length] + CODE_AB[Math.floor(h / CODE_AB.length) % CODE_AB.length];
+  }
+  function myInviteCode() {
+    let c = String(Store.get(COIN_KEYS.code, '') || '');
+    if (!/^[A-Z0-9]{8}$/.test(c)) { c = codeRandom(8); Store.set(COIN_KEYS.code, c); }
+    return c;
+  }
+  function inviteUrl(code) { return INVITE_BASE + '?invite=' + (code || myInviteCode()); }
+  /* 확인 코드 = 초대 코드-응한 사람 표시-검사 두 글자.
+     응한 사람 표시(3자리)를 기기마다 새로 만들기 때문에, 같은 초대 코드로도 친구마다 다른
+     코드가 나온다(같은 코드를 두 번 쓰지 못하게 하면서 세 사람까지 셈할 수 있게). */
+  function claimToken(code) {
+    let nonce = String(Store.get(COIN_KEYS.nonce, '') || '');
+    if (!/^[A-Z0-9]{3}$/.test(nonce)) { nonce = codeRandom(3); Store.set(COIN_KEYS.nonce, nonce); }
+    return code + '-' + nonce + '-' + coinChk(code + nonce);
+  }
+  function claimUrl(token) { return INVITE_BASE + '?claim=' + token; }
+
+  function coins() {
+    const n = Math.floor(Number(Store.get(COIN_KEYS.bal, 0)) || 0);
+    return n > 0 ? n : 0;
+  }
+  function coinLog() { const a = Store.get(COIN_KEYS.log, []); return Array.isArray(a) ? a : []; }
+  function paintCoins() {
+    $$('[data-coin-bal]').forEach((el) => { el.textContent = String(coins()); });
+    const chip = $('#btn-coin');
+    if (chip) chip.classList.toggle('is-empty', coins() <= 0);
+    /* 시트 안의 고정 잠금 카드(성향 카드 미리보기)도 잔액에 맞춰 문구를 바꾼다 */
+    const lc = $('#btn-coin-lock');
+    if (lc) {
+      const cost = COIN_COST.main;
+      const bal = coins();
+      lc.textContent = bal >= cost ? `🪙 두비 코인 ${cost}개로 열기` : `🪙 초대하고 코인 ${cost}개 만들기`;
+      lc.classList.toggle('is-short', bal < cost);
+      const h = $('#lock-coin-hint');
+      if (h) h.textContent = `지금 코인 ${bal}개 · 이 칸은 ${cost}개 — ${bal >= cost ? '코인으로 바로 열 수 있네' : '결제하거나, 친구를 초대해 모으게나'}`;
+    }
+  }
+  function addCoins(n, why) {
+    const v = coins() + n;
+    Store.set(COIN_KEYS.bal, v);
+    const lg = coinLog();
+    lg.unshift({ t: Date.now(), n, why });
+    Store.set(COIN_KEYS.log, lg.slice(0, 20));
+    paintCoins();
+    return v;
+  }
+  function spendCoins(n, why) {
+    if (coins() < n) return false;
+    Store.set(COIN_KEYS.bal, coins() - n);
+    const lg = coinLog();
+    lg.unshift({ t: Date.now(), n: -n, why });
+    Store.set(COIN_KEYS.log, lg.slice(0, 20));
+    paintCoins();
+    return true;
+  }
+  function inviteEarned() { return Math.min(INVITE_MAX, Math.floor(Number(Store.get(COIN_KEYS.earn, 0)) || 0)); }
+  function invitesUsed() { const a = Store.get(COIN_KEYS.used, []); return Array.isArray(a) ? a : []; }
+  function claimsSeen() { const a = Store.get(COIN_KEYS.claims, []); return Array.isArray(a) ? a : []; }
+  /* 잠금 하나를 코인으로 열 때 드는 값 — planFor() 로 상품을 찾고 COIN_COST 에서 읽는다 */
+  function coinCostFor(kind) { const pk = planFor(kind); return COIN_COST[pk] || 1; }
+
+  /* 초대받은 기기: 처음 사주 결과를 받는 순간 1코인. 같은 초대는 한 번만, 자기 초대는 안 된다. */
+  function inviteAcceptOnResult() {
+    const pend = String(Store.get(COIN_KEYS.pending, '') || '');
+    if (!pend) return '';
+    if (Store.get(COIN_KEYS.done, false)) return '';
+    if (pend === myInviteCode()) return '';
+    if (invitesUsed().indexOf(pend) >= 0) return '';
+    Store.set(COIN_KEYS.done, true);
+    const u = invitesUsed(); u.push(pend); Store.set(COIN_KEYS.used, u.slice(-10));
+    addCoins(1, '초대로 들어와서');
+    return pend;
+  }
+  /* 초대한 기기: 친구가 만든 확인 링크가 열리면 1코인. 같은 링크는 한 번만, 기기당 3코인까지. */
+  function applyClaim(tok) {
+    const m = /^([A-Z0-9]{8})-([A-Z0-9]{3})-([A-Z0-9]{2})$/.exec(String(tok || '').toUpperCase().trim());
+    if (!m) return 'bad';
+    if (m[3] !== coinChk(m[1] + m[2])) return 'bad';
+    if (m[1] !== myInviteCode()) return 'notmine';
+    if (claimsSeen().indexOf(tok.toUpperCase()) >= 0) return 'dup';
+    if (inviteEarned() >= INVITE_MAX) return 'cap';
+    const c = claimsSeen(); c.push(tok.toUpperCase()); Store.set(COIN_KEYS.claims, c.slice(-20));
+    Store.set(COIN_KEYS.earn, inviteEarned() + 1);
+    addCoins(1, '친구가 초대를 응해서');
+    return 'ok';
+  }
+  const CLAIM_SAY = {
+    ok: '친구가 초대를 응했네 — 두비 코인 하나가 들어왔어.',
+    dup: '이 확인 링크는 이미 받았네.',
+    cap: '이 기기에서는 초대 보상 세 개를 다 받았네.',
+    notmine: '이건 네 초대 코드로 만든 링크가 아니네.',
+    bad: '링크가 잘못 왔네. 친구에게 다시 받아 보게나.',
+  };
+  function inviteMsg() {
+    return '[머니팔자] 사주로 보는 투자 습관 — 두비가 한 장 뽑아 주네.\n'
+      + `내 초대 코드 ${myInviteCode()}. 이 링크로 들어와 사주를 넣으면 두비 코인 하나가 네 지갑에 들어가네.\n`
+      + `${inviteUrl()}\n성향 참고용 · 종목·매수 추천 아님`;
+  }
+  function claimMsg(code) {
+    return '[머니팔자] 네 초대로 사주를 봤네. 이 링크를 열면 네 지갑에 두비 코인 하나가 들어가네.\n'
+      + `${claimUrl(claimToken(code))}\n성향 참고용 · 종목·매수 추천 아님`;
+  }
+
   function todayKey() {
     const t = kstNow();
     return `${t.y}-${pad(t.m)}-${pad(t.d)}`;
@@ -5175,8 +5472,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   /* ══════════ 화면 ══════════ */
   const S = {
     me: null, mate: null, mateName: '', match: null, payCtx: 'report',
-    lv: 0, payPlan: 'persona', paidMatch: false, paidCards: false, bufuSet: false, typeElem: null, calSel: null, stack: ['start'], qUsed: 0,
-    pick: null, pickPos: 0, shareId: 0,
+    lv: 0, payPlan: 'main', paidMatch: false, paidCards: false, bufuSet: false, typeElem: null, calSel: null, stack: ['start'], qUsed: 0,
+    pick: null, pickPos: 0, shareId: 0, dreamSel: null, worrySel: null,
     /* 고민 퍼널 — 생년월일 앞에서 고른 고민·목표. 계산에는 쓰지 않고 말머리에만 쓴다 */
     worries: [], goals: [],
     /* 부르는 이름 — 호칭 전용. 메모리에만 있고 계산·저장에 쓰지 않는다 */
@@ -5188,9 +5485,12 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     set(v) { if (v) S.lv = Math.max(S.lv || 0, 1); },
   });
   /* 시험판: 잠금을 전부 열어 둔다 (2026-11-30 무아 님 "일단 모든 거 다 열어놓으라니까").
-     저장된 단계가 낮아도 무시하고 최상위(3,900 전체)로 본다. */
+     저장된 단계가 낮아도 무시하고 최상위(전체)로 본다. */
+  /* 산 단계는 기기에 남긴다 — 코인으로 연 칸이 새로고침에 되감기지 않게 */
+  S.lv = clamp(Math.floor(Number(Store.get(COIN_KEYS.lv, 0)) || 0), 0, PLANS.length);
+  function saveLv() { Store.set(COIN_KEYS.lv, S.lv || 0); }
   const lv = () => (TRIAL ? PLAN.all.level : (S.lv || 0));
-  if (TRIAL) { S.lv = PLAN.all.level; S.paidMatch = true; S.paidCards = true; }
+  if (TRIAL) { S.lv = PLAN.all.level; S.paidMatch = true; S.paidCards = true; S.bufuSet = true; }
   const VIEWS = ['start', 'input', 'draw', 'cards', 'challenge', 'pay', 'paid', 'match', 'types', 'type', 'archive', 'sinjeom', 'sinjeom-read'];
   function go(id) {
     VIEWS.forEach((v) => { $('#v-' + v).hidden = v !== id; });
@@ -5211,7 +5511,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   }
 
   /* ══════════ 모달 ══════════ */
-  const MODALS = { result: '#modal-result', sheet: '#sheet', card: '#modal-card', daily: '#modal-daily', draw: '#modal-draw', share: '#modal-share', gift: '#modal-gift', bufu: '#modal-bufu', bufuset: '#modal-bufuset', sjpay: '#modal-sjpay', sjbirth: '#modal-sjbirth' };
+  const MODALS = { result: '#modal-result', sheet: '#sheet', card: '#modal-card', daily: '#modal-daily', draw: '#modal-draw', share: '#modal-share', gift: '#modal-gift', bufu: '#modal-bufu', bufuset: '#modal-bufuset', coin: '#modal-coin', sjpay: '#modal-sjpay', sjbirth: '#modal-sjbirth' };
   function openModal(k) {
     const n = MODALS[k];
     if (!n) return;
@@ -5365,6 +5665,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     S.name = ($('#in-name').value || '').replace(/[<>&]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12);
     markDiag();
     $('#recheck-banner').hidden = true;
+    /* 초대받은 기기라면, 사주 결과를 처음 받는 이 순간에 1코인이 쌓인다 */
+    const invited = inviteAcceptOnResult();
+    if (invited) showInviteBack(invited);
     if (GIFT) { GIFT = false; toast('선물 카드를 받았습니다 — 내 사주로 패를 뽑아 보세요.'); }
     renderResult(a);
     renderSheet(a);
@@ -5550,7 +5853,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     if (!list.length) {
       return '<p class="micro" style="margin:0">이번 팔자는 신살이 조용합니다 — 크게 밀어붙이는 자리 없이 가는 편입니다.</p>';
     }
-    const paid = lv() >= 4;
+    const paid = lv() >= 3;
     return `<div class="sal-chips">${list.map((s) => `<span class="sal-chip">${s.label}</span>`).join('')}</div>`
       + list.map((s) => `<div class="sal">
       <p class="s-n">${s.label}<span class="s-f">${s.from}</span></p>
@@ -5558,7 +5861,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       ${paid ? (SAL_MORE[s.key] || []).map((l) => `<p class="s-m">${l}</p>`).join('') : ''}
     </div>`).join('')
       + '<p class="micro" style="margin:8px 0 0">신살은 통용되는 표로 계산한 성향 참고입니다. 미래를 맞히는 값이 아닙니다.</p>'
-      + (paid ? '' : lockCard('sal', '부적 23종 카탈로그 · 신살 상세 해석', ['지금은 내 신살 이름과 한 줄, 오늘 부적 한 장까지 무료입니다.', '범주별 부적 23종(財·守·靜·制·度·緣·年)과 신살마다 왜 붙었는지·어떻게 쓰는지는 \'전체\'(3,900원)에서 봅니다.']))
+      + (paid ? '' : lockCard('sal', '부적 23종 카탈로그 · 신살 상세 해석', ['지금은 내 신살 이름과 한 줄, 오늘 부적 한 장까지 무료입니다.', `범주별 부적 23종(財·守·靜·制·度·緣·年)과 신살마다 왜 붙었는지·어떻게 쓰는지는 '전체'(${won(PLAN.all.price)})에서 봅니다.`]))
       + bufuCatalogHtml();
   }
   const SAL_MORE = {
@@ -5580,7 +5883,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   ];
   /* 부적 23종 카탈로그 — 오늘 뽑은 한 장만 그림으로 열고 나머지 22장은 잠금 타일로 둔다.
      잠금 타일에는 220px 썸네일만 넣고 760px 큰 그림은 넣지 않는다(DOM 으로 뚫리지 않게).
-     '전체'(3,900원) 부적 세트를 열면(S.bufuSet) 23장 전부 그림으로 보인다. */
+     '전체' 부적 세트를 열면(S.bufuSet) 23장 전부 그림으로 보인다. */
   function bufuSetOpen() { return S.bufuSet === true || (!TRIAL && (S.lv || 0) >= PLAN.all.level); }
   function bufuCatalogHtml() {
     const art = window.BUFU23 || [];
@@ -5595,7 +5898,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
         if (open || (i + 1) === mine) {
           return `<button class="bufu-card${(i + 1) === mine && !open ? ' is-mine' : ''}" type="button" data-bufu="${i}" aria-label="${name} 크게 보기"><img src="${d.img}" alt="${name}" loading="lazy"><span class="bn">${name}</span>${(i + 1) === mine && !open ? '<span class="bufu-mine">오늘 뽑은 부적</span>' : ''}</button>`;
         }
-        return `<button class="bufu-card is-lock" type="button" data-lock="${i}" aria-label="${name} — 잠김. 부적 23장 전체는 전체(3,900원)에서 봅니다">
+        return `<button class="bufu-card is-lock" type="button" data-lock="${i}" aria-label="${name} — 잠김. 부적 23장 전체는 전체(${won(PLAN.all.price)})에서 봅니다">
           <span class="bl-thumb">${d.thumb ? `<img src="${d.thumb}" alt="">` : ''}<span class="bl-ico" aria-hidden="true">🔒</span></span>
           <span class="bn">${name}</span></button>`;
       }).join('');
@@ -5603,7 +5906,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     }).join('');
     return `<div class="bufu-cat">
       <p class="fit-head" style="margin-top:12px">부적 23종 카탈로그 · 범주별</p>
-      ${art.length && !open ? `<p class="micro" style="margin:2px 0 5px">지금은 오늘 뽑은 부적 한 장입니다. 나머지 22장은 '전체'(3,900원) 부적 세트에서 그림과 문구를 함께 볼 수 있습니다.</p>` : ''}
+      ${art.length && !open ? `<p class="micro" style="margin:2px 0 5px">지금은 오늘 뽑은 부적 한 장입니다. 나머지 22장은 '전체'(${won(PLAN.all.price)}) 부적 세트에서 그림과 문구를 함께 볼 수 있습니다.</p>` : ''}
       ${rows}
       ${!art.length
         ? '<p class="micro" style="margin:8px 0 0">부적 그림 23장은 부적 세트에 있고, 이 판에는 이름만 넣었습니다. 오늘의 부적 한 장은 위에서 저장·공유할 수 있습니다.</p>'
@@ -5861,7 +6164,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
         <div class="pcard-b">${c.body.map((p) => `<p>${p}</p>`).join('')}</div>
         <p class="pcard-r">근거: ${c.ev}</p>
       </article>`).join('')
-      + (lv() >= 2 ? '' : lockCard('persona', '성향 카드 네 장은 1,900원입니다', ['2번 숨은 강점 · 3번 힘을 받는 시기 · 4번 맞는 투자 방식이 남아 있습니다.', '1번 카드까지는 990원 오늘의 팔자에 들어 있습니다.']));
+      + (lv() >= 2 ? '' : lockCard('persona', `성향 카드 네 장은 본편 ${won(PLAN.main.price)}에 들어 있습니다`, ['2번 숨은 강점 · 3번 힘을 받는 시기 · 4번 맞는 투자 방식이 남아 있습니다.', '1번 카드까지는 990원 오늘의 팔자에 들어 있습니다.']));
     /* 카드 제목에는 부르는 이름이 들어간다 — innerHTML 대신 textContent로 넣는다 */
     $$('#persona-cards .pcard-t').forEach((el, i) => { el.textContent = shown[i].t; });
     $('#luck-body').innerHTML = luckChartHtml(a);
@@ -6010,6 +6313,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   function setPay(ctx, planKey) {
     S.payCtx = ctx;
     if (planKey && PLAN[planKey]) S.payPlan = planKey;
+    else if (ctx === 'cal' || ctx === 'cards' || ctx === 'match' || ctx === 'gift' || ctx === 'report') S.payPlan = 'today';
     $('#pay-error').classList.remove('is-on');
     $('#pay-agree').checked = false;
     renderPayBox();
@@ -6030,7 +6334,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       $('#pay-sub').textContent = '두 사람 기간·운용·자산 성격 대비 · 재열람 무료';
       $('#pay-h').textContent = '투자 궁합 열기';
     } else {
-      const p = PLAN[S.payPlan] || PLAN.persona;
+      const p = PLAN[S.payPlan] || PLAN.main;
       $('#pay-product').textContent = `${p.name} — ${p.opens.slice(1, 4).join(' · ')}`;
       $('#pay-sub').textContent = '카드 결제 1회 · 재열람 무료 · 결제 기록은 기기 저장';
       $('#pay-h').textContent = `${p.name} 열기`;
@@ -6038,7 +6342,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   }
   /* 결제 박스 — 단계·가격·차액을 한 곳에서 그린다 */
   function renderPayBox() {
-    const p = PLAN[S.payPlan] || PLAN.persona;
+    const p = PLAN[S.payPlan] || PLAN.main;
     const now = lv() ? paidSoFar(lv()) : 0;
     const diff = Math.max(0, p.price - now);
     const priceEl = $('#pay-price'); if (priceEl) priceEl.textContent = won(p.price);
@@ -6056,58 +6360,117 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     if (tiers) {
       tiers.innerHTML = PLANS.map((x) => {
         const bought = lv() >= (PLAN[x.key] ? PLAN[x.key].level : 0);
-        return `<button type="button" class="tier${x.key === p.key ? ' on' : ''}${bought ? ' bought' : ''}" data-tier="${x.key}">
-          <b>${x.name}</b><span>${won(x.price)}${bought ? ' · 열림' : ''}</span>
+        return `<button type="button" class="tier${x.key === p.key ? ' on' : ''}${bought ? ' bought' : ''}${x.soon ? ' soon' : ''}" data-tier="${x.key}"${x.soon ? ' disabled aria-disabled="true"' : ''}>
+          <b>${x.name}</b><span>${x.soon ? '준비 중' : won(x.price)}${bought && !x.soon ? ' · 열림' : ''}</span>
         </button>`;
       }).join('');
       tiers.querySelectorAll('[data-tier]').forEach((btn) => btn.addEventListener('click', () => {
+        if (PLAN[btn.dataset.tier].soon) { toast('PDF 소장품은 아직 준비 중입니다.'); return; }
         setPay(S.payCtx === 'report' ? 'report' : S.payCtx, btn.dataset.tier);
         if (S.payCtx === 'report') { $('#pay-product').textContent = `${PLAN[btn.dataset.tier].name} — ${PLAN[btn.dataset.tier].opens.slice(1, 4).join(' · ')}`; $('#pay-h').textContent = `${PLAN[btn.dataset.tier].name} 열기`; renderPayBox(); }
       }));
     }
+    renderPayCoin();
   }
   function planFor(kind) {
-    return kind === 'today' || kind === 'dream' || kind === 'worry' || kind === 'cards' ? 'today'
+    return kind === 'today' || kind === 'dream' || kind === 'worry' || kind === 'cards' || kind === 'cal' || kind === 'match' ? 'today'
       : kind === 'types' || kind === 'sal' || kind === 'all' ? 'all'
-        : kind === 'main' || kind === 'daily' ? 'main' : 'persona';
+        : 'main';
   }
-  $('#btn-pay-free').addEventListener('click', () => { closeAll(); setPay('report', 'persona'); go('pay'); });
+  $('#btn-pay-free').addEventListener('click', () => { closeAll(); setPay('report', 'main'); go('pay'); });
+  /* 결제 모달의 코인 줄 — 990원 결제 옆에 '두비 코인으로 열기'를 둔다.
+     모자라면 초대 화면으로 보낸다. 시험판(TRIAL)에서도 이 줄은 그대로 보인다. */
+  function renderPayCoin() {
+    const box = $('#pay-coin');
+    if (!box) return;
+    const p = PLAN[S.payPlan] || PLAN.main;
+    if (S.payCtx === 'gift') { box.innerHTML = ''; box.hidden = true; return; }
+    box.hidden = false;
+    const cost = COIN_COST[p.key] || 1;
+    const bal = coins();
+    if (p.soon) {
+      box.innerHTML = `<p class="coin-line">PDF 소장품은 아직 준비 중일세. 나오면 코인 ${COIN_COST.pdf}개짜리 칸이 되네.</p>`;
+      return;
+    }
+    if (bal >= cost) {
+      box.innerHTML = `<button class="btn btn-coin" type="button" id="btn-pay-coin">🪙 두비 코인 ${cost}개로 열기</button>
+        <p class="coin-line">지금 코인 <b>${bal}</b>개 · 1코인은 990원어치일세</p>`;
+    } else {
+      box.innerHTML = `<button class="btn btn-coin is-short" type="button" id="btn-pay-coin">🪙 친구를 초대하고 코인 받기</button>
+        <p class="coin-line">이 칸은 코인 ${cost}개인데 지금 <b>${bal}</b>개라 ${cost - bal}개 모자라네. 초대한 사람마다 하나씩, 세 개까지 받네.</p>`;
+    }
+    const cb = $('#btn-pay-coin');
+    if (cb) cb.addEventListener('click', () => payWithCoins(S.payCtx, S.payPlan));
+  }
+
   $('#btn-match-pay').addEventListener('click', () => { setPay('match'); go('pay'); });
+
+  /* 결제든 코인이든 끝난 뒤에 하는 일 — 한 곳에 모아 둔다 */
+  function finishPay(ctx, planKey, byCoin) {
+    const p = PLAN[planKey] || PLAN.today;
+    const how = byCoin ? `두비 코인 ${COIN_COST[planKey] || 1}개로 열었습니다.`
+      : (TRIAL ? `시험판입니다 — 결제 없이 ${p.name} ${won(p.price)}을(를) 열었습니다.` : `${p.name} ${won(p.price)}을(를) 열었습니다.`);
+    if (ctx === 'gift') {
+      const code = giftCode();
+      $('#gift-code').textContent = code;
+      openModal('gift');
+      toast('시험판입니다 — 결제 없이 선물 카드를 만들었습니다.');
+      return;
+    }
+    if (ctx === 'cal' || ctx === 'cards' || ctx === 'match' || ctx === 'today') {
+      S.lv = Math.max(lv(), 1);
+      saveLv();
+    }
+    if (ctx === 'today') {
+      /* 990원 짜리 한 칸(꿈·고민·패 해설)만 코인으로 열었을 때 — 화면을 옮기지 않고 그 자리에서 연다 */
+      if (S.me) { renderCards(); renderDream(); renderFortune(); }
+      toast(byCoin ? how : '시험판입니다 — 990원 칸을 결제 없이 열었습니다.');
+      return;
+    }
+    if (ctx === 'cal') {
+      renderPaid(S.me);
+      go('paid');
+      toast(byCoin ? how : '시험판입니다 — 결제 없이 2027 달력을 열었습니다.');
+      setTimeout(() => $('#month-flow').scrollIntoView({ block: 'center' }), 140);
+      return;
+    }
+    if (ctx === 'cards') {
+      S.paidCards = true;
+      renderCards();
+      go('cards');
+      toast(byCoin ? how : '시험판입니다 — 결제 없이 이 패의 전체 해설을 열었습니다.');
+      return;
+    }
+    if (ctx === 'match') {
+      S.paidMatch = true;
+      $('#match-locked').hidden = true;
+      $('#match-full').hidden = false;
+      go('match');
+      toast(byCoin ? how : '시험판입니다 — 결제 없이 궁합 상세를 열었습니다.');
+      setTimeout(() => $('#match-full').scrollIntoView({ block: 'start' }), 60);
+      return;
+    }
+    S.lv = Math.max(lv(), p.level);
+    saveLv();
+    renderPaid(S.me);
+    go('paid');
+    toast(how);
+  }
+
+  /* 코인으로 잠금 하나 열기 — 모자라면 초대 화면을 연다 */
+  function payWithCoins(ctx, planKey) {
+    const cost = COIN_COST[planKey] || 1;
+    if (coins() < cost) { closeAll(); openCoin(); toast(`코인 ${cost}개가 필요하네. 초대해서 모아 보게나.`); return; }
+    if (!spendCoins(cost, `${PLAN[planKey] ? PLAN[planKey].name : '잠금'} — 코인으로 열기`)) return;
+    closeAll();
+    finishPay(ctx, planKey, true);
+  }
 
   $('#btn-pay-go').addEventListener('click', () => {
     /* 시험판: 동의 체크 없이 한 번에 열린다. 실제 서비스에서는 동의가 필요하다는 안내는
        결제 화면 접이식('이 화면이 실제 서비스와 다른 점')에 남겨 둔다. */
     $('#pay-error').classList.remove('is-on');
-    if (S.payCtx === 'gift') {
-      const code = giftCode();
-      $('#gift-code').textContent = code;
-      openModal('gift');
-      toast('시험판입니다 — 결제 없이 선물 카드를 만들었습니다.');
-    } else if (S.payCtx === 'cal') {
-      renderPaid(S.me);
-      go('paid');
-      toast('시험판입니다 — 결제 없이 2027 달력을 열었습니다.');
-      setTimeout(() => $('#month-flow').scrollIntoView({ block: 'center' }), 140);
-    } else if (S.payCtx === 'cards') {
-      S.paidCards = true;
-      renderCards();
-      go('cards');
-      toast('시험판입니다 — 결제 없이 이 패의 전체 해설을 열었습니다.');
-    } else if (S.payCtx === 'match') {
-      S.paidMatch = true;
-      $('#match-locked').hidden = true;
-      $('#match-full').hidden = false;
-      go('match');
-      toast('시험판입니다 — 결제 없이 궁합 상세를 열었습니다.');
-      setTimeout(() => $('#match-full').scrollIntoView({ block: 'start' }), 60);
-    } else {
-      const p = PLAN[S.payPlan] || PLAN.persona;
-      S.lv = Math.max(lv(), p.level);
-      if (p.level >= PLAN.all.level) S.bufuSet = true;   /* 부적 세트(23장 전체) 해제 */
-      renderPaid(S.me);
-      go('paid');
-      toast(`시험판입니다 — ${p.name} ${won(p.price)}을(를) 결제 없이 열었습니다.`);
-    }
+    finishPay(S.payCtx, S.payPlan, false);
   });
 
   /* ══════════ A4 궁합 ══════════ */
@@ -6301,9 +6664,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       html += `<button type="button" class="${cls}" data-day="${day}" data-off="${offset}"><b>${day}</b><span class="${band}">${dd.score}</span></button>`;
       void cls;
     }
-    if (lv() < 3) {
+    if (lv() < 2) {
       $('#d-cal-title').textContent = '이번 달 달력';
-      $('#d-cal').innerHTML = lockCard('main', '이번 달 달력은 본편 2,900원입니다', ['들어오는 날과 지켜야 하는 날을 한 달 달력으로 봅니다.', '2027년 달력과 같은 표입니다. 오늘 점수와 한 줄은 그대로 무료입니다.']);
+      $('#d-cal').innerHTML = lockCard('main', `이번 달 달력은 본편 ${won(PLAN.main.price)}입니다`, ['들어오는 날과 지켜야 하는 날을 한 달 달력으로 봅니다.', '2027년 달력과 같은 표입니다. 오늘 점수와 한 줄은 그대로 무료입니다.']);
       $('#d-sel').textContent = '오늘 점수와 한 줄까지는 무료로 봅니다.';
       return;
     }
@@ -6336,7 +6699,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       ['mid', '스윙 균형 — 몇 주에서 몇 달'],
       ['long', '장기 보유 — 몇 년'],
     ];
-    const paid = lv() >= 4;
+    const paid = lv() >= 3;
     const rowsOf = (p, el) => COMBOS.map((c, i) => c.p === p ? `
           <div class="trow${i === mine ? ' mine' : ''}" data-combo="${comboKey(c)}" role="button" tabindex="0" style="cursor:pointer">
             <p class="tname">${el}(${HANJA[el]}) ${PERIOD[c.p].key}·${OP[c.o].key}·${c.a}${i === mine ? '<span class="mine-tag">내 유형</span>' : ''}</p>
@@ -7312,16 +7675,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     } catch (e) { toast('이 브라우저에서는 저장이 막혀 있습니다.'); }
   }
 
-  function inviteLink() {
-    const base = location.protocol.indexOf('http') === 0
-      ? location.origin + location.pathname
-      : 'moneypalja.com/';
-    return base + '?invite=1';
-  }
-  function inviteText() {
-    const a = S.me;
-    return `[머니팔자] 오늘 내 팔자 패는 '${S.pick ? S.pick.n : '?'}'라네.\n너도 한 장 뽑아 보게나 — ${inviteLink()}\n성향 참고용, 종목·매수 추천 아님`;
-  }
+  function inviteLink() { return inviteUrl(); }
+  function inviteText() { return inviteMsg(); }
 
   /* ══════════ 고민 퍼널 · 고른 고민을 결과로 잇기 ══════════
      2026-12-01 무아 님 — 생년월일 앞에서 두 가지만 고르게 하고, 그 키워드를 결과·잠금 문구에
@@ -7953,6 +8308,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   }
   function pickDream(i) {
     const d = DREAMS[i];
+    S.dreamSel = i;
     const br = dreamBranch(S.me);
     const by = d.by[br];
     const paid = S.paidReport;
@@ -7980,6 +8336,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
           <b>유료 본편에서 이 꿈을 5소제목으로 길게 풉니다.</b>
           <span>이 꿈이 뜻하는 것 · 내 팔자에 걸리는 방식 · 길목과 구멍 · 조심할 것 · 행운 요소</span>
           <button class="btn btn-pay" id="btn-dream-pay" type="button" style="margin-top:8px;font-size:13px;padding:11px">990원 결제하고 길게 보기</button>
+          <button class="btn btn-coin" type="button" data-coin="dream" style="margin-top:6px;font-size:13px;padding:11px">🪙 두비 코인 1개로 열기</button>
           <span class="micro" style="display:block;margin-top:5px">지금은 시험판이라 결제 없이 열립니다</span>
         </div>`;
     }
@@ -7994,7 +8351,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     box.hidden = false;
     $$('#dream-grid button').forEach((b, k) => b.classList.toggle('on', k === i));
     const pay = $('#btn-dream-pay');
-    if (pay) pay.addEventListener('click', () => { closeAll(); setPay('report'); go('pay'); });
+    if (pay) pay.addEventListener('click', () => { closeAll(); setPay('report', 'today'); go('pay'); });
     const img = $('#btn-dream-img');
     if (img) img.addEventListener('click', () => {
       dubiReady.then(() => shareTo(drawDream(S.me, d, br), `머니팔자-꿈해몽-${d.n}.png`));
@@ -8399,6 +8756,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
           <b>990원이면 이 고민을 다섯 소제목으로 길게 풉니다.</b>
           <span>지금 이 고민의 정체 · 왜 오늘 걸리는지 · 어떻게 풀 것인가 · 조심할 것 · 다음 한 수</span>
           <button class="btn btn-pay" id="btn-worry-pay" type="button" style="margin-top:8px;font-size:13px;padding:11px">990원으로 더 풀어보기</button>
+          <button class="btn btn-coin" type="button" data-coin="worry" style="margin-top:6px;font-size:13px;padding:11px">🪙 두비 코인 1개로 열기</button>
           <span class="micro" style="display:block;margin-top:5px">지금은 시험판이라 결제 없이 열립니다</span>
         </div>`;
     }
@@ -8413,7 +8771,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     box.hidden = false;
     $$('#worry-grid button').forEach((btn, k) => btn.classList.toggle('on', k === i));
     const pay = $('#btn-worry-pay');
-    if (pay) pay.addEventListener('click', () => { closeAll(); setPay('report'); go('pay'); });
+    if (pay) pay.addEventListener('click', () => { closeAll(); setPay('report', 'today'); go('pay'); });
     const img = $('#btn-worry-img');
     if (img) img.addEventListener('click', () => {
       dubiReady.then(() => shareTo(drawWorry(S.me, w, br, text), `머니팔자-고민-${w.n}.png`));
@@ -8486,7 +8844,16 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   }
 
   /* ── 두비·카드 이벤트 ── */
-  const INVITED = /[?&]invite=1/.test(location.search);
+  /* ?invite=CODE 로 들어왔는지 · ?claim=… 확인 링크로 들어왔는지 (아래 boot 에서 처리) */
+  const INVITE_IN = (function () {
+    const m = /[?&]invite=([A-Za-z0-9]{8})(?:&|$)/.exec(location.search);
+    return m ? m[1].toUpperCase() : '';
+  })();
+  const CLAIM_IN = (function () {
+    const m = /[?&]claim=([A-Za-z0-9\-]{8,16})(?:&|$)/.exec(location.search);
+    return m ? m[1].toUpperCase() : '';
+  })();
+  const INVITED = !!(INVITE_IN && INVITE_IN !== myInviteCode());
   function setImg(el, key) { if (el && DUBI_SRC[key]) el.src = DUBI_SRC[key]; }
 
   /* ── 홈 카탈로그 배치 (2026-11-30 · A 히어로+2열 확정) ──────────────
@@ -8580,9 +8947,16 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     t('tag-sal', '무료');
     t('tag-again', '무료');
     const bf = $('#btn-pay-free');
-    if (bf) bf.textContent = `${won(PLAN.persona.price)} 결제하고 열기`;
+    if (bf) bf.textContent = `${won(PLAN.main.price)} 결제하고 열기`;
     const sf = $('#start-free');
-    if (sf) sf.innerHTML = `무료 — 오늘의 패 · 고민 한 줄 · 컨디션 점수 · 꿈 3줄 · 유형 이름 · 신살<br>${won(PLAN.today.price)} 오늘의 팔자 → ${won(PLAN.persona.price)} 성향 카드 → ${won(PLAN.main.price)} 본편 → ${won(PLAN.all.price)} 전체`;
+    if (sf) sf.innerHTML = `무료 — 오늘의 패 · 고민 한 줄 · 컨디션 점수 · 꿈 3줄 · 유형 이름 · 신살<br>${PLANS.filter((x) => !x.soon).map((x) => won(x.price) + ' ' + x.name).join(' → ')} · PDF 소장품 준비 중`;
+    const pe = $('#pay-eyebrow');
+    if (pe) pe.textContent = PLANS.map((x) => won(x.price)).join(' · ');
+    const pde = $('#paid-eyebrow');
+    if (pde) pde.textContent = `본편 ${won(PLAN.main.price)} · 성향 카드 네 장 + 대운 차트`;
+    const bso = $('#btn-bufuset-open');
+    if (bso) bso.textContent = `부적 23장 전체 보기 · ${won(PLAN.all.price)}`;
+    paintCoins();
   }
 
   function refreshStart() {
@@ -8605,10 +8979,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const ok = await copyText(`[머니팔자] 오늘의 패 선물이 왔습니다 — ${giftLink($('#gift-code').textContent)}\n받는 사람이 자기 생년월일로 뽑습니다. 성향 참고용, 종목·매수 추천 아님`);
     toast(ok ? '선물 링크를 복사했습니다.' : '복사가 막혀 있습니다.');
   });
-  $('#btn-invite-copy').addEventListener('click', async () => {
-    const ok = await copyText(inviteText());
-    toast(ok ? '초대 링크를 복사했습니다.' : '복사가 막혀 있습니다.');
-  });
+  /* 공유 카드 팝업의 초대 줄 — 코인·초대 화면으로 보낸다(링크 복사·공유 버튼이 거기 있다) */
+  $('#btn-invite-copy').addEventListener('click', () => { closeAll(); openCoin(); });
   window.__mpMe = () => S.me;
   window.__mpLuck = () => (S.me ? S.me.luck : null);
   window.__mpAgeDiag = (days) => {
@@ -8628,9 +9000,12 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   /* ── 맛보기 뒤 잠금 (990원) ──
      실제 서비스에서는 결제 후 열린다. 시험판(TRIAL)에서는 버튼 한 번으로 열린다. */
   function lockCard(kind, title, lines) {
-    const p = PLAN[planFor(kind)] || PLAN.today;
+    const pk = planFor(kind);
+    const p = PLAN[pk] || PLAN.today;
     const now = lv() ? paidSoFar(lv()) : 0;
     const diff = Math.max(0, p.price - now);
+    const cost = COIN_COST[pk] || 1;
+    const bal = coins();
     return `<div class="gate">
       <p class="gate-t">${title}</p>
       ${(lines || []).map((l) => `<p class="gate-l">${l}</p>`).join('')}
@@ -8641,7 +9016,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
       ${now > 0 ? `<p class="gate-diff">이미 낸 ${won(now)}은 빼고 <b>${won(diff)}</b>만 받습니다</p>` : ''}
       <div class="actions" style="margin-top:10px">
         <button class="btn btn-pay" type="button" data-gate="${kind}">${now > 0 ? won(diff) + ' 차액 결제하고 올리기' : won(p.price) + ' 결제하고 열기'}</button>
-        <p class="pay-hint">지금은 시험판이라 결제 없이 열립니다</p>
+        <button class="btn btn-coin${bal >= cost ? '' : ' is-short'}" type="button" data-coin="${kind}">🪙 ${bal >= cost ? `두비 코인 ${cost}개로 열기` : `초대하고 코인 ${cost}개 만들기`}</button>
+        <p class="pay-hint">지금 코인 <b>${bal}</b>개 · 이 칸은 ${cost}개${bal >= cost ? '' : ' — 초대하면 한 사람에 하나씩 받네'}</p>
       </div>
     </div>`;
   }
@@ -8649,6 +9025,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const pk = planFor(kind);
     if (!TRIAL) { closeAll(); setPay('report', pk); go('pay'); return; }
     S.lv = Math.max(lv(), PLAN[pk].level);
+    saveLv();
     if (pk === 'all') S.bufuSet = true;   /* 부적 세트(23장 전체) 해제 */
     toast(`시험판입니다 — ${PLAN[pk].name} ${won(PLAN[pk].price)}을(를) 결제 없이 열었습니다.`);
     if (kind === 'types') { renderTypeTable(); window.scrollTo({ top: 0, behavior: 'auto' }); }
@@ -8656,6 +9033,114 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     else if (kind === 'daily') { renderDaily(); openModal('daily'); }
     else if (kind === 'again' && S.me) { renderPaid(S.me); go('paid'); }
   }
+
+  /* ══════════ 두비 코인 · 친구 초대 화면 ══════════ */
+  function openCoin() { paintCoin(); openModal('coin'); }
+  function coinWhen(t) {
+    const d = new Date(t);
+    return `${d.getMonth() + 1}.${d.getDate()}`;
+  }
+  function paintCoin() {
+    paintCoins();
+    const set = (id, txt) => { const e = $('#' + id); if (e) e.textContent = txt; };
+    set('coin-bal-big', String(coins()));
+    set('coin-code', myInviteCode());
+    set('coin-earn', `${inviteEarned()} / ${INVITE_MAX}`);
+    const pend = String(Store.get(COIN_KEYS.pending, '') || '');
+    const done = !!Store.get(COIN_KEYS.done, false);
+    const back = $('#coin-back');
+    if (back) {
+      const mine = pend && pend !== myInviteCode();
+      back.hidden = !mine;
+      if (mine) {
+        const tok = claimToken(pend);
+        set('coin-claim-code', tok);
+        $('#coin-claim-ready').hidden = !done;
+        $('#coin-claim-wait').hidden = done;
+        void tok;
+      }
+    }
+    const lg = coinLog();
+    const box = $('#coin-log');
+    if (box) {
+      box.innerHTML = lg.length
+        ? lg.slice(0, 6).map((r) => `<li><span>${coinWhen(r.t)}</span><b class="${r.n > 0 ? 'up' : 'down'}">${r.n > 0 ? '+' : ''}${r.n}</b>${r.why}</li>`).join('')
+        : '<li class="coin-log-empty">아직 쌓인 기록이 없네.</li>';
+    }
+    const cap = $('#coin-cap');
+    if (cap) cap.hidden = inviteEarned() < INVITE_MAX;
+  }
+  async function shareOrCopy(text) {
+    try {
+      if (navigator.share) { await navigator.share({ title: '머니팔자', text }); return true; }
+    } catch (e) { if (e && e.name === 'AbortError') return false; }
+    const ok = await copyText(text);
+    toast(ok ? '복사했네. 붙여 넣어 보내게나.' : '복사가 막혀 있군. 주소창의 링크를 보내게나.');
+    return ok;
+  }
+  function claimFromInput(raw) {
+    const s = String(raw || '').toUpperCase();
+    const m = /[?&]claim=([A-Z0-9-]+)/.exec(s);
+    const r = applyClaim(m ? m[1] : s.trim());
+    paintCoin();
+    toast(CLAIM_SAY[r] || CLAIM_SAY.bad);
+    return r;
+  }
+  function showInviteBack(code) {
+    const box = $('#res-invite');
+    if (!box) return;
+    setText('#res-invite-code', claimToken(code));
+    box.hidden = false;
+  }
+  function setText(sel, txt) { const e = $(sel); if (e) e.textContent = txt; }
+
+  $('#btn-coin').addEventListener('click', openCoin);
+  $('#link-coin').addEventListener('click', openCoin);
+  $('#btn-coin-share').addEventListener('click', () => shareOrCopy(inviteMsg()));
+  $('#btn-coin-copy').addEventListener('click', async () => {
+    const ok = await copyText(inviteMsg());
+    toast(ok ? '초대 문구를 복사했네.' : '복사가 막혀 있군.');
+  });
+  $('#btn-coin-more') && $('#btn-coin-more').addEventListener('click', openCoin);
+  $('#btn-claim-share').addEventListener('click', () => {
+    const pend = String(Store.get(COIN_KEYS.pending, '') || '');
+    if (!pend) return;
+    shareOrCopy(claimMsg(pend));
+  });
+  $('#btn-claim-apply').addEventListener('click', () => {
+    claimFromInput($('#coin-input') ? $('#coin-input').value : '');
+  });
+  ['#res-invite-share', '#res-invite-open'].forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.addEventListener('click', () => {
+      const pend = String(Store.get(COIN_KEYS.pending, '') || '');
+      if (sel === '#res-invite-share' && pend) shareOrCopy(claimMsg(pend));
+      else { closeAll(); openCoin(); }
+    });
+  });
+  /* 잠금 카드·결제 버튼의 [코인으로 열기] — 화면이 다시 그려져도 살아 있게 위임한다 */
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const cb = t.closest('[data-coin]');
+    if (!cb) return;
+    e.preventDefault();
+    const kind = cb.dataset.coin;
+    const pk = planFor(kind);
+    const ctx = kind === 'cal' ? 'cal' : kind === 'cards' ? 'cards' : kind === 'match' ? 'match'
+      : (kind === 'dream' || kind === 'worry' || kind === 'today') ? 'today' : 'report';
+    const cost = COIN_COST[pk] || 1;
+    if (coins() < cost) { closeAll(); openCoin(); toast(`이 칸은 코인 ${cost}개인데 지금 ${coins()}개라 모자라네. 친구를 초대해 보게나.`); return; }
+    if (!spendCoins(cost, `${PLAN[pk] ? PLAN[pk].name : '잠금'} — 코인으로 열기`)) return;
+    closeAll();
+    finishPay(ctx, pk, true);
+    if (kind === 'dream' && S.dreamSel != null) pickDream(S.dreamSel);
+    if (kind === 'worry' && S.worrySel != null) pickWorry(S.worrySel);
+    if (kind === 'types') { renderTypeTable(); window.scrollTo({ top: 0, behavior: 'auto' }); }
+    if (kind === 'sal') { renderSheet(S.me); openModal('sheet'); setTimeout(() => $('#sal-card').scrollIntoView({ block: 'start' }), 150); }
+    if (kind === 'daily') { renderDaily(); openModal('daily'); }
+  });
 
   /* ── 시작 화면 카탈로그 카드 ── */
   function needMe() {
@@ -8841,10 +9326,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const ok = await copyText(`[머니팔자] 오늘의 패 선물이 왔습니다 — ${giftLink($('#gift-code').textContent)}\n받는 사람이 자기 생년월일로 뽑습니다. 성향 참고용, 종목·매수 추천 아님`);
     toast(ok ? '선물 링크를 복사했습니다.' : '복사가 막혀 있습니다.');
   });
-  $('#btn-invite-copy').addEventListener('click', async () => {
-    const ok = await copyText(inviteText());
-    toast(ok ? '초대 링크를 복사했습니다.' : '복사가 막혀 있습니다.');
-  });
+  /* 공유 카드 팝업의 초대 줄 — 코인·초대 화면으로 보낸다(링크 복사·공유 버튼이 거기 있다) */
+  $('#btn-invite-copy').addEventListener('click', () => { closeAll(); openCoin(); });
   window.__mpAgeDiag = (days) => {
     const no = todayNo() - (days || 0);
     lsSet(LS_DIAG, dateKeyOf(no));
@@ -8887,6 +9370,21 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
   checkRecheck();
   updateCountdown();
   setupPWA();
+  /* ── 코인·초대 시작 처리 ──────────────────────────────────
+     ?invite=CODE  → 이 기기에 초대를 보관한다. 처음 사주 결과를 받는 순간 1코인.
+     ?claim=CODE-XX → 친구가 응한 확인 링크. 내 코드면 1코인(기기당 3코인까지). */
+  paintCoins();
+  myInviteCode();
+  if (INVITE_IN && INVITED) {
+    const pend0 = String(Store.get(COIN_KEYS.pending, '') || '');
+    if (!pend0 && invitesUsed().indexOf(INVITE_IN) < 0 && !Store.get(COIN_KEYS.done, false)) {
+      Store.set(COIN_KEYS.pending, INVITE_IN);
+    }
+  }
+  if (CLAIM_IN) {
+    const r = applyClaim(CLAIM_IN);
+    if (r === 'ok') setTimeout(() => toast(CLAIM_SAY.ok), 700);
+  }
   if (!GIFT && !routeHash()) go('start');
   if (GIFT) { go('input'); $('#gift-banner').hidden = false; }
 
@@ -9736,9 +10234,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
 </script>
 <script>
 /* 머니팔자 자동 갱신 — 서버에 새 빌드가 있으면 사용자가 아무것도 하지 않아도 그 화면으로 넘어간다.
-   내 빌드 표시: 20261201-2034-66a7afd6 · 확인용 파일: 같은 폴더의 version.json */
+   내 빌드 표시: 20261201-2126-ca654c84 · 확인용 파일: 같은 폴더의 version.json */
 (function () {
-  var BUILD = '20261201-2034-66a7afd6';
+  var BUILD = '20261201-2126-ca654c84';
   var FILE = 'version.json';
   var HOP = 'mp_build_hop';
   var last = 0;
