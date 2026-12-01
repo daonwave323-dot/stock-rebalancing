@@ -768,6 +768,7 @@
           (t === 'sox' ? ' <b>반도체 SOXL</b>은 여기에 <b>2단계 업황·금리 브레이크</b>를 더 봅니다 — 90점은 매수 신호가 아니라 경보입니다.' : '') + '</p>' +
         '<p class="g-baseline" id="gBaseLine">보는 값 — ' + esc(basisLineText(snap, meta)) + ' · 홈·증시와 같은 기준</p>' +
       '</section>' +
+      liveBarHtml(meta) +
       head +
       gaugeCard +
       topPanel +
@@ -1040,6 +1041,34 @@
     '</div>';
   }
 
+  /* ------------------------------------------------------------ 실시간 새로고침 줄
+   * 매수 지표 섹션 맨 위(대상 칩·가격보다 먼저)에 두는 한 줄. 홈의 '시세 상태 줄'과 같은 결이다.
+   * 왼쪽에 지금 값이 언제 갱신된 live.json 인지(파일 갱신 시각·세션·오래됨 경고),
+   * 오른쪽에 새로고침 버튼. 누르면 live.js 의 5분 경로(Live.refresh)를 그대로 부른다 — 새 타이머는 만들지 않는다.
+   * 값이 실제로 새로 오면 'stockrebal:live' 신호로 이 화면이 다시 그려지고, 이 줄도 새 시각으로 다시 그려진다. */
+  function liveWhenHtml(meta) {
+    var stale = !!(meta && meta.ageMin !== null && meta.ageMin !== undefined && meta.ageMin > 30);
+    var at = meta && meta.updatedAtKst ? meta.updatedAtKst : '';
+    var sess = meta && meta.sessionLabel ? meta.sessionLabel : '';
+    return (at ? '시세 갱신 <b>' + esc(at) + '</b> KST' : '시세 갱신 시각 없음') +
+      (sess ? ' · ' + esc(sess) : '') + ' · 5분 자동' +
+      (stale ? ' <span class="warn">· ' + meta.ageMin + '분째 그대로</span>' : '');
+  }
+
+  function liveBarHtml(meta) {
+    var stale = !!(meta && meta.ageMin !== null && meta.ageMin !== undefined && meta.ageMin > 30);
+    return '<section class="panel tight g-live" id="gLiveBar" aria-label="실시간 시세 상태">' +
+      '<div class="g-live-in">' +
+        '<span class="g-live-dot' + (stale ? ' stale' : '') + '" id="gLiveDot" aria-hidden="true"></span>' +
+        '<span class="g-live-tx" id="gLiveWhen">' + liveWhenHtml(meta) + '</span>' +
+        '<button class="btn ghost sm g-lrefresh" type="button" data-live-refresh aria-label="실시간 시세를 다시 불러옵니다">' +
+          '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span>' +
+        '</button>' +
+      '</div>' +
+      '<p class="g-live-msg" id="gLiveMsg" role="status" aria-live="polite" hidden></p>' +
+    '</section>';
+  }
+
   function gaugeTopHtml(snap, T, G) {
     var t = snap.t, values = snap.values, result = snap.result;
     var meta = liveInfo(t);
@@ -1052,7 +1081,8 @@
       '</button>' +
       '<div class="g-secbody"' + (open ? '' : ' hidden') + '>' +
         '<div class="g-ctl">' + modeSegHtml() +
-          '<button class="btn ghost sm" type="button" id="gLiveRefresh">실시간 새로고침</button></div>' +
+          '<button class="btn ghost sm" type="button" data-live-refresh aria-label="실시간 시세를 다시 불러옵니다">' +
+            '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span></button></div>' +
         '<p class="g-cap" id="gBasisHint">기준(정규장·프리마켓)은 위 밸류게이지 카드에서 고릅니다.</p>' +
         '<p class="g-cap" id="gModeNote">' + modeNote(snap) + '</p>' +
         '<p class="g-six" id="gSix">' + sixLine(values) + '</p>' +
@@ -2358,6 +2388,123 @@
     if (y) w.scrollTo(0, y);
   }
 
+  /* ------------------------------------------------------------ 실시간 새로고침 동작
+   * 누를 때: 버튼을 잠그고 '새로고침 중…' → live.js 의 5분 경로로 live.json 을 다시 받는다.
+   * · 새 값이 오면 'stockrebal:live' 신호로 화면이 다시 그려진다(그 새 DOM 에 '갱신됨 hh:mm'을 다시 찍는다)
+   * · 파일이 그대로면 '이미 최신'이라고 분명히 적는다(안 바뀐 것을 실패로 보이게 두지 않는다)
+   * · 받지 못하면 화면 값은 그대로 두고 줄에 안내를 남긴다(토스트는 짧게, 줄은 사용자가 다시 누를 때까지).
+   * 버튼 문구는 2.6초 뒤 '실시간 새로고침'으로 돌아온다. */
+  var LIVE_REFRESHING = false;
+  var LIVE_REVEAL_T = null;
+
+  function liveMsgSet(text, cls) {
+    var m = el('#gLiveMsg', liveView());
+    if (!m) return;
+    if (!text) { m.hidden = true; m.textContent = ''; m.className = 'g-live-msg'; return; }
+    m.hidden = false;
+    m.textContent = text;
+    m.className = 'g-live-msg ' + (cls || '');
+  }
+
+  function liveBtnsReveal() {
+    clearTimeout(LIVE_REVEAL_T);
+    LIVE_REVEAL_T = setTimeout(function () {
+      els(liveView(), '[data-live-refresh]').forEach(function (b) {
+        b.disabled = false;
+        b.classList.remove('is-load', 'is-done', 'is-fail');
+        var tx = b.querySelector('.g-lr-tx');
+        if (tx) tx.textContent = '실시간 새로고침';
+      });
+    }, 2600);
+  }
+
+  function liveBtnsSet(state, label) {
+    els(liveView(), '[data-live-refresh]').forEach(function (b) {
+      b.classList.remove('is-load', 'is-done', 'is-fail');
+      b.disabled = false;
+      var tx = b.querySelector('.g-lr-tx');
+      if (state === 'load') {
+        b.classList.add('is-load');
+        b.disabled = true;
+        if (tx) tx.textContent = '새로고침 중…';
+      } else if (state === 'done') {
+        b.classList.add('is-done');
+        if (tx) tx.textContent = label || '갱신됨';
+        liveBtnsReveal();
+      } else if (state === 'fail') {
+        b.classList.add('is-fail');
+        if (tx) tx.textContent = label || '다시 시도';
+        liveBtnsReveal();
+      }
+    });
+  }
+
+  /* 지금 화면이 보고 있는 live.json 의 파일 갱신 시각(UTC ISO) — 누르기 전과 비교해 '새 값'인지 안다 */
+  function liveFileAt() {
+    var doc = (w.Live && w.Live.data) ? w.Live.data() : null;
+    if (!doc && w.Basis && Basis.json) doc = Basis.json();
+    return (doc && doc.updatedAt) ? String(doc.updatedAt) : null;
+  }
+
+  function doLiveRefresh(detailId) {
+    if (LIVE_REFRESHING) return;
+    LIVE_REFRESHING = true;
+    var before = liveFileAt();
+    liveMsgSet('');
+    liveBtnsSet('load');
+    var p;
+    if (w.Live && w.Live.refresh) {
+      p = w.Live.refresh();
+    } else if (w.Basis) {
+      p = Basis.load(true).then(function (doc) { if (doc && Basis.adopt) Basis.adopt(doc); return doc; });
+    } else {
+      p = Promise.resolve(null);
+    }
+    return Promise.resolve(p).then(function () {
+      var doc = (w.Live && w.Live.data) ? w.Live.data() : null;
+      if (!doc && w.Basis && Basis.json) doc = Basis.json();
+      /* live.js 가 값을 못 받았으면(사이트·원본 둘 다 실패) 예전 사본이 남아 있어도 성공으로 치지 않는다 */
+      var gotIt = (w.Live && w.Live.ok) ? w.Live.ok() : true;
+      var at = (gotIt && doc && doc.updatedAt) ? String(doc.updatedAt) : null;
+      if (!at) {
+        liveBtnsSet('fail');
+        var oldKst = (doc && doc.updatedAtKst) ? doc.updatedAtKst : '';
+        liveMsgSet('실시간 시세(live.json)를 받지 못했습니다' +
+          (oldKst ? ' — 화면 값은 ' + oldKst + ' KST 사본 그대로입니다' : '') +
+          '. 잠시 뒤 다시 눌러 주세요.', 'warn');
+        toast('실시간 시세를 받지 못했습니다. 화면 값은 그대로입니다.');
+        return;
+      }
+      /* Live 가 없어 화면이 스스로 다시 그려지지 않는 경우만 여기서 다시 그린다 */
+      if (!(w.Live && w.Live.refresh && w.Live.data)) { dropValues(); rerender(liveView(), detailId); }
+      var kst = doc.updatedAtKst || '';
+      var hhmm = kst ? String(kst).slice(-5) : '';
+      var staged = !!(w.Live && w.Live.data);
+      var same = !!before && before === at;
+      liveBtnsSet('done', hhmm ? '갱신됨 ' + hhmm : '갱신됨');
+      if (same) {
+        liveMsgSet('이미 최신 시세입니다 — 파일 갱신 ' + (kst || '시각 없음') + ' KST. 새 값이 올라오면 5분 자동 갱신으로 바뀝니다.', 'ok');
+        toast('이미 최신 시세입니다.');
+      } else {
+        liveMsgSet('새 시세를 받았습니다 — 파일 갱신 ' + (kst || '시각 없음') + ' KST. 가격·점수·판정·갱신 시각을 다시 그렸습니다.', 'ok');
+        toast(staged ? '실시간 시세를 다시 읽었습니다.' : '시세를 다시 읽었습니다.');
+      }
+    }).catch(function (e) {
+      liveBtnsSet('fail');
+      liveMsgSet('새로고침에 실패했습니다 — ' + (e && e.message ? e.message : '연결 오류') + '. 화면 값은 그대로입니다.', 'warn');
+      toast('새로고침에 실패했습니다. 화면 값은 그대로입니다.');
+    }).then(function () {
+      LIVE_REFRESHING = false;
+    });
+  }
+
+  /* 위 줄·입력 섹션의 새로고침 버튼을 한 번에 묶는다(같은 함수를 쓴다) */
+  function bindLiveRefresh(view, detailId) {
+    els(view, '[data-live-refresh]').forEach(function (b) {
+      b.addEventListener('click', function () { doLiveRefresh(detailId); });
+    });
+  }
+
   function bind(view, t, detailId) {
     /* 섹션 접기/펴기 — 원본 GaugeUiState 자리. 펴면 차트를 다시 그린다(숨은 동안 폭이 0). */
     els(view, '[data-toggle]').forEach(function (btn) {
@@ -2456,20 +2603,9 @@
       });
     });
 
-    /* 실시간 새로고침 — live.js 의 같은 5분 경로를 부른다(새 타이머 없음).
-       새 값은 'stockrebal:live' 신호로 이 화면에 다시 그려진다. */
-    var rf = el('#gLiveRefresh', view);
-    if (rf) rf.addEventListener('click', function () {
-      if (!w.Basis) return;
-      rf.disabled = true;
-      rf.textContent = '불러오는 중…';
-      var p = (w.Live && w.Live.refresh) ? w.Live.refresh()
-        : Basis.load(true).then(function (doc) { if (doc && Basis.adopt) Basis.adopt(doc); return doc; });
-      p.then(function () {
-        if (!(w.Live && w.Live.refresh)) { dropValues(); rerender(view, detailId); }
-        toast(Basis.status().hasLive ? '실시간 값을 다시 읽었습니다.' : 'live.json 이 없어 확정 종가로 남습니다.');
-      });
-    });
+    /* 실시간 새로고침 — 위 줄(gLiveBar)과 입력 섹션 안 버튼 두 곳이 같은 동작을 한다.
+       live.js 의 같은 5분 경로를 부른다(새 타이머 없음). 새 값은 'stockrebal:live' 신호로 이 화면에 다시 그려진다. */
+    bindLiveRefresh(view, detailId);
 
     /* 여섯 지표 펼치기/접기 */
     var ib = el('#gIndsBtn', view);

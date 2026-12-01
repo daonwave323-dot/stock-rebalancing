@@ -185,3 +185,28 @@ table.tbl.wrap1{min-width:0}
 .tbl.wrap1 td:first-child,.tbl.wrap1 th:first-child{min-width:96px;max-width:150px}
 .tbl.wrap1 td,.tbl.wrap1 th{padding:8px 7px}
 .tbl.wrap1 .small{font-size:11px}
+
+/* 매수 지표 — 실시간 새로고침 줄 (섹션 맨 위). 홈의 '시세 상태 줄'과 같은 결.
+   왼쪽: 지금 값이 언제 갱신된 live.json 인지 / 오른쪽: 새로고침 버튼. */
+.g-live{margin:0 0 12px;padding:9px 12px}
+.g-live-in{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}
+.g-live-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(67,183,149,.15)}
+.g-live-dot.stale{background:var(--amber);box-shadow:0 0 0 3px rgba(220,176,95,.15)}
+.g-live-tx{flex:1 1 200px;min-width:0;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.g-live-tx b{color:var(--tx2);font-weight:700;font-variant-numeric:tabular-nums}
+.g-live-tx .warn{color:var(--amber)}
+.g-lrefresh{flex:0 0 auto;white-space:nowrap}
+.g-lrefresh .g-lr-ic{display:inline-block;font-size:13px;line-height:1}
+.g-lrefresh.is-load{cursor:progress}
+.g-lrefresh.is-load .g-lr-ic{animation:g-lr-spin .9s linear infinite}
+.g-lrefresh.is-done{color:var(--green);border-color:rgba(67,183,149,.55)}
+.g-lrefresh.is-fail{color:var(--amber);border-color:rgba(220,176,95,.55)}
+@keyframes g-lr-spin{to{transform:rotate(360deg)}}
+.g-live-msg{margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.g-live-msg.ok{color:var(--green)}
+.g-live-msg.warn{color:var(--amber)}
+@media (max-width:680px){
+  .g-live{padding:8px 11px}
+  .g-live-tx{flex:1 1 100%;font-size:11px}
+  .g-lrefresh{margin-left:auto}
+}

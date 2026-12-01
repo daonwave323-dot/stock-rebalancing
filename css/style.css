@@ -311,3 +311,43 @@ ul.list li{margin:3px 0}
   .cat-edit{padding:9px}
   .footer-in{flex-direction:column;gap:10px}
 }
+
+/* 홈 화면에 추가(PWA) — 상단 머리말 버튼과 3단계 안내 창 */
+.install-btn{margin-left:2px;flex:0 0 auto;font-size:12px;padding:5px 9px;white-space:nowrap}
+.install-btn[hidden]{display:none}
+.install-btn .ib-ic{font-size:13px;line-height:1}
+.install-btn.is-on{color:var(--green);border-color:rgba(67,183,149,.5);opacity:1}
+.install-btn:disabled{cursor:default}
+@media (max-width:680px){
+  .topbar-in{gap:10px;padding:8px 12px}
+  .install-btn{font-size:11.5px;padding:4px 7px;margin-left:0}
+  .install-btn .ib-tx{font-size:11.5px}
+}
+
+.im-wrap{position:fixed;inset:0;z-index:80;background:rgba(8,11,16,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.im-box{position:relative;width:100%;max-width:420px;max-height:88vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:16px;box-shadow:0 24px 60px rgba(6,9,14,.55);padding:20px 20px 16px}
+.im-box h3{margin:0 0 6px;font-size:18px;letter-spacing:-.3px}
+.im-lead{margin:0 0 14px;font-size:13px;color:var(--tx2);line-height:1.6}
+.im-steps{list-style:none;margin:0 0 12px;padding:0}
+.im-steps li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.im-steps li:first-child{border-top:0;padding-top:0}
+.im-n{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--panel2);border:1px solid var(--line2);color:var(--tx);font-size:12px;font-weight:700;display:grid;place-items:center;margin-top:1px}
+.im-st b{display:block;font-size:13.5px;letter-spacing:-.1px}
+.im-st p{margin:2px 0 0;font-size:12.5px;color:var(--tx2);line-height:1.55}
+.im-foot{margin:0 0 14px;font-size:11.5px;color:var(--dim);line-height:1.6}
+.im-actions{display:flex;justify-content:flex-end}
+.im-x{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:9px;border:1px solid var(--line2);background:var(--sunken);color:var(--tx2);font:inherit;font-size:13px;cursor:pointer;line-height:1}
+.im-x:hover{color:var(--tx)}
+@media (max-width:420px){
+  .im-box{padding:18px 16px 14px;border-radius:14px}
+  .im-box h3{font-size:17px}
+}
+
+/* 홈 첫 화면의 '📲 홈 화면 추가' — 폰에서만 보인다(넓은 화면은 머리말 버튼이 맡는다) */
+@media (min-width:681px){ .home-install{display:none} }
+.home-install[hidden]{display:none}
+html.app-installed .home-install{display:none}
+@media (max-width:420px){ .home-install{font-size:12px;padding:7px 10px} }
+
+/* 좁은 화면에서는 머리말 버튼을 숨긴다 — 탭 줄을 밀어내지 않게(그 자리는 홈 첫 화면 버튼이 맡는다) */
+@media (max-width:680px){ .install-btn{display:none} }

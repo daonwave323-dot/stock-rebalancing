@@ -576,6 +576,7 @@
         '<div class="row" style="margin-top:10px">' +
           '<button class="btn" type="button" id="shareCard">오늘 자리 카드로 저장</button>' +
           '<a class="btn ghost" href="#/journal/verify">판단 남기기</a>' +
+          installBtn() +
           (badCount ? '<a class="badge red" href="#/journal">원칙 미통과 매매 ' + badCount + '건</a>' : '') +
         '</div>' +
       '</section>' +
@@ -706,6 +707,15 @@
       toast('발송 기능은 2차 판으로 미뤘습니다.');
     });
   };
+
+  /* ------------------------------------------------ 홈: 홈 화면에 추가(설치) 버튼
+   * 상단 머리말의 '📲 홈 화면 추가' 버튼은 좁은 화면에서 탭 줄을 밀어내므로 숨긴다.
+   * 그 자리를 홈 첫 화면의 버튼 줄('오늘 자리 카드로 저장' 옆)이 맡는다 — 새 줄을 만들지 않는다(폰에서만 보인다).
+   * 누르면 install.js 가 설치 창(안드로이드) 또는 3단계 안내(아이폰)를 띄운다. 이미 앱처럼 열렸으면 보이지 않는다. */
+  function installBtn() {
+    return '<button class="btn ghost home-install" type="button" data-install-entry data-install-open ' +
+      'aria-label="홈 화면에 추가 — 앱처럼 바탕화면에서 열기">📲 홈 화면 추가</button>';
+  }
 
   /* ------------------------------------------------ 홈: 시세 상태 줄(원본 HomeScreen 90~150행) */
   function statusBlock() {

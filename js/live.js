@@ -415,10 +415,14 @@
   }
   wrap();
 
-  /* 화면이 직접 부를 수 있는 새로고침 — 같은 5분 경로를 재사용한다(새 타이머를 만들지 않는다) */
+  /* 화면이 직접 부를 수 있는 새로고침 — 같은 5분 경로를 재사용한다(새 타이머를 만들지 않는다).
+     ok()/error() 는 마지막 시도가 실제로 값을 받았는지 화면이 판단하는 데 쓴다
+     (refresh 는 실패해도 화면을 깨뜨리지 않으려고 promise 를 거절시키지 않는다). */
   w.Live = {
     refresh: function () { return refresh(null); },
-    data: function () { return LIVE.data; }
+    data: function () { return LIVE.data; },
+    ok: function () { return !!LIVE.ok; },
+    error: function () { return LIVE.error; }
   };
 
   /* 띠 모양 — style.css 를 건드리지 않도록 이 파일에서만 넣는다 */
