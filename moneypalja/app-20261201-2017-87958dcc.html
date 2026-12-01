@@ -1353,6 +1353,122 @@
   /* 오늘의 신점 칸은 폭 전체 — 배치 A 의 .big 칸 규칙보다 세게 */
   .cat[data-layout="A"] .cat-card#sc-sinjeom{grid-column:1/-1}
 
+  /* ══════════ 머니팔자 · 고민 퍼널 (사주 입력 앞) — 2026-12-01 ══════════ */
+  .funnel{background:linear-gradient(168deg,#FFFBEF,#FAF0D9);border:1px solid #E2CDA2;border-radius:18px;
+    padding:14px 13px 11px;margin:0 0 12px;box-shadow:0 1px 0 rgba(35,31,25,.02)}
+  .funnel-head{margin:0 0 10px}
+  .funnel-kicker{font-size:10.5px;letter-spacing:.14em;color:var(--gold);font-weight:800;margin:0 0 5px}
+  .funnel-h{font-family:var(--serif);font-size:19px;line-height:1.32;font-weight:700;margin:0 0 4px;letter-spacing:-.01em}
+  .funnel-sub{font-size:11.5px;color:var(--sub);margin:0;line-height:1.5}
+  .funnel-step + .funnel-step{margin-top:9px;padding-top:9px;border-top:1px dashed #E2CFA9}
+  .funnel-q{display:flex;align-items:baseline;gap:6px;font-size:12px;font-weight:800;color:var(--ink2);margin:0 0 7px}
+  .funnel-q b{flex:0 0 auto;width:17px;height:17px;border-radius:50%;background:#3E6B4F;color:#FFFDF7;
+    font-size:10.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;position:relative;top:1px}
+  .funnel-q small{font-size:10.5px;font-weight:600;color:var(--sub2)}
+  .funnel-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .funnel-chips button{appearance:none;font-family:inherit;cursor:pointer;border:1px solid #DFCDAA;background:#FFFDF7;
+    color:var(--ink2);font-size:12px;font-weight:700;line-height:1.3;padding:8px 11px;border-radius:999px;
+    transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+  .funnel-chips button.on{background:#3E6B4F;border-color:#3E6B4F;color:#FFFDF7;box-shadow:0 2px 8px rgba(62,107,79,.22)}
+  .funnel-chips button.on::before{content:"✓";font-weight:800;margin-right:5px}
+  .funnel-chips button:active{transform:translateY(1px)}
+  .funnel-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px}
+  .funnel-pick{font-size:11px;color:var(--sub);margin:0;line-height:1.5}
+  .funnel-pick b{color:var(--ink2)}
+  .funnel-skip{appearance:none;border:0;background:none;font-family:inherit;cursor:pointer;color:var(--gold);
+    font-size:11.5px;font-weight:800;padding:6px 0;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+  .funnel-teaser{margin:8px 0 0;font-size:11px;font-weight:700;color:#2F5A41;background:#EFF5EE;
+    border:1px dashed #BFD7C4;border-radius:10px;padding:7px 9px;line-height:1.45}
+  @media (min-width:760px){
+    .funnel{padding:20px 20px 16px;border-radius:20px}
+    .funnel-h{font-size:24px}
+    .funnel-sub{font-size:13.5px}
+    .funnel-q{font-size:14px;margin-bottom:10px}
+    .funnel-q small{font-size:11.5px}
+    .funnel-chips{gap:8px}
+    .funnel-chips button{font-size:14px;padding:11px 16px}
+    .funnel-pick{font-size:13px}
+    .funnel-skip{font-size:13px}
+    .funnel-teaser{font-size:13px;padding:10px 13px}
+  }
+
+  /* ══════════ 머니팔자 · 결과 상단 뱃지 / 하단 되짚기 ══════════ */
+  .res-funnel{display:inline-block;font-size:11.5px;font-weight:800;color:#2F5A41;background:#EAF3EA;
+    border:1px solid #C4DCC9;border-radius:999px;padding:6px 12px;margin:0 30px 11px 0;line-height:1.5;max-width:100%}
+  .res-funnel-foot{font-size:11.5px;color:var(--sub);background:#FBF3E2;border:1px solid #E7D5B0;border-radius:11px;
+    padding:9px 12px;margin:10px 0 0;line-height:1.55}
+  .res-funnel-foot b{color:var(--red2)}
+  .mcard #pay-hook b{color:var(--red2)}
+  .btn.chat-open{margin-top:8px;font-size:13.5px;font-weight:800}
+  .btn.chat-open small{font-size:11px;font-weight:600;opacity:.75;margin-left:3px}
+  @media (min-width:760px){
+    .res-funnel{font-size:13px;padding:8px 15px}
+    .res-funnel-foot{font-size:13px;padding:11px 15px}
+    .btn.chat-open{font-size:15.5px}
+    .btn.chat-open small{font-size:12px}
+  }
+
+  /* ══════════ 머니팔자 · 두비 챗 (무료 · 정해진 질문) ══════════ */
+  .chat-card{position:relative}
+  .chat-head{display:flex;align-items:center;gap:10px;margin:0 0 11px}
+  .chat-face{flex:0 0 auto;width:54px;height:54px;border-radius:15px;object-fit:contain;padding:2px;
+    background:linear-gradient(160deg,#FFF9E9,#F2E2C0);border:1px solid #DFC79B;
+    box-shadow:0 2px 6px rgba(120,86,30,.12)}
+  .chat-who{min-width:0}
+  .chat-name{font-family:var(--serif);font-size:17px;font-weight:700;margin:0;line-height:1.25;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .chat-on{font-family:var(--sans);font-size:9.5px;font-weight:800;color:#2F5A41;background:#E7F1E8;
+    border:1px solid #C7DDCB;border-radius:999px;padding:2px 7px;letter-spacing:0}
+  .chat-on::before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:#5B9A6E;margin-right:4px;vertical-align:1px}
+  .chat-sub{font-size:10.5px;color:var(--sub2);margin:3px 0 0;line-height:1.45}
+  .chat-body{display:flex;flex-direction:column;gap:10px;background:#F9F3E6;border:1px solid #EADDC3;
+    border-radius:15px;padding:12px 11px;max-height:380px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .chat-row{display:flex;gap:7px;align-items:flex-end;max-width:100%}
+  .chat-row.is-me{justify-content:flex-end}
+  .chat-col{min-width:0;max-width:calc(100% - 42px);display:flex;flex-direction:column;gap:3px}
+  .chat-ava{flex:0 0 auto;width:34px;height:34px;border-radius:10px;object-fit:contain;padding:1px;
+    background:#FFF9E9;border:1px solid #E0CCA4}
+  .chat-meta{font-size:9.5px;font-weight:700;color:var(--sub2);margin:0 0 0 2px;letter-spacing:.01em}
+  .chat-bubble{max-width:100%;margin:0;font-size:12.5px;line-height:1.68;padding:9px 11px;border-radius:13px;
+    white-space:pre-wrap;word-break:keep-all;overflow-wrap:break-word}
+  .is-dubi .chat-bubble{background:#FFFDF7;border:1px solid #E6D9C2;border-bottom-left-radius:4px;color:var(--ink2)}
+  .is-dubi .chat-bubble b{color:var(--ink);font-weight:800}
+  .is-me .chat-bubble{background:#3E6B4F;color:#FFFDF7;border-bottom-right-radius:4px;font-weight:700}
+  .chat-typing{display:inline-flex;gap:3px;align-items:center;letter-spacing:0;padding:12px 13px}
+  .chat-typing i{display:block;width:5px;height:5px;border-radius:50%;background:#B9A98C;animation:chatDot 1s infinite ease-in-out}
+  .chat-typing i:nth-child(2){animation-delay:.15s}
+  .chat-typing i:nth-child(3){animation-delay:.3s}
+  @keyframes chatDot{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+  .chat-ask{margin-top:11px}
+  .chat-ask[hidden]{display:none}
+  .chat-ask-l{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:var(--sub2);margin:0 0 7px}
+  .chat-q{display:flex;flex-wrap:wrap;gap:6px}
+  .chat-q button{appearance:none;font-family:inherit;cursor:pointer;border:1px solid #D8C8A6;background:#FFFDF7;
+    color:var(--ink2);font-size:12px;font-weight:700;line-height:1.3;padding:8px 11px;border-radius:11px;text-align:left}
+  .chat-q button:active{transform:translateY(1px);background:#FBF3E2}
+  .chat-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .chat-clear{appearance:none;border:1px solid #D8C8A6;background:#FBF7EC;font-family:inherit;cursor:pointer;
+    color:var(--sub);font-size:11px;font-weight:800;padding:6px 11px;border-radius:999px}
+  .chat-free{font-size:10px;color:var(--sub2);font-weight:700}
+  @media (min-width:760px){
+    .chat-face{width:64px;height:64px;border-radius:18px}
+    .chat-name{font-size:20px}
+    .chat-sub{font-size:12px}
+    .chat-body{padding:16px 15px;gap:12px;max-height:420px}
+    .chat-ava{width:40px;height:40px;border-radius:11px}
+    .chat-bubble{font-size:14px;line-height:1.72;padding:11px 14px}
+    .chat-meta{font-size:11px}
+    .chat-q button{font-size:13.5px;padding:10px 14px}
+    .chat-ask-l{font-size:11.5px}
+    .chat-clear{font-size:12.5px;padding:8px 14px}
+    .chat-free{font-size:11px}
+  }
+  @media (min-width:1000px){
+    .chat-card{max-width:820px;margin-left:auto;margin-right:auto}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .chat-typing i{animation:none;opacity:.6}
+  }
+
 
 </style>
 </head>
@@ -1680,6 +1796,40 @@
     <p class="eyebrow">사주 여덟 글자 × 투자 습관</p>
     <h1 id="input-h">생년월일만 넣으면<br><em>내 투자 체질</em>이 나옵니다</h1>
     <p class="lead">사주 여덟 글자를 오행 다섯 축과 십성으로 옮겨, 돈 앞에서 드러나는 습관을 봅니다. 종목은 알려주지 않습니다.</p>
+
+    <!-- ══════════ 고민 · 목표 고르기 (사주 입력 앞) ══════════ -->
+    <section class="funnel" id="funnel" aria-labelledby="funnel-h">
+      <div class="funnel-head">
+        <p class="funnel-kicker">풀기 전에 두 가지만</p>
+        <h2 class="funnel-h" id="funnel-h">요즘 걸리는 것부터 고르게나</h2>
+        <p class="funnel-sub">고른 것에 맞춰 두비가 말머리를 붙여 주지. 건너뛰어도 풀이는 나오네.</p>
+      </div>
+
+      <div class="funnel-step">
+        <p class="funnel-q"><b>1</b>요즘 가장 걸리는 돈·투자 습관은?<small>여럿 골라도 되네</small></p>
+        <div class="funnel-chips" id="fn-worry" role="group" aria-label="요즘 가장 걸리는 돈·투자 습관">
+          <button type="button" data-w="성급한 매도">조금 오르면 성급히 팔아 아쉽다</button>
+          <button type="button" data-w="오래 버티기">물린 걸 못 끊고 오래 버틴다</button>
+          <button type="button" data-w="따라가기">남들 얘기 들으면 급하게 따라간다</button>
+          <button type="button" data-w="새는 돈">돈이 들어와도 자꾸 새어 나간다</button>
+        </div>
+      </div>
+
+      <div class="funnel-step">
+        <p class="funnel-q"><b>2</b>이번 팔자에서 제일 보고 싶은 건?<small>하나만 골라도 되네</small></p>
+        <div class="funnel-chips" id="fn-goal" role="group" aria-label="이번 팔자에서 제일 보고 싶은 것">
+          <button type="button" data-g="매매 멘탈">내 매매 멘탈 · 손절 습관</button>
+          <button type="button" data-g="조심할 시기">올해 조심할 시기</button>
+          <button type="button" data-g="돈 굴리는 호흡">나한테 맞는 돈 굴리는 호흡</button>
+        </div>
+      </div>
+
+      <div class="funnel-foot">
+        <p class="funnel-pick" id="fn-pick">아직 고른 게 없네 — 그래도 풀이는 나오네.</p>
+        <button type="button" class="funnel-skip" id="fn-skip">건너뛰고 바로 풀이 ↓</button>
+      </div>
+      <p class="funnel-teaser">💬 사주를 먼저 풀면 두비가 내 팔자에 맞춰 답해 주두비</p>
+    </section>
 
     <form id="birth-form" class="card" novalidate>
       <div class="field">
@@ -2267,6 +2417,7 @@
   <div class="modal-back" data-close="result"></div>
   <div class="mcard" id="mcard">
     <button class="mclose" type="button" data-close="result" aria-label="닫기">✕</button>
+    <p class="res-funnel" id="res-funnel" hidden></p>
     <p class="char-eyebrow" id="char-eyebrow">나의 주식 팔자</p>
     <h2 class="char-name" id="char-name">불나방 추격매수형</h2>
     <ul class="mfacts" id="mfacts"></ul>
@@ -2282,6 +2433,8 @@
       <button class="btn" id="btn-more" type="button">더 보기</button>
     </div>
     <button class="btn" id="btn-goto-draw" type="button" style="margin-top:8px">오늘의 팔자 패 뽑기 →</button>
+    <button class="btn btn-ghost chat-open" id="btn-open-chat" type="button">💬 두비 도사에게 묻기 <small>무료 · 내 사주로 답합니다</small></button>
+    <p class="res-funnel-foot" id="res-funnel-foot" hidden></p>
     <p class="mhint">아래로 내리거나 바깥을 눌러 닫기<br><span style="color:var(--sub);font-weight:700">성향 참고용 · 종목·매수 추천 아님</span></p>
   </div>
 </div>
@@ -2337,6 +2490,26 @@
         <h2>올해 멘탈 주의보</h2>
         <p class="today-big" id="year-warn" style="font-size:14px"></p>
         <p class="micro" id="year-why"></p>
+      </div>
+
+      <!-- ══════════ 두비 도사에게 묻기 (무료 · 정해진 질문 6개) ══════════ -->
+      <div class="card chat-card" id="chat-card">
+        <div class="chat-head">
+          <img class="chat-face" id="chat-face" alt="두비 도사" src="">
+          <div class="chat-who">
+            <p class="chat-name">두비 도사<span class="chat-on">답할 수 있두비</span></p>
+            <p class="chat-sub">내 사주(일간·오행·신살·대운)와 오늘의 패를 같이 보네</p>
+          </div>
+        </div>
+        <div class="chat-body" id="chat-body" aria-live="polite"></div>
+        <div class="chat-ask" id="chat-ask">
+          <p class="chat-ask-l">이 중에 하나 눌러 보게나</p>
+          <div class="chat-q" id="chat-q"></div>
+        </div>
+        <div class="chat-foot">
+          <button type="button" class="chat-clear" id="chat-clear">대화 비우기</button>
+          <span class="chat-free">무료 · 정해진 질문 6개 · 종목·매매는 묻지 않네</span>
+        </div>
       </div>
 
       <div class="card" id="lock-card">
@@ -5004,6 +5177,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     me: null, mate: null, mateName: '', match: null, payCtx: 'report',
     lv: 0, payPlan: 'persona', paidMatch: false, paidCards: false, bufuSet: false, typeElem: null, calSel: null, stack: ['start'], qUsed: 0,
     pick: null, pickPos: 0, shareId: 0,
+    /* 고민 퍼널 — 생년월일 앞에서 고른 고민·목표. 계산에는 쓰지 않고 말머리에만 쓴다 */
+    worries: [], goals: [],
     /* 부르는 이름 — 호칭 전용. 메모리에만 있고 계산·저장에 쓰지 않는다 */
     name: '',
   };
@@ -5205,6 +5380,7 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     eul: ['을', '를'],    // 을/를
     gwa: ['과', '와'],    // 과/와
     ro: ['으로', '로'],   // 으로/로 — ㄹ받침은 '로'
+    ira: ['이라', '라'],  // 이라/라 — '충동 금지라네'
   };
   const JONG_RIEUL = 8;                      // 한글 종성 ㄹ
   function josaOf(word, kind) {
@@ -5278,6 +5454,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const bf = bufuOfDiag(a);
     $('#res-bufu').textContent = `따라온 부적 ${bf.hanja} · ${bf.title}`;
     $('#paid-sub').textContent = `${a.dom}(${HANJA[a.dom]}) ${a.scores[a.dom]} · ${a.weak}(${HANJA[a.weak]}) ${a.scores[a.weak]} — ${TAIL[a.dom]}`;
+    funnelPaint(a);
+    renderChat();
   }
 
   /* ══════════ 신살 · 통용 규칙으로 직접 계산 ══════════
@@ -5543,6 +5721,8 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     $('#detail-limits').innerHTML = limitsHtml();
     $('#sal-list').innerHTML = salHtml(a);
     renderSalBufu();
+    funnelPaint(a);
+    renderChat();
   }
 
   function bars5Html(a) {
@@ -7142,6 +7322,288 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
     const a = S.me;
     return `[머니팔자] 오늘 내 팔자 패는 '${S.pick ? S.pick.n : '?'}'라 두비.\n너도 한 장 뽑아 보게나 — ${inviteLink()}\n성향 참고용, 종목·매수 추천 아님`;
   }
+
+  /* ══════════ 고민 퍼널 · 고른 고민을 결과로 잇기 ══════════
+     2026-12-01 무아 님 — 생년월일 앞에서 두 가지만 고르게 하고, 그 키워드를 결과·잠금 문구에
+     그대로 되짚는다. 사주 계산에는 쓰지 않고 말머리와 전환 문구에만 쓴다. */
+  const FUNNEL_Q1 = [
+    { k: '성급한 매도', t: '조금 오르면 성급히 팔아 아쉽다' },
+    { k: '오래 버티기', t: '물린 걸 못 끊고 오래 버틴다' },
+    { k: '따라가기', t: '남들 얘기 들으면 급하게 따라간다' },
+    { k: '새는 돈', t: '돈이 들어와도 자꾸 새어 나간다' },
+  ];
+  const FUNNEL_Q2 = [
+    { k: '매매 멘탈', t: '내 매매 멘탈 · 손절 습관' },
+    { k: '조심할 시기', t: '올해 조심할 시기' },
+    { k: '돈 굴리는 호흡', t: '나한테 맞는 돈 굴리는 호흡' },
+  ];
+  const LS_FUNNEL = 'mp_funnel_v1';
+
+  function funnelLoad() {
+    const d = Store.get(LS_FUNNEL, null);
+    if (!d) return;
+    if (Array.isArray(d.w)) S.worries = d.w.filter((k) => FUNNEL_Q1.some((x) => x.k === k));
+    if (Array.isArray(d.g)) S.goals = d.g.filter((k) => FUNNEL_Q2.some((x) => x.k === k));
+  }
+  function funnelSave() { Store.set(LS_FUNNEL, { w: S.worries, g: S.goals }); }
+
+  function renderFunnel() {
+    $$('#fn-worry button').forEach((b) => {
+      const on = S.worries.indexOf(b.dataset.w) >= 0;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $$('#fn-goal button').forEach((b) => {
+      const on = S.goals.indexOf(b.dataset.g) >= 0;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const pick = $('#fn-pick');
+    if (!pick) return;
+    const w = S.worries.length ? `<b>고민</b> ${S.worries.join(' · ')}` : '';
+    const g = S.goals.length ? `<b>보고 싶은 것</b> ${S.goals.join(' · ')}` : '';
+    pick.innerHTML = (w || g) ? [w, g].filter(Boolean).join(' · ') + ' — 이걸 풀이에 붙여 두네.'
+      : '아직 고른 게 없네 — 그래도 풀이는 나오네.';
+  }
+
+  function funnelToggle(kind, key) {
+    const arr = kind === 'w' ? S.worries : S.goals;
+    const i = arr.indexOf(key);
+    if (i >= 0) arr.splice(i, 1); else arr.push(key);
+    funnelSave();
+    renderFunnel();
+    funnelPaint(S.me);
+  }
+
+  function funnelBadgeText() {
+    const w = S.worries.join(' · '), g = S.goals.join(' · ');
+    if (w && g) return `고르신 고민(${w}) · 목표(${g})에 맞춰 풀었두비`;
+    if (w) return `고르신 고민(${w})에 맞춰 풀었두비`;
+    if (g) return `고르신 목표(${g})에 맞춰 풀었두비`;
+    return '';
+  }
+
+  /* 결과 뱃지 · 무료 결과 하단 · 잠금 문구에 고른 키워드를 그대로 되짚는다 */
+  function funnelPaint(a) {
+    const badge = $('#res-funnel');
+    const txt = a ? funnelBadgeText() : '';
+    if (badge) { badge.hidden = !txt; badge.textContent = txt; }
+
+    const foot = $('#res-funnel-foot');
+    if (foot) {
+      const w = S.worries.join(' · ');
+      foot.hidden = !a || !w;
+      foot.innerHTML = (a && w)
+        ? `고르신 <b>‘${w}’</b> — 이 습관이 사주 어디서 나오는지, 990원 긴 풀이에서 그 자리부터 펼쳐 드리두비.`
+        : '';
+    }
+
+    const hook = $('#pay-hook');
+    if (hook) {
+      const w = S.worries.join(' · ');
+      hook.innerHTML = w ? `지금 이대로면 <b>‘${withJosa(w, 'eun')}</b> 다음에도 같은 자리에서 멈춥니다.`
+        : '지금 이대로면 다음에도 같은 자리에서 멈춥니다.';
+    }
+  }
+
+  /* ══════════ 두비 챗 — 정해진 질문 6개, API 호출 0건 ══════════
+     자유 입력을 받지 않고 버튼만 쓴다. 답은 이미 계산된 사주(a)·신살·대운·오늘의 패·고른 고민을
+     조합해 만든다. 종목·비중·매매 지시는 넣지 않는다. */
+  function dubiAv(key) { return DUBI_SRC[key] || DUBI_SRC.point || ''; }
+
+  function funnelWhere(a, k) {
+    const w = a.wealth;
+    if (k === '성급한 매도') return `내 ${a.dom}(${HANJA[a.dom]}) 기운 ${a.scores[a.dom]}에 손절 ${a.stop} — 결론을 빨리 내고 싶은 자리라, 조금만 올라도 \'이쯤이면 됐다\'가 먼저 오네.`;
+    if (k === '오래 버티기') return `손절 ${a.stop} · 재물 그릇 ${w.grade} — 버티는 이유가 그 자리가 아니라 내가 산 값일 때가 많네.`;
+    if (k === '따라가기') {
+      const salK = salsOf(a).filter((s) => s.key === '도화' || s.key === '역마').map((s) => s.label).join(' · ');
+      return salK ? `${salK}이 있어 사람 쪽으로 마음이 기우는 자리라. 남이 산 것과 내가 살 것을 갈라 봐야 하네.`
+        : `비견 ${a.gods.비겁}% — 사람 말이 내 기준보다 먼저 들어오는 자리라.`;
+    }
+    if (k === '새는 돈') {
+      return w.leak ? `비견 ${w.b}%가 재성 ${w.j}%를 나눠 갖는 군겁쟁재 — 들어온 돈이 머물 자리가 좁네.`
+        : `재성 ${w.j}% · 창고 ${w.store}개 — 들어오는 자리보다 머무는 자리가 약하네.`;
+    }
+    return '';
+  }
+
+  function chatMeta(a, extra) {
+    return `일간 ${a.dayStem}(${a.dayEl}) · ${a.dom} ${a.scores[a.dom]}` + (extra ? ` · ${extra}` : '');
+  }
+
+  function chatAnswerMind(a) {
+    const held = a.panic >= 75 ? '오르는 걸 본 직후' : a.panic >= 55 ? '뉴스가 다 알려 준 뒤' : '아무 일도 없는 날';
+    const weakSide = a.stop < 45
+      ? '선을 안 정한 채 버티는 쪽이 약점이라, 오늘 -몇 %에서 멈출지부터 적어 두게나.'
+      : '확인을 오래 하는 쪽이 약점이라, 확인은 한 번만 하고 넘기게나.';
+    return {
+      meta: chatMeta(a, `뇌동 ${a.panic} · 손절 ${a.stop}`),
+      text: `네 사주로 보면, 흔들리는 자리는 <b>${held}</b>라 두비.\n${weakSide}\n오늘 지킬 것 하나만 — <b>${BAN[a.dom]}</b>. 그거 하나면 오늘은 넘어가네.`,
+      pose: 'worry',
+    };
+  }
+
+  function chatAnswerLeak(a) {
+    const w = a.wealth;
+    const leakLine = w.leak
+      ? `비견 ${w.b}%가 재성 ${w.j}%를 나눠 갖는 군겁쟁재라 — 사람을 챙기거나 내 확신을 세우는 데 먼저 나가네.`
+      : `재성 ${w.j}%에 창고 ${w.store}개 — 들어오는 양보다 머무는 자리가 문제라 두비.`;
+    return {
+      meta: chatMeta(a, `재성 ${w.j}% · 비견 ${w.b}% · 그릇 ${w.grade}`),
+      text: `새는 구멍은 크게 하나라 두비.\n${leakLine}\n${w.when}\n${w.how} 이 순서 하나만 지켜도 덜 새네.`,
+      pose: 'talk',
+    };
+  }
+
+  function chatAnswerRhythm(a) {
+    const p = PERIOD[a.periodKey], dsc = ASSET_DESC[a.assetKey];
+    const cur = a.luck && a.luck.cur;
+    return {
+      meta: chatMeta(a, `${p.key} · ${OP[a.opKey].key} · ${a.assetKey}`),
+      text: `<b>${p.key}</b> 쪽이 네게 편하네. ${p.desc}\n${OP[a.opKey].desc}\n${dsc.desc} 잘 버티는 때 — ${dsc.keep}. 흔들리는 때 — ${dsc.shake}.`
+        + (cur ? `\n지금은 만 ${cur.startAge}세 <b>${cur.ganji}</b> 구간, ${cur.tier.label}이라 두비. ${cur.tier.line}` : ''),
+      pose: 'talk',
+    };
+  }
+
+  function chatAnswerCard(a) {
+    const d = dailyOf(a, 0);
+    const card = S.pick || pickCard(a, 0);
+    const sal = salsOf(a);
+    const salLine = sal.length ? (SAL_ONE[sal[0].key] || '') : '이번 팔자는 신살이 조용해서 내 기운만 보면 되네.';
+    return {
+      meta: `오늘 ${d.m}월 ${d.d}일 ${d.ganji}일 · ${REL_MOMENT[d.rel]} · 패 ${card.n}`,
+      text: `오늘 뽑힌 패는 <b>${card.n}</b>라 두비. ${card.say}\n내 ${a.dom}(${HANJA[a.dom]}) 기운으로 보태면 — ${d.line}\n${salLine}\n오늘 지킬 것 하나 — <b>${BAN[a.dom]}</b>.`,
+      pose: 'point',
+    };
+  }
+
+  function chatAnswerBufu(a) {
+    const card = S.pick || pickCard(a, 0);
+    const bf = bufuOfDiag(a);
+    const cb = bufuOfCard(card);
+    const same = bf === cb;
+    return {
+      meta: `사주 처방 ${bf.hanja} ${bf.title}` + (same ? '' : ` · 오늘 패 ${cb.hanja} ${cb.title}`),
+      text: `네 사주엔 <b>${bf.hanja} · ${withJosa(bf.title, 'i')}</b> 붙네. ${bf.line}\n`
+        + (same ? '오늘 뽑은 패에도 같은 부적이 따라왔으니, 오늘은 이 한 장만 쓰게나.'
+          : `오늘 패에 따라온 건 <b>${cb.hanja} · ${withJosa(cb.title, 'ira')}네</b>. ${cb.note}`)
+        + '\n부적은 여럿 붙이는 게 아니라 하나만 골라 쓰는 거라 두비.',
+      pose: 'jab',
+    };
+  }
+
+  function chatAnswerWorry(a) {
+    if (!S.worries.length) {
+      return {
+        meta: chatMeta(a, '고른 고민 없음'),
+        text: `아직 고른 게 없네. ${a.dom}(${HANJA[a.dom]}) 사주로 보면 ${CHAR_LINE[a.dom]}\n앞 화면에서 고민을 하나 골라 두면, 다음엔 그 자리로 바로 짚어 주지.`,
+        pose: 'think',
+      };
+    }
+    const lines = S.worries.map((k) => `<b>${k}</b> — ${funnelWhere(a, k)}`);
+    const g = S.goals.length ? `\n보고 싶은 것도 <b>${S.goals.join(' · ')}</b> — 긴 풀이에서 그 자리를 먼저 펼쳐 주네.` : '';
+    return { meta: chatMeta(a, `고른 고민 ${S.worries.length}개`), text: `고른 고민부터 짚어 보지.\n${lines.join('\n')}${g}`, pose: 'talk' };
+  }
+
+  const CHAT_Q = [
+    { q: '지금 멘탈 흔들릴 때 어떡하두비?', f: chatAnswerMind },
+    { q: '내 팔자에서 돈 새는 구멍이 어디두비?', f: chatAnswerLeak },
+    { q: '나한테 맞는 돈 굴리는 호흡은 뭐두비?', f: chatAnswerRhythm },
+    { q: '오늘의 신점·패랑 내 사주 같이 보면 어떻두비?', f: chatAnswerCard },
+    { q: '지금 나한테 딱 맞는 부적 짚어주두비', f: chatAnswerBufu },
+    { q: '내가 고른 고민, 어디서 나오는 거두비?', f: chatAnswerWorry },
+  ];
+  let CHAT = [];
+  let chatOwner = null;
+  let chatBusy = false;
+  const chatQueue = [];
+
+  function chatRowHtml(m) {
+    if (m.who === 'me') return `<div class="chat-row is-me"><p class="chat-bubble">${m.html}</p></div>`;
+    return `<div class="chat-row is-dubi"><img class="chat-ava" alt="두비 도사" src="${dubiAv(m.pose || 'talk')}">`
+      + `<div class="chat-col">${m.meta ? `<p class="chat-meta">${m.meta}</p>` : ''}<p class="chat-bubble">${m.html}</p></div></div>`;
+  }
+  function chatTypingHtml() {
+    return `<div class="chat-row is-dubi is-typing"><img class="chat-ava" alt="두비 도사" src="${dubiAv('think')}">`
+      + '<div class="chat-col"><p class="chat-bubble chat-typing"><i></i><i></i><i></i></p></div></div>';
+  }
+  function chatGreeting() {
+    const who = S.name ? `${S.name}의` : '내';
+    return `${who} 사주 여덟 글자와 오늘의 패는 다 봐 뒀네. 궁금한 걸 누르면 그 자리로 짚어 주지.`;
+  }
+
+  function renderChat() {
+    const box = $('#chat-body');
+    if (!box) return;
+    const a = S.me;
+    if (a !== chatOwner) { CHAT = []; chatQueue.length = 0; chatBusy = false; chatOwner = a; }
+    if (!a) {
+      box.innerHTML = `<div class="chat-row is-dubi"><img class="chat-ava" alt="두비 도사" src="${dubiAv('point')}">`
+        + '<div class="chat-col"><p class="chat-bubble">사주를 먼저 풀면 두비가 내 팔자에 맞춰 답해 주두비.</p></div></div>';
+      if ($('#chat-ask')) $('#chat-ask').hidden = true;
+      return;
+    }
+    if ($('#chat-ask')) $('#chat-ask').hidden = false;
+    const greet = CHAT.length ? '' : `<div class="chat-row is-dubi"><img class="chat-ava" alt="두비 도사" src="${dubiAv('point')}">`
+      + `<div class="chat-col"><p class="chat-bubble">${chatGreeting()}</p></div></div>`;
+    box.innerHTML = greet + CHAT.map(chatRowHtml).join('') + (chatBusy ? chatTypingHtml() : '');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function chatAsk(i) {
+    const item = CHAT_Q[i];
+    if (!item || !S.me) return;
+    CHAT.push({ who: 'me', html: item.q });
+    chatQueue.push(i);
+    renderChat();
+    chatPump();
+  }
+  function chatPump() {
+    if (chatBusy || !chatQueue.length || !S.me) return;
+    const item = CHAT_Q[chatQueue.shift()];
+    chatBusy = true;
+    renderChat();
+    let out;
+    try { out = item.f(S.me); } catch (e) { out = { text: '이 자리는 아직 못 짚겠두비. 생년월일을 다시 넣어 보게나.' }; }
+    const wait = Math.min(1700, 620 + String(out.text || '').length * 2.4);
+    setTimeout(() => {
+      CHAT.push({ who: 'dubi', html: out.text || '', meta: out.meta || '', pose: out.pose || 'talk' });
+      chatBusy = false;
+      renderChat();
+      chatPump();
+    }, wait);
+  }
+
+  $$('#fn-worry button').forEach((b) => b.addEventListener('click', () => funnelToggle('w', b.dataset.w)));
+  $$('#fn-goal button').forEach((b) => b.addEventListener('click', () => funnelToggle('g', b.dataset.g)));
+  $('#fn-skip').addEventListener('click', () => {
+    const y = $('#in-year');
+    if (y) {
+      y.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => { try { y.focus({ preventScroll: true }); } catch (e) { } }, 340);
+    }
+    toast((S.worries.length || S.goals.length) ? '고른 것은 그대로 두고 풀이로 넘어갑니다.' : '바로 풀이로 넘어갑니다.');
+  });
+  $('#chat-clear').addEventListener('click', () => {
+    CHAT = []; chatQueue.length = 0; chatBusy = false;
+    renderChat();
+    toast('두비와의 대화를 비웠습니다.');
+  });
+  $('#btn-open-chat').addEventListener('click', () => {
+    if (!S.me) return;
+    closeModal('result');
+    renderSheet(S.me);
+    openModal('sheet');
+    setTimeout(() => { const c = $('#chat-card'); if (c) c.scrollIntoView({ block: 'start' }); }, 220);
+  });
+
+  $('#chat-q').innerHTML = CHAT_Q.map((x, i) => `<button type="button" data-chat="${i}">${x.q}</button>`).join('');
+  $$('#chat-q button').forEach((b) => b.addEventListener('click', () => chatAsk(Number(b.dataset.chat))));
+  if ($('#chat-face')) $('#chat-face').src = dubiAv('point');
+  funnelLoad();
+  renderFunnel();
+  renderChat();
 
   /* ══════════ 이벤트 ══════════ */
   $('#btn-back').addEventListener('click', back);
@@ -9274,9 +9736,9 @@ window.DUBI_IMG={"point": "data:image/webp;base64,UklGRtCBAABXRUJQVlA4WAoAAAAQAA
 </script>
 <script>
 /* 머니팔자 자동 갱신 — 서버에 새 빌드가 있으면 사용자가 아무것도 하지 않아도 그 화면으로 넘어간다.
-   내 빌드 표시: 20261130-2301-101b6d59 · 확인용 파일: 같은 폴더의 version.json */
+   내 빌드 표시: 20261201-2017-87958dcc · 확인용 파일: 같은 폴더의 version.json */
 (function () {
-  var BUILD = '20261130-2301-101b6d59';
+  var BUILD = '20261201-2017-87958dcc';
   var FILE = 'version.json';
   var HOP = 'mp_build_hop';
   var last = 0;
