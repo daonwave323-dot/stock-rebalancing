@@ -343,13 +343,37 @@ ul.list li{margin:3px 0}
   .im-box h3{font-size:17px}
 }
 
-/* 홈 첫 화면의 '📲 홈 화면 추가' — 폰에서만 보인다(넓은 화면은 머리말 버튼이 맡는다) */
-@media (min-width:681px){ .home-install{display:none} }
-.home-install[hidden]{display:none}
-html.app-installed .home-install{display:none}
-@media (max-width:420px){ .home-install{font-size:12px;padding:7px 10px} }
+/* 홈 첫 화면의 '📲 홈 화면 추가' — 2026-12-03 폰 아래 버튼 줄에서 홈 맨 위 띠로 옮겼다.
+   설치 전에는 폰·PC 모두에서 눈에 띄고, 앱처럼 열렸으면(html.app-installed) 통째로 숨는다. */
+.inst-bar{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 14px;padding:11px 14px;
+  font:inherit;text-align:left;color:var(--tx);cursor:pointer;
+  background:linear-gradient(100deg,rgba(67,183,149,.16),rgba(67,183,149,.04) 62%,rgba(67,183,149,.10));
+  border:1px solid rgba(67,183,149,.42);border-radius:12px;box-shadow:0 4px 14px rgba(9,12,18,.18);
+  transition:border-color .15s,transform .15s}
+.inst-bar:hover{border-color:rgba(67,183,149,.75);transform:translateY(-1px);text-decoration:none}
+.inst-bar:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.inst-bar .ib-icon{flex:0 0 auto;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
+  font-size:17px;line-height:1;background:#16322b;border:1px solid #2d5b4b}
+.inst-bar .ib-copy{flex:1 1 auto;min-width:0;display:block}
+.inst-bar .ib-copy b{display:block;font-size:14px;letter-spacing:-.2px;line-height:1.35}
+.inst-bar .ib-sub{display:block;margin-top:2px;font-size:12px;color:var(--tx2);line-height:1.4}
+.inst-bar .ib-go{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;padding:7px 12px;
+  border-radius:9px;background:linear-gradient(180deg,#4bbd9d,#3aa183);color:#08211a;
+  font-size:12.5px;font-weight:700;letter-spacing:-.1px;white-space:nowrap}
+.inst-bar:hover .ib-go{background:linear-gradient(180deg,#57cbaa,#43ad8d)}
+html.app-installed .inst-bar{display:none}
+/* 홈에서는 띠가 맡으므로 머리말 구석 버튼을 겹쳐 두지 않는다(다른 탭은 그대로 둔다). */
+body:has(.inst-bar) .install-btn{display:none}
+@media (max-width:680px){
+  .inst-bar{gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:11px}
+  .inst-bar .ib-icon{width:30px;height:30px;font-size:15px;border-radius:9px}
+  .inst-bar .ib-copy b{font-size:13px}
+  .inst-bar .ib-sub{font-size:11.5px}
+  .inst-bar .ib-go{padding:6px 10px;font-size:12px}
+}
+@media (max-width:360px){ .inst-bar .ib-sub{display:none} }
 
-/* 좁은 화면에서는 머리말 버튼을 숨긴다 — 탭 줄을 밀어내지 않게(그 자리는 홈 첫 화면 버튼이 맡는다) */
+/* 좁은 화면에서는 머리말 버튼을 숨긴다 — 탭 줄을 밀어내지 않게(그 자리는 홈 맨 위 띠가 맡는다) */
 @media (max-width:680px){ .install-btn{display:none} }
 
 /* 머니팔자 배너 — 홈 화면 맨 아래에만 붙는다(다른 탭 렌더에는 없다). 2026-12-03.

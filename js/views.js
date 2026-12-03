@@ -555,6 +555,8 @@
     }).join('');
 
     view.innerHTML =
+      installBar() +
+
       '<section class="hero">' +
         '<div class="row" style="margin-bottom:8px"><h1>오늘</h1>' +
           '<span class="badge live">지연 데이터 · 점수 ' + F.day(asOf) + ' · 지수 ' + F.day(now.as_of) + ' 종가</span>' +
@@ -576,7 +578,6 @@
         '<div class="row" style="margin-top:10px">' +
           '<button class="btn" type="button" id="shareCard">오늘 자리 카드로 저장</button>' +
           '<a class="btn ghost" href="#/journal/verify">판단 남기기</a>' +
-          installBtn() +
           (badCount ? '<a class="badge red" href="#/journal">원칙 미통과 매매 ' + badCount + '건</a>' : '') +
         '</div>' +
       '</section>' +
@@ -717,13 +718,19 @@
     });
   };
 
-  /* ------------------------------------------------ 홈: 홈 화면에 추가(설치) 버튼
-   * 상단 머리말의 '📲 홈 화면 추가' 버튼은 좁은 화면에서 탭 줄을 밀어내므로 숨긴다.
-   * 그 자리를 홈 첫 화면의 버튼 줄('오늘 자리 카드로 저장' 옆)이 맡는다 — 새 줄을 만들지 않는다(폰에서만 보인다).
-   * 누르면 install.js 가 설치 창(안드로이드) 또는 3단계 안내(아이폰)를 띄운다. 이미 앱처럼 열렸으면 보이지 않는다. */
-  function installBtn() {
-    return '<button class="btn ghost home-install" type="button" data-install-entry data-install-open ' +
-      'aria-label="홈 화면에 추가 — 앱처럼 바탕화면에서 열기">📲 홈 화면 추가</button>';
+  /* ------------------------------------------------ 홈: 홈 화면에 추가(설치) 띠
+   * 2026-12-03 — 폰에서는 첫 화면 아래 버튼 줄로 밀려 잘 안 보였고, PC에서는 머리말 구석에만 있어 눈에 안 띄었다.
+   * 홈을 열자마자 보이는 맨 위에 띠 하나로 올린다. 띠 어디를 눌러도 install.js 가 설치 창(안드로이드·PC)
+   * 또는 3단계 안내(아이폰)를 띄운다 — 동작은 install.js 그대로, 여기서는 버튼 하나만 그린다.
+   * 이미 홈 화면에서 앱처럼 열렸으면(standalone) install.js 가 html.app-installed 를 붙여 이 띠를 통째로 숨긴다. */
+  function installBar() {
+    return '<button class="inst-bar" type="button" data-install-entry data-install-open ' +
+        'aria-label="홈 화면에 추가 — 앱처럼 주소창 없이 열기">' +
+        '<span class="ib-icon" aria-hidden="true">📲</span>' +
+        '<span class="ib-copy"><b>홈 화면에 추가</b>' +
+          '<span class="ib-sub">앱처럼 주소창 없이 열립니다</span></span>' +
+        '<span class="ib-go" aria-hidden="true">추가하기</span>' +
+      '</button>';
   }
 
   /* ------------------------------------------------ 홈: 시세 상태 줄(원본 HomeScreen 90~150행) */
