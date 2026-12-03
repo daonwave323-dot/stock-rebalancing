@@ -44,7 +44,10 @@
   };
 
   /* 파일에 적은 값 — 위 DEFAULTS 위에 덮인다 */
-  w.AUTH_CONFIG = w.AUTH_CONFIG || {};
+  w.AUTH_CONFIG = Object.assign({
+    supabaseUrl: 'https://dmbiejtdujdsmuffmpko.supabase.co',
+    supabaseAnonKey: 'sb_publishable_KNRmQiiU7SDPjNOWq7MfqQ_W6O1pwVB'
+  }, w.AUTH_CONFIG || {});
 
   var OVERRIDE_KEY = 'stockrebal.authCfg';
 
