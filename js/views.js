@@ -636,7 +636,16 @@
           '<button class="btn primary" type="submit">구독 신청</button>' +
         '</form>' +
         '<p class="note">신청 내용은 이 브라우저에만 남습니다(서버로 보내지 않습니다).</p>' +
-      '</section>';
+      '</section>' +
+
+      /* 홈 화면 맨 아래 — 머니팔자 배너(2026-12-03). 홈에서만 보이고, 누르면 머니팔자 시험판으로 넘어간다. */
+      '<a class="mp-banner" href="./moneypalja/" aria-label="머니팔자 — 오늘의 종목 사주 한 장 보러 가기">' +
+        '<picture>' +
+          '<source srcset="img/moneypalja-banner-navy.webp" type="image/webp">' +
+          '<img src="img/moneypalja-banner-navy.png" alt="머니팔자 — 주식 잠깐, 장 보고 팔자 보고, 쉬어가세요. 사람 팔자 말고 주식 팔자 · 오늘의 종목 사주 한 장" ' +
+            'width="1440" height="240" fetchpriority="low" decoding="async">' +
+        '</picture>' +
+      '</a>';
 
     el('#shareCard', view).addEventListener('click', function () { shareCard(); });
 
