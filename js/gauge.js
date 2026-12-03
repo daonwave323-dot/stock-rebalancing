@@ -381,7 +381,8 @@
 
   function etPart(meta) {
     if (!meta) return '';
-    return (meta.atEt || '') + (meta.sessionLabel ? ' · ' + meta.sessionLabel : '');
+    return (meta.atEt || '') + (meta.sessionLabel ? ' · ' + meta.sessionLabel : '') +
+      (meta.fresh ? ' · 20초 갱신' : '');
   }
 
   /* 가격 — 고른 모드·기준에 따라 확정 종가 / 실시간 체결가 / 지표에서 역산한 값.
@@ -431,7 +432,9 @@
     } else if (info.kind === 'price') {
       head = '내가 넣은 가격' + (info.ddPrice ? ' · 낙폭 ' + ddTxt : '') + (info.gapPrice ? ' · 200일선 이격 ' + gapTxt : '');
     } else if (info.kind === 'live') {
-      head = '실시간 체결가 · 5분마다 data/live.json 이 갱신';
+      head = snap.pair && snap.pair.fresh
+        ? '실시간 체결가 · 20초마다(' + glRouteName(snap.pair.route) + ')'
+        : '실시간 체결가 · 5분마다 data/live.json 이 갱신';
     } else {
       head = '확정 종가 · ' + F.day(snap.L.as_of);
     }
@@ -468,6 +471,14 @@
     var stale = '';
     if (meta.ageMin !== null && meta.ageMin > 30) {
       stale = ' <span class="warn">· ' + meta.ageMin + '분째 그대로 — 자동 갱신이 멈췄을 수 있습니다</span>';
+    }
+    /* 실시간 갱신 스위치로 브라우저가 직접 받은 시세가 있으면 그 경로·시각을 먼저 적는다 */
+    if (meta.fresh) {
+      var line = '<b>실시간 시세</b> · ' + esc(glRouteName(meta.fresh.route)) + ' · ' + esc(meta.fresh.updatedKst || '') +
+        ' KST · 20초마다 · 브라우저 계산(1점 안팎 차이)';
+      /* 파이프라인 파일이 오래됐을 때만 바탕 자료 시각을 덧붙인다 — 평소엔 한 줄로 둔다 */
+      if (stale) line += '<br>바탕 data/live.json · 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST' + stale;
+      return line;
     }
     return 'data/live.json · 5분마다 갱신(GitHub Actions) · 마지막 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST' + stale;
   }
@@ -645,6 +656,7 @@
 
     var t = ST.target, T = G.targets[t];
     CT = t;   /* 폭락 비교도 같은 대상을 본다 — 반도체면 SOX 8사례 */
+    glSync(t);   /* 기준이 정규장으로 바뀌었는데 토글이 켜져 있으면 멈춘다(숫자와 기준을 어긋나게 두지 않는다) */
     var snap = snapshot(t);
     var L = snap.L, values = snap.values, result = snap.result, axes = snap.axes;
     var v = verdictFor(t, result.score, snap.verdict, values);
@@ -673,6 +685,7 @@
     var gaugeCard =
       '<article class="panel g-card">' +
         '<div class="g-head"><h2>매수지표 · 밸류게이지</h2><span class="spacer"></span>' + basisSegHtml(snap) + '</div>' +
+        glHtml(snap.t) +
         '<div class="g-head2"><span class="note">(높을수록 저평가·공포)</span>' +
           '<span class="badge ' + (result.score >= BUY ? (brakeState(t, values) && !brakeState(t, values).pass ? 'amber' : 'good') : 'grey') + '" id="gBadge">' + badgeFor(t, result.score, values) + '</span></div>' +
         '<div class="g-score"><b id="gScore">' + trim1(result.score) + '</b><span>/ ' + BUY + ' 이상 매수</span></div>' +
@@ -2300,7 +2313,8 @@
     var ptag = el('#gPriceTag', view);
     if (ptag) { ptag.textContent = info.tag; ptag.className = 'badge ' + info.badgeCls; }
     var pnote = el('#gPriceNote', view); if (pnote) pnote.innerHTML = priceNoteHtml(snap, info);
-    var duo = el('#gDuo', view); if (duo) duo.innerHTML = duoHtml(snap, meta);
+    var duo = el('#gDuo', view); if (duo) duo.outerHTML = duoHtml(snap, meta);   /* innerHTML 로 넣으면 같은 id 가 안에 한 번 더 생긴다 */
+    var srcEl = el('#gSrc', view); if (srcEl) srcEl.innerHTML = srcNoteHtml(meta);
     var six = el('#gSix', view); if (six) six.innerHTML = sixLine(values);
     var mnote = el('#gModeNote', view); if (mnote) mnote.innerHTML = modeNote(snap);
     var topHead = el('#gTopHead', view); if (topHead) topHead.textContent = inputHeadText(snap, meta);
@@ -2505,6 +2519,344 @@
     });
   }
 
+  /* ------------------------------------------------------------ 실시간 갱신 스위치(대상별)
+   * 무아 님 지시(2026-12-03): 나스닥(TQQQ)과 반도체(SOXL) 밸류게이지 카드에 각각 따로 켜고 끄는
+   * '실시간 갱신' 스위치를 둔다. 켜면 프리마켓(실시간) 기준으로 바뀌고 20초마다 지금 체결가를 받아
+   * 여섯 지표·점수·레이더·가격·추적 표를 다시 계산한다. 끄면 폴링을 멈추고 화면 값을 그대로 둔다.
+   * 저장은 대상별로 따로 한다(stockrebal.gauge.live.ndx / .sox) — 한쪽을 켠 것이 다른 쪽을 켜지 않는다.
+   *
+   * 시세 경로 — 되는 것을 순서대로 시도하고, 실패하면 지어내지 않고 줄에 그대로 적는다
+   *   ① 야후 차트 API 를 브라우저가 직접(사이트 간 요청 차단이면 여기서 실패한다)
+   *   ② 같은 주소를 r.jina.ai 프록시로(차단 우회 · 느리고 분당 호출 제한이 있다)
+   *   ③ 둘 다 실패하면 값은 그대로 두고 '못 받았습니다 · N초마다 다시'를 적는다
+   * VIX 는 원본 규칙대로 '확정 종가'(live.json 의 scoreDetail.vix.last)를 쓴다 — 장중에도 확정 봉만 쓴다.
+   * 점수는 브라우저가 계산하므로 확정 종가·5분 파이프라인 값과 1점 안팎 다를 수 있다(줄에 적는다).
+   */
+  var GL_MS = 20000;                 /* 20초마다 */
+  var GL_OLD = 120000;               /* 마지막 성공이 2분을 넘기면 화면 값을 파이프라인 값으로 되돌린다 */
+  var GL_NAME = { ndx: '나스닥(TQQQ)', sox: '반도체(SOXL)' };
+  var GL_SYM = { ndx: 'TQQQ', sox: 'SOXL' };
+  var GL_DEFAULT_NOTE = '꺼짐 · 5분 갱신 값 그대로';
+  var GL = { ndx: glNew(), sox: glNew() };
+  var FRESH = { ndx: null, sox: null };   /* 브라우저가 방금 받은 시세로 다시 낸 값(대상별) */
+  var GL_TIMER = null;
+
+  function glNew() {
+    return { on: false, busy: false, ok: null, at: null, got: null, bar: null, route: null, err: null, note: null, n: 0 };
+  }
+
+  function glLoad() {
+    ['ndx', 'sox'].forEach(function (t) {
+      GL[t].on = S.get('gauge.live.' + t, false) === true;
+    });
+  }
+  function glSave(t) { S.set('gauge.live.' + t, !!GL[t].on); }
+  glLoad();
+
+  function glPad(n) { return (n < 10 ? '0' : '') + n; }
+  /* KST 시각 — 화면의 다른 시각과 같은 표기(hh:mm:ss) */
+  function glClock(ms) {
+    if (!ms) return '';
+    var d = new Date(Number(ms) + 9 * 3600 * 1000);
+    return glPad(d.getUTCHours()) + ':' + glPad(d.getUTCMinutes()) + ':' + glPad(d.getUTCSeconds());
+  }
+  /* 체결 시각(ET) — 증시 탭·live.json 과 같은 'MM-DD hh:mm ET' 꼴 */
+  function glEtLabel(iso) {
+    var ms = Date.parse(iso);
+    if (isNaN(ms)) return '';
+    var d = new Date(ms - 5 * 3600 * 1000);   /* 동부 표준시 기준(기존 etSession 과 같은 규칙) */
+    return glPad(d.getUTCMonth() + 1) + '-' + glPad(d.getUTCDate()) + ' ' +
+      glPad(d.getUTCHours()) + ':' + glPad(d.getUTCMinutes()) + ' ET';
+  }
+  function glEtHM(iso) {
+    var ms = Date.parse(iso);
+    if (isNaN(ms)) return '';
+    var d = new Date(ms - 5 * 3600 * 1000);
+    return glPad(d.getUTCHours()) + ':' + glPad(d.getUTCMinutes()) + ' ET';
+  }
+  function glRouteName(r) {
+    return r === 'direct' ? '야후 직접' : (r === 'proxy' ? '프록시' : '시세');
+  }
+
+  /* 줄에 적는 상태 — 켜짐/꺼짐·경로·마지막으로 받은 시각·나이·실패 사유 */
+  function glStateText(t) {
+    var g = GL[t];
+    if (!g.on) return g.note || GL_DEFAULT_NOTE;
+    if (g.ok === false) {
+      return '못 받았습니다' + (g.at ? ' · ' + g.at : '') +
+        ' · ' + Math.round(GL_MS / 1000) + '초마다 다시 시도' + (g.err ? ' (' + g.err + ')' : '');
+    }
+    if (g.ok === true && g.got) {
+      var age = Math.max(0, Math.round((Date.now() - g.got) / 1000));
+      /* 체결 시각은 3분 넘게 묵었을 때만 붙인다 — 방금 체결이면 받은 시각과 같아 군더더기다 */
+      var barTxt = '';
+      if (g.bar) {
+        var barAge = Math.round((Date.now() - g.bar) / 1000);
+        if (barAge >= 180) {
+          barTxt = ' · 체결 ' + glEtHM(new Date(g.bar).toISOString()) + (barAge >= 86400 ? ' (전일)' : '');
+        }
+      }
+      return glRouteName(g.route) + ' · ' + glClock(g.got) + ' KST · ' +
+        (age < 90 ? age + '초 전' : Math.round(age / 60) + '분 전') + barTxt;
+    }
+    return '시세를 받는 중…';
+  }
+
+  function glHintText(t) {
+    if (!GL[t].on) return '켜면 프리마켓 기준으로 바뀌고 20초마다 지금 체결가로 점수를 다시 계산합니다.';
+    return '브라우저 계산값입니다 — 확정 종가·5분 파이프라인과 1점 안팎 다를 수 있습니다.';
+  }
+
+  function glHtml(t) {
+    var g = GL[t];
+    var dot = !g.on ? 'off' : (g.ok === false ? 'err' : 'on');
+    return '<div class="g-glr' + (g.on ? ' is-on' : '') + '" id="gGlr" data-glive="' + t + '">' +
+      '<span class="g-glr-dot ' + dot + '" id="gGlrDot" aria-hidden="true"></span>' +
+      '<span class="g-glr-name">실시간 갱신</span>' +
+      '<button type="button" class="g-sw" id="gSw" role="switch" aria-checked="' + (g.on ? 'true' : 'false') +
+        '" aria-label="' + esc(GL_NAME[t] + ' 실시간 갱신') + '"><i aria-hidden="true"></i><span class="g-sw-tx">' + (g.on ? 'ON' : 'OFF') + '</span></button>' +
+      '<span class="g-glr-state" id="gGlrState" role="status" aria-live="polite">' + esc(glStateText(t)) + '</span>' +
+    '</div>' +
+    '<p class="g-glr-hint" id="gGlrHint">' + esc(glHintText(t)) + '</p>';
+  }
+
+  /* 화면을 다시 그리지 않고 스위치·상태 줄만 고친다(스크롤·입력 상태를 건드리지 않는다) */
+  function glPaint(t) {
+    if (ST && ST.target !== t) return;
+    var view = liveView();
+    if (!view || location.hash.indexOf('#/gauge') !== 0) return;
+    var row = el('#gGlr', view);
+    if (!row) return;
+    var g = GL[t];
+    row.className = 'g-glr' + (g.on ? ' is-on' : '');
+    var sw = el('#gSw', view);
+    if (sw) {
+      sw.setAttribute('aria-checked', g.on ? 'true' : 'false');
+      var tx = sw.querySelector('.g-sw-tx');
+      if (tx) tx.textContent = g.on ? 'ON' : 'OFF';
+    }
+    var dot = el('#gGlrDot', view);
+    if (dot) dot.className = 'g-glr-dot ' + (!g.on ? 'off' : (g.ok === false ? 'err' : 'on'));
+    var st = el('#gGlrState', view);
+    if (st) st.textContent = glStateText(t);
+    var hi = el('#gGlrHint', view);
+    if (hi) hi.textContent = glHintText(t);
+  }
+
+  /* 야후 차트 응답 → 지금 체결가·전날 종가·체결 시각. 분봉(1m)의 마지막 값이 프리/애프터까지 포함한 '지금'이다. */
+  function glParse(txt) {
+    var js;
+    if (typeof txt === 'string') {
+      var a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+      if (a < 0 || b <= a) throw new Error('응답을 읽지 못했습니다');
+      js = JSON.parse(txt.slice(a, b + 1));
+    } else js = txt;
+    var r = js && js.chart && js.chart.result && js.chart.result[0];
+    if (!r) throw new Error('시세 형식이 다릅니다');
+    var m = r.meta || {};
+    var q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+    var closes = q.close || [], ts = r.timestamp || [];
+    var price = null, atMs = null;
+    for (var i = closes.length - 1; i >= 0; i--) {
+      var c = closes[i];
+      if (c === null || c === undefined || isNaN(c)) continue;
+      price = Number(c); atMs = ts[i] ? Number(ts[i]) * 1000 : null; break;
+    }
+    if (price === null) {
+      var rp = num(m.regularMarketPrice);
+      if (rp === null) throw new Error('가격이 없습니다');
+      price = rp; atMs = m.regularMarketTime ? Number(m.regularMarketTime) * 1000 : null;
+    }
+    return {
+      price: price,
+      prevClose: num(m.chartPreviousClose) !== null ? num(m.chartPreviousClose) : num(m.previousClose),
+      regularPrice: num(m.regularMarketPrice),
+      ts: atMs, at: atMs ? new Date(atMs).toISOString() : null
+    };
+  }
+
+  /* 한 번 기다려 보는 방식(끊지 않는다) — 요청을 abort 하면 서비스 워커가 'offline' 오류를 찍어 콘솔이 지저분해진다.
+     늦게 도착한 응답·실패는 버린다(그래도 처리기를 달아 두어 처리되지 않은 거절이 남지 않게). */
+  function glGet(url, ms) {
+    var f = w.fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    });
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var tm = setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error('응답 없음(' + Math.round(ms / 1000) + '초)'));
+      }, ms);
+      f.then(function (v) { if (done) return; done = true; clearTimeout(tm); resolve(v); },
+             function (e) { if (done) return; done = true; clearTimeout(tm); reject(new Error('연결 실패')); });
+    });
+  }
+
+  /* 시세 경로 — 앞의 것부터 시도한다(지어내지 않고, 실패하면 오류를 그대로 올린다)
+   * ① 프록시(r.jina.ai) — 사이트 간 차단을 우회한다. 가장 빨리·자주 된다(분당 호출 제한 있음).
+   * ② 프록시(allorigins.win) — ①이 막힐 때
+   * ③ 프록시(corsfix.com) — 위 둘이 모두 막힐 때
+   * ④ 야후 직접 — 마지막 수단. 야후 차트 API 는 사이트 간 요청에 CORS 머리를 주지 않아
+   *    대개 브라우저가 막는다. 그래서 맨 뒤에 둔다(콘솔에 막힘 기록을 남기므로).
+   * VIX 는 부르지 않는다 — 원본 규칙대로 확정 종가(live.json)를 쓴다.
+   */
+  var GL_ROUTES = [
+    { name: 'proxy', ms: 12000, url: function (u) { return 'https://r.jina.ai/' + u; } },
+    { name: 'proxy', ms: 14000, url: function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); } },
+    { name: 'proxy', ms: 12000, url: function (u) { return 'https://proxy.corsfix.com/?' + u; } },
+    { name: 'direct', ms: 4500, url: function (u) { return u; } }
+  ];
+
+  function glQuote(sym) {
+    var u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) +
+      '?range=1d&interval=1m&includePrePost=true&_=' + Date.now();
+    var errs = [];
+    function step(i) {
+      if (i >= GL_ROUTES.length) throw new Error(errs.join(' / ') || '시세를 받지 못했습니다');
+      var R = GL_ROUTES[i];
+      return glGet(R.url(u), R.ms).then(function (txt) {
+        return { q: glParse(txt), route: R.name };
+      }).catch(function (e) {
+        errs.push((i === 3 ? '직접' : '프록시' + (i + 1)) + ': ' + ((e && e.message) || '실패'));
+        return step(i + 1);
+      });
+    }
+    return Promise.resolve().then(function () { return step(0); });
+  }
+
+  /* 받은 시세 → 여섯 지표(원본과 같은 식) → 화면이 쓸 값. VIX 는 확정 종가를 쓴다. */
+  function glApply(t, q, route) {
+    var T = (Data.gauge && Data.gauge.targets) ? Data.gauge.targets[t] : null;
+    if (!T || !T.recompute) return false;
+    var vix = null;
+    var c = (w.Basis && Basis.confirmed) ? Basis.confirmed(t) : null;
+    if (c && c.vix !== null && c.vix !== undefined) vix = Number(c.vix);
+    if (vix === null) {
+      var j = (w.Basis && Basis.json) ? Basis.json() : null;
+      var d = (j && j.symbols && j.symbols[GL_SYM[t]] && j.symbols[GL_SYM[t]].scoreDetail) || null;
+      if (d && d.vix && d.vix.last !== null && d.vix.last !== undefined) vix = Number(d.vix.last);
+    }
+    if (vix === null) return false;
+    var values = valuesFromInputs(T.recompute, q.price, vix);
+    if (!values) return false;
+    var got = Date.now();
+    FRESH[t] = {
+      values: values, price: q.price, prevClose: q.prevClose, vix: vix,
+      at: q.at, bar: q.ts, got: got, route: route || 'proxy'
+    };
+    return true;
+  }
+
+  function glPoll(t) {
+    var g = GL[t];
+    if (!g.on || g.busy) return Promise.resolve();
+    if (document.hidden) return Promise.resolve();
+    g.busy = true;
+    glPaint(t);
+    var sym = GL_SYM[t];
+    return glQuote(sym).then(function (r) {
+      g.busy = false; g.n++;
+      var applied = glApply(t, r.q, r.route);
+      if (!applied) throw new Error('계산에 넣을 값이 없습니다');
+      g.ok = true; g.err = null; g.note = null;
+      g.route = r.route; g.got = FRESH[t].got; g.bar = r.q.ts; g.at = glClock(g.got);
+      dropValues();
+      var view = liveView();
+      if (view && ST.target === t && location.hash.indexOf('#/gauge') === 0) updateLive(view, t);
+      glPaint(t);
+    }).catch(function (e) {
+      g.busy = false; g.n++;
+      g.ok = false;
+      g.err = String((e && e.message) || e || '알 수 없는 오류');
+      g.at = glClock(Date.now());
+      /* 마지막 성공이 오래됐으면 화면 값을 파이프라인 값으로 되돌린다 — 낡은 값을 실시간으로 보이게 두지 않는다 */
+      if (!g.got || (Date.now() - g.got) > GL_OLD) {
+        FRESH[t] = null;
+        dropValues();
+        var v2 = liveView();
+        if (v2 && ST.target === t && location.hash.indexOf('#/gauge') === 0) updateLive(v2, t);
+      }
+      glPaint(t);
+    });
+  }
+
+  /* 20초 타이머는 하나만 — 켜진 대상만 돈다. 꺼진 것이 있으면 타이머도 지운다. */
+  function glAnyOn() { return !!(GL.ndx.on || GL.sox.on); }
+  function glTimerEnsure() {
+    if (!glAnyOn()) {
+      if (GL_TIMER) { clearInterval(GL_TIMER); GL_TIMER = null; }
+      return;
+    }
+    if (GL_TIMER) return;
+    GL_TIMER = setInterval(function () {
+      if (document.hidden) return;
+      if (location.hash.indexOf('#/gauge') !== 0) return;
+      ['ndx', 'sox'].forEach(function (t) { if (GL[t].on) glPoll(t); });
+    }, GL_MS);
+  }
+
+  /* 켠 상태로 들어오면(화면 다시 그리기·새로고침) 바로 한 번 받아 온다 */
+  function glBoot(t) {
+    if (!GL[t].on) return;
+    glTimerEnsure();
+    if (GL[t].busy) return;
+    if (GL[t].got && (Date.now() - GL[t].got) < GL_MS) return;
+    glPoll(t);
+  }
+
+  /* 기준(정규장/프리마켓)을 옮겼을 때 — 정규장이면 실시간 갱신을 멈춘다 */
+  function glOnBasis(want) {
+    if (want !== 'close') return;
+    ['ndx', 'sox'].forEach(function (t) {
+      if (!GL[t].on) return;
+      GL[t].on = false; GL[t].ok = null; GL[t].err = null; GL[t].got = null;
+      GL[t].note = '꺼짐 · 기준을 정규장으로 바꿔 멈췄습니다';
+      FRESH[t] = null;
+      glSave(t);
+    });
+    glTimerEnsure();
+    dropValues();
+    toast('실시간 갱신을 껐습니다 — 정규장 기준입니다.');
+  }
+
+  /* 화면을 그릴 때 — 토글은 켜져 있는데 기준이 정규장이면(다른 화면에서 바뀐 경우) 멈춘다 */
+  function glSync(t) {
+    if (!GL[t].on || !w.Basis) return;
+    if (Basis.get() === 'live') return;
+    GL[t].on = false; GL[t].ok = null; GL[t].err = null; GL[t].got = null;
+    GL[t].note = '꺼짐 · 기준이 정규장이라 멈췄습니다';
+    FRESH[t] = null;
+    glSave(t);
+    glTimerEnsure();
+  }
+
+  function glBind(view, t, detailId) {
+    var sw = el('#gSw', view);
+    if (!sw) return;
+    sw.addEventListener('click', function () {
+      var on = !GL[t].on;
+      GL[t].on = on;
+      GL[t].ok = null; GL[t].err = null; GL[t].note = null;
+      if (!on) { GL[t].got = null; GL[t].bar = null; FRESH[t] = null; }
+      glSave(t);
+      if (on && w.Basis && Basis.get() !== 'live') Basis.set('live');   /* 켜면 프리마켓(실시간) 기준 */
+      dropValues();
+      rerender(view, detailId);
+      glTimerEnsure();
+      if (on) {
+        glPoll(t);
+        toast(GL_NAME[t] + ' 실시간 갱신을 켰습니다 — 프리마켓 기준, 20초마다.');
+      } else {
+        GL[t].note = '꺼짐 · 지금 화면 값 그대로 (5분 파이프라인)';
+        glPaint(t);
+        toast(GL_NAME[t] + ' 실시간 갱신을 껐습니다.');
+      }
+    });
+    glBoot(t);
+  }
+
   function bind(view, t, detailId) {
     /* 섹션 접기/펴기 — 원본 GaugeUiState 자리. 펴면 차트를 다시 그린다(숨은 동안 폭이 0). */
     els(view, '[data-toggle]').forEach(function (btn) {
@@ -2595,6 +2947,7 @@
         var want = b.getAttribute('data-basis');
         if (want === Basis.get()) return;
         Basis.set(want);
+        glOnBasis(want);   /* 정규장으로 돌리면 실시간 갱신도 멈춘다 */
         simReset();
         ST.edited = false;
         ST.priceSrc = null;
@@ -2606,6 +2959,9 @@
     /* 실시간 새로고침 — 위 줄(gLiveBar)과 입력 섹션 안 버튼 두 곳이 같은 동작을 한다.
        live.js 의 같은 5분 경로를 부른다(새 타이머 없음). 새 값은 'stockrebal:live' 신호로 이 화면에 다시 그려진다. */
     bindLiveRefresh(view, detailId);
+
+    /* 실시간 갱신 스위치 — 나스닥·반도체 각각 따로 켜고 끈다(저장도 따로) */
+    glBind(view, t, detailId);
 
     /* 여섯 지표 펼치기/접기 */
     var ib = el('#gIndsBtn', view);
@@ -2963,7 +3319,7 @@
       /* 반나절 장 뒤에는 market.session 이 'regular' 로 남을 수 있다 — 봉 표시는 그 종목의
          scoreLiveBasis(진행 중인 봉을 얹었는지)로 정한다. post 면 그날 봉은 이미 끝난 것으로 본다. */
       var liveSess = e.scoreLiveBasis === 'pre' || e.scoreLiveBasis === 'regular';
-      return {
+      var o = {
         score: num(e.scoreLive), values: e.scoreLiveValues || null,
         asOf: e.scoreLiveAsOf || null,
         price: num(e.scoreLivePrice) || num(e.last),
@@ -2973,9 +3329,39 @@
         etDate: mk.etDate || null,
         barLive: liveSess ? (mk.etDate || null) : null
       };
+      /* 브라우저가 방금 받은 시세가 있으면 그 값을 '지금'으로 쑥쑥 갈아 끼운다 —
+         점수·값·체결 시각·세션이 모두 같은 한 벌에서 나오게(카드와 '실시간(추정)' 칸이 갈리지 않게). */
+      var f = FRESH[target];
+      if (f && f.values) {
+        var calc = scoreOf(f.values, target);
+        var sessW = etSession(f.at);
+        var word = sessW ? ({ '장전': '프리마켓', '정규': '정규장', '장후': '애프터마켓', '시간외': '시간외' }[sessW.word] || sessW.word) : null;
+        o.score = calc.score;
+        o.values = f.values;
+        o.price = f.price;
+        o.atEt = glEtLabel(f.at) || o.atEt;
+        o.sessionLabel = word || o.sessionLabel;
+        o.asOf = f.at ? String(f.at).slice(0, 10) : o.asOf;
+        o.basis = (sessW && sessW.word === '정규') ? 'regular' : 'pre';
+        o.fresh = { route: f.route, at: f.at, ts: f.got, bar: f.bar, price: f.price, prevClose: f.prevClose, updatedKst: glClock(f.got) };
+      }
+      return o;
     },
-    /* 대상 가격·VIX 한 쌍 — live.json 이 이미 계산해 둔 scoreLiveValues 가 있으면 그것을 쓴다(같은 식) */
+    /* 대상 가격·VIX 한 쌍 — 브라우저가 방금 받은 시세(실시간 갱신 스위치)가 있으면 그것을 먼저 쓴다.
+       없으면 live.json 이 이미 계산해 둔 scoreLiveValues 를 쓴다(같은 식). */
     pairFor: function (target) {
+      var f = FRESH[target];
+      if (f && f.values) {
+        return {
+          values: f.values, price: f.price, vix: f.vix,
+          quote: {
+            sym: GL_SYM[target], price: f.price,
+            changePct: (f.prevClose ? (f.price / f.prevClose - 1) * 100 : null),
+            at: f.at, session: null, hhmm: kstTime(f.at)
+          },
+          at: f.at, score: null, file: false, fresh: true, route: f.route, ts: f.got
+        };
+      }
       var sym = target === 'ndx' ? 'TQQQ' : 'SOXL';
       var entry = findSym(sym);
       var vq = Basis.quote('^VIX') || Basis.quote('VIX');

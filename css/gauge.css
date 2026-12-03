@@ -142,6 +142,30 @@ table.tbl tr.focus td{background:rgba(106,154,224,.14)}
 .g-baseseg .tab{min-height:30px;padding:5px 9px}
 .g-hero .g-baseline{margin:6px 0 0;font-size:11.5px;color:var(--dim)}
 
+/* 매수 지표 — 밸류게이지 카드 안 '실시간 갱신' 스위치(나스닥·반도체 각각 따로)
+   정규장/프리마켓 토글 바로 아래 한 줄. 켜지면 점이 초록으로 살아나고 오른쪽에 경로·마지막 시각을 적는다. */
+.g-glr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:12.5px;color:var(--tx2)}
+.g-glr-dot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--dim2);transition:background .15s}
+.g-glr.is-on .g-glr-dot.on{background:var(--green);box-shadow:0 0 0 3px rgba(67,183,149,.18)}
+.g-glr-dot.err{background:var(--red);box-shadow:0 0 0 3px rgba(226,128,143,.15)}
+.g-glr-name{font-weight:700;color:var(--tx);letter-spacing:-.1px}
+.g-glr .g-sw{display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 4px;border-radius:999px;
+  border:1px solid var(--line2);background:var(--sunken);color:var(--dim2);font:inherit;font-size:11px;
+  font-weight:700;line-height:1;cursor:pointer;min-height:24px;letter-spacing:.2px}
+.g-glr .g-sw i{display:block;position:relative;width:22px;height:13px;border-radius:999px;background:#39414f;transition:background .15s}
+.g-glr .g-sw i::after{content:'';position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:#e8ecf4;transition:transform .15s}
+.g-glr .g-sw[aria-checked="true"]{border-color:var(--green);color:var(--tx);background:rgba(67,183,149,.12)}
+.g-glr .g-sw[aria-checked="true"] i{background:var(--green)}
+.g-glr .g-sw[aria-checked="true"] i::after{transform:translateX(9px)}
+.g-glr .g-sw:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.g-glr-state{flex:1 1 auto;min-width:0;font-variant-numeric:tabular-nums;color:var(--dim)}
+.g-glr.is-on .g-glr-state{color:var(--tx2)}
+.g-glr-hint{margin:4px 0 0;font-size:11px;line-height:1.5;color:var(--dim2)}
+@media (max-width:680px){
+  .g-glr{gap:6px;font-size:12px;margin-top:7px}
+  .g-glr-hint{display:none}   /* 폰에서는 안내를 접는다 — 첫 화면에 점수가 들어오게(자료 줄에 같은 안내가 있다) */
+}
+
 /* 매수 지표 — 좁은 화면에서 밸류게이지가 첫 화면에 들어오게 제목·설명을 줄인다 */
 @media (max-width:680px){
   .g-hero{padding:10px 14px 6px}
