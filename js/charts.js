@@ -43,6 +43,34 @@
 
   var AXIS = '#5b6a82', GRID = '#333c4a', TXT = '#9aa5b6';
 
+  /* 전체화면처럼 크게 다시 그릴 때 글자를 같이 키운다 — 좌표는 그대로, font-size 만 곱한다. */
+  function scaleFonts(html, k) {
+    if (!k || k === 1) return html;
+    return html.replace(/font-size="([\d.]+)"/g, function (m, n) {
+      return 'font-size="' + (parseFloat(n) * k).toFixed(2) + '"';
+    });
+  }
+
+  /* 전체화면 그리기(js/chart-fullscreen.js)가 다시 그릴 수 있게 그린 방법을 남긴다. */
+  function keepRender(host, kind, opt, W) {
+    if (!host || opt.__isFS) return;
+    host.__fsRender = {
+      kind: kind,
+      render: function (target, w2, h2) {
+        var o = {};
+        for (var k in opt) { if (Object.prototype.hasOwnProperty.call(opt, k)) o[k] = opt[k]; }
+        o.__isFS = true;
+        o.height = h2;
+        var k2 = Math.max(1, Math.min(2.4, w2 / Math.max(320, W)));
+        o.fs = k2;
+        var pb = opt.pad || (kind === 'scatter' ? { l: 46, r: 16, t: 16, b: 34 } : { l: 46, r: 14, t: 14, b: 26 });
+        o.pad = { l: pb.l * k2, r: pb.r * k2, t: pb.t * k2, b: pb.b * k2 };
+        if (kind === 'scatter') scatter(target, o); else line(target, o);
+        return target.querySelector('svg');
+      }
+    };
+  }
+
   /**
    * 꺾은선 차트.
    * opt: {series:[{name,color,points:[[x,y]..],dashed,width}], xMin,xMax,yMin,yMax,
@@ -142,7 +170,8 @@
     /* 테두리 */
     s.push('<line x1="' + pad.l + '" y1="' + (pad.t + ih) + '" x2="' + (W - pad.r) + '" y2="' + (pad.t + ih) + '" stroke="' + AXIS + '"/>');
     s.push('</svg>');
-    host.innerHTML = s.join('');
+    host.innerHTML = scaleFonts(s.join(''), opt.fs);
+    keepRender(host, 'line', opt, W);
 
     /* 글자 뒤에 판을 깔아 준다(opt.bg) — 값 라벨이 선 위에 겹쳐도 읽히게. 실제 글자 폭을 재서 깐다. */
     var bgs = host.querySelectorAll('text[data-bg]');
@@ -257,7 +286,8 @@
     if (opt.xLabel) s.push('<text x="' + (pad.l + iw / 2) + '" y="' + (H - 1) + '" text-anchor="middle" font-size="10.5" fill="' + TXT + '">' + esc(opt.xLabel) + '</text>');
     if (opt.yLabel) s.push('<text x="10" y="' + (pad.t + 2) + '" font-size="10.5" fill="' + TXT + '">' + esc(opt.yLabel) + '</text>');
     s.push('</svg>');
-    host.innerHTML = s.join('');
+    host.innerHTML = scaleFonts(s.join(''), opt.fs);
+    keepRender(host, 'scatter', opt, W);
   }
 
   w.Charts = { line: line, scatter: scatter };

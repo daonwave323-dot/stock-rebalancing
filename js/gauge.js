@@ -48,6 +48,7 @@
   }
   function cnow(t) { return (w.Data && Data.nowFor) ? Data.nowFor(t) : Data.now(); }
   function cname(t) { return t === 'sox' ? '^SOX' : '^NDX'; }
+  function tname(t) { return t === 'sox' ? '반도체 SOXL' : '나스닥 TQQQ'; }
   function cindexName(t) { return t === 'sox' ? 'SOX' : '나스닥100'; }
   /* '현재' 상세 주소 — 반도체는 #/gauge/crash/sox-now 로 따로 둔다(같은 틀, 다른 자료) */
   function nowId(t) { return t === 'sox' ? 'sox-now' : 'now'; }
@@ -562,21 +563,23 @@
     return s.join('');
   }
 
-  function candleSvg(bars, liveDate, nowPx, nowTag) {
+  function candleSvg(bars, liveDate, nowPx, nowTag, W0, H0, fscale) {
     if (!bars || !bars.length) return '<div class="empty">일봉 자료 없음</div>';
-    var W = 720, H = 170, pad = { l: 44, r: 10, t: 14, b: 22 };
+    var W = W0 || 720, H = H0 || 170;
+    var fs = fscale || Math.max(1, Math.min(2.2, W / 720));
+    var pad = { l: 44 * fs, r: 10 * fs, t: 14 * fs, b: 22 * fs };
     var lo = Math.min.apply(null, bars.map(function (b) { return b[3]; }));
     var hi = Math.max.apply(null, bars.map(function (b) { return b[2]; }));
     if (hi === lo) hi = lo + 1;
     var iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
-    var bw = Math.max(2, Math.min(12, iw / bars.length * 0.62));
+    var bw = Math.max(2, Math.min(18 * fs, iw / bars.length * 0.62));
     var x = function (i) { return pad.l + (i + 0.5) * (iw / bars.length); };
     var y = function (v) { return pad.t + ih - (v - lo) / (hi - lo) * ih; };
     var s = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="주가 최근 한 달 일봉 ' + bars.length + '일치">'];
     var ticks = [lo, (lo + hi) / 2, hi];
     ticks.forEach(function (v) {
       s.push('<line x1="' + pad.l + '" y1="' + y(v).toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + y(v).toFixed(1) + '" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 4"/>');
-      s.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--dim)">' + Number(v).toFixed(2) + '</text>');
+      s.push('<text x="' + (pad.l - 6) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end" font-size="' + (10 * fs).toFixed(1) + '" fill="var(--dim)">' + Number(v).toFixed(2) + '</text>');
     });
     /* 이 구간 최저가 점선 */
     s.push('<line x1="' + pad.l + '" y1="' + y(lo).toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + y(lo).toFixed(1) + '" stroke="var(--amber)" stroke-width="1" stroke-dasharray="4 4"/>');
@@ -598,7 +601,7 @@
     if (nowPx && nowPx > 0 && nowPx >= lo * 0.9 && nowPx <= hi * 1.1) {
       var yNow = y(nowPx);
       s.push('<line x1="' + pad.l + '" y1="' + yNow.toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + yNow.toFixed(1) + '" stroke="var(--amber)" stroke-width="1" stroke-dasharray="5 4" stroke-opacity="0.8"/>');
-      s.push('<text x="' + (W - pad.r - 2) + '" y="' + (yNow - 6).toFixed(1) + '" text-anchor="end" font-size="10.5" fill="var(--amber)">지금 $' + Number(nowPx).toFixed(2) + (nowTag ? ' · ' + nowTag : '') + '</text>');
+      s.push('<text x="' + (W - pad.r - 2) + '" y="' + (yNow - 6).toFixed(1) + '" text-anchor="end" font-size="' + (10.5 * fs).toFixed(1) + '" fill="var(--amber)">지금 $' + Number(nowPx).toFixed(2) + (nowTag ? ' · ' + nowTag : '') + '</text>');
     }
     s.push('</svg>');
     return s.join('');
@@ -632,6 +635,28 @@
       else if (last === pts[pts.length - 1][0]) pts[pts.length - 1][1] = sc;
     }
     return pts;
+  }
+
+  /* 최근 한 달 일봉 — 전체화면에서 크게 다시 그릴 수 있게 그리는 방법을 남긴다. */
+  function attachBarsFs(host, t) {
+    if (!host || !w.ChartFS) return;
+    var name = tname(t);
+    host.__fsRender = {
+      kind: 'svg',
+      render: function (target, w2, h2) {
+        var snap = snapshot(t);
+        var info = priceInfo(snap);
+        var lm = liveInfo(t);
+        var bars = monthBars(t);
+        var ld = lm && lm.barLive ? lm.barLive : null;
+        var f = Math.max(1, Math.min(2.2, w2 / 720));
+        target.innerHTML = candleSvg(bars, ld, info.price, info.tag, w2, h2, f);
+        var svg = target.querySelector('svg');
+        if (svg) { svg.style.width = '100%'; svg.style.height = '100%'; }
+        return svg;
+      }
+    };
+    w.ChartFS.attach(host, { id: 'gBars|' + t, title: name + ' · 최근 한 달 일봉', short: name + ' · 최근 한 달' });
   }
 
   function section(key, title, subtitle, body, forcedOpen) {
@@ -798,6 +823,7 @@
 
     bind(view, t, detailId);
     drawCharts(view, t, monthPts, result.score);
+    attachBarsFs(el('#gBars', view), t);
     if (crashOpen) drawOverlap(view, cset(t).cases);
     if (detailId) {
       var c = Data.caseById(detailId);
@@ -1576,15 +1602,16 @@
     }
   }
 
-  function drawOverlap(view, cases) {
-    var host = el('#ovChart', view);
+  function drawOverlap(view, cases, fsOpt) {
+    var host = (fsOpt && fsOpt.host) ? fsOpt.host : el('#ovChart', view);
     if (!host) return;
+    var fsK = (fsOpt && fsOpt.w) ? fsOpt.w / 760 : 1;
     var scale = OV.scale;
     /* '날짜' 보기는 껐다 — 되살리려면 아래 한 줄을 살리고 OV_SCALES 에 'date' 를 넣는다. */
     /* if (scale === 'date') { drawDateOverlap(view, cases); return; } */
     var today = ovToday();
     var showToday = ovTodayOn();
-    ovNowBadge(view, showToday, today);   /* 차트를 못 그려도 숫자는 맞춰 둔다 */
+    if (!fsOpt) ovNowBadge(view, showToday, today);   /* 차트를 못 그려도 숫자는 맞춰 둔다 */
     var on = cases.filter(function (c) { return OV_OFF.indexOf(c.id) < 0; });
     var series = on.map(function (c) { return { id: c.id, short: c.short, color: c.color, pts: ovCasePath(c, scale) }; });
     /* 현재 선도 사례와 같은 변환(ovCasePath)을 탄다 — 같은 축·같은 밀도로 퍼지고 지금 점에서 끝난다 */
@@ -1594,7 +1621,7 @@
       troughPath: today.trough || []
     }, scale) : [];
 
-    var W = 760, H = 320, pad = { l: 48, r: 66, t: 16, b: 28 };
+    var W = (fsOpt && fsOpt.w) || 760, H = (fsOpt && fsOpt.h) || 320, pad = { l: 48 * fsK, r: 66 * fsK, t: 16 * fsK, b: 28 * fsK };
     var all = series.reduce(function (a, s) { return a.concat(s.pts); }, []).concat(todayPts);
     if (!all.length) {
       host.innerHTML = '<div class="empty">그릴 값이 없습니다.</div>';
@@ -1682,10 +1709,13 @@
       s.push('<text x="' + (W - pad.r + 6) + '" y="' + y.toFixed(1) + '" font-size="10.5" fill="' + l.color + '">' + esc(l.text) + '</text>');
     });
     s.push('</svg>');
-    host.innerHTML = s.join('');
+    var ovHtml = s.join('');
+    if (fsK !== 1) ovHtml = ovHtml.replace(/font-size="([\d.]+)"/g, function (m, n) { return 'font-size="' + (parseFloat(n) * fsK).toFixed(2) + '"'; });
+    host.innerHTML = ovHtml;
     host.__ov = { series: series, today: today, todayOn: showToday, todayPts: todayPts, scale: scale, sx: sx, pad: pad, W: W, curInWin: curInWin, curAt: curAt };
 
     /* 기본 읽기 줄 — 현재 자리에서 */
+    if (!fsOpt) {
     var day = !today ? null
       : (scale === 'trough' ? (showToday ? today.troughOffset : today.troughConf)
         : (showToday ? today.offset : today.confOffset));
@@ -1700,6 +1730,22 @@
       ((showToday && today && !curInWin)
         ? ' · 지금은 ' + (scale === 'trough' ? '저점' : '고점') + ' +' + curAt + '거래일이라 고른 창 밖 — 현재 선이 창 끝에서 끊깁니다. 기간을 넓혀 보세요.'
         : '');
+    }
+    /* 전체화면이 같은 사례·같은 눈금으로 크게 다시 그리게 남긴다 */
+    if (!fsOpt && w.ChartFS) {
+      host.__fsRender = {
+        kind: 'svg',
+        render: function (target, w2, h2) {
+          drawOverlap(view, cases, { host: target, w: w2, h: h2 });
+          return target.querySelector('svg');
+        }
+      };
+      w.ChartFS.attach(host, {
+        id: 'ov|' + CT + '|' + OV.scale + '|' + OV.win,
+        title: '폭락 사례 겹쳐 보기 · ' + ovScaleLabel(OV.scale),
+        short: '겹쳐 보기 · ' + ovScaleLabel(OV.scale)
+      });
+    }
   }
 
   /* 차트 위 현재 낙폭 큰 숫자 — '현재' 선과 같은 값·같은 출처. 토글을 끄면 함께 숨긴다. */
@@ -2212,6 +2258,7 @@
         hlines: [{ y: BUY, color: '#3f8168', label: String(BUY), dash: '4 4' }],
         vlines: mm.vlines, markers: mm.markers
       });
+      if (w.ChartFS) w.ChartFS.attach(host, { id: 'gMonth|' + t, title: tname(t) + ' · 밸류게이지 최근 한 달', short: tname(t) + ' · 밸류게이지 한 달' });
     } else if (host) {
       host.innerHTML = '<div class="empty">이력이 쌓이는 중입니다.</div>';
     }
@@ -2246,6 +2293,7 @@
         hlines: [{ y: BUY, color: '#3f8168', label: String(BUY), dash: '4 4' }],
         vlines: fm.vlines, markers: fm.markers
       });
+      if (w.ChartFS) w.ChartFS.attach(flow, { id: 'gFlow|' + t, title: tname(t) + ' · 밸류게이지 전체 흐름', short: tname(t) + ' · 밸류게이지 전체' });
     } else if (flow) {
       flow.innerHTML = '<div class="empty">이력이 쌓이는 중입니다.</div>';
     }
@@ -2296,6 +2344,11 @@
       el('#gCaseNote', view).textContent = '고점 종가를 0%로 두고 고점 ' + Math.abs(xMinX) + '거래일 전부터 ' + xMaxX + '거래일 뒤까지. 고점 전 자료는 ' +
         (c.preFrom ? c.preFrom + '부터' : '없음') + ' · 일별 종가 선.';
     }
+    if (w.ChartFS) w.ChartFS.attach(host, {
+      id: 'gCaseChart|' + c.id + '|' + crashScale,
+      title: c.name + ' · ' + (crashScale === 'trough' ? '저점' : '고점') + ' 기준 경로',
+      short: (c.short || c.name) + ' · ' + (crashScale === 'trough' ? '저점' : '고점') + ' 경로'
+    });
   }
 
   /* ------------------------------------------------------------ 실시간 갱신(점수·막대·레이더) */
@@ -2367,6 +2420,7 @@
     if (barsHost) {
       var bars = monthBars(t), ld = meta && meta.barLive ? meta.barLive : null;
       barsHost.innerHTML = candleSvg(bars, ld, info.price, info.tag);
+      attachBarsFs(barsHost, t);
       var bsum = el('#gBarsSum', view);
       if (bsum) bsum.textContent = barSummary(bars, ld);
     }

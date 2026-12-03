@@ -93,6 +93,7 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     var W = box.clientWidth || 320;
     var H = opts.height || 300;
+    var fsK = Math.max(1, Math.min(2.2, opts.fs || 1));   /* 전체화면에서 글자를 같이 키운다 */
     box.style.height = H + 'px';
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
@@ -119,7 +120,7 @@
       return { bars: [], span: sp, note: '자료 없음' };
     }
 
-    var padL = 4, padR = 54, padT = 10, padB = 26;
+    var padL = 4, padR = 54 * fsK, padT = 10 * fsK, padB = 26 * fsK;
     var gw = W - padL - padR, gh = H - padT - padB;
     var lo = Infinity, hi = -Infinity;
     bars.forEach(function (b) {
@@ -144,7 +145,7 @@
       ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + gw, yy); ctx.stroke();
       var val = hi - (hi - lo) * g / 4;
       ctx.fillStyle = css('--dim', '#949fb1');
-      ctx.font = '9.5px ui-monospace,Menlo,monospace';
+      ctx.font = (9.5 * fsK).toFixed(1) + 'px ui-monospace,Menlo,monospace';
       ctx.textAlign = 'left';
       ctx.fillText(fmtVal(val, opts), padL + gw + 5, yy + 3);
     }
@@ -152,20 +153,33 @@
     // 캔들 — 상승/하락 색은 시장 규칙(국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강)
     var upC = opts.market === 'kr' ? '#e2808f' : '#3DD68C';
     var dnC = opts.market === 'kr' ? '#6a9ae0' : '#e2808f';
-    for (var i = 0; i < n; i++) {
-      var b = bars[i];
-      var x = padL + step * i + step / 2;
-      var up = b[4] >= b[1];
-      ctx.strokeStyle = up ? upC : dnC;
-      ctx.fillStyle = up ? upC : dnC;
-      ctx.lineWidth = 1;
+    if (opts.line) {
+      /* 선 차트 — 전체화면 '차트 형태' 전환에서만. 종가만 이어 그린다. */
+      ctx.strokeStyle = css('--price', '#3DD68C');
+      ctx.lineWidth = 1.9 * fsK;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(x, y(b[2]));
-      ctx.lineTo(x, y(b[3]));
+      for (var li = 0; li < n; li++) {
+        var lx = padL + step * li + step / 2;
+        if (li) ctx.lineTo(lx, y(bars[li][4])); else ctx.moveTo(lx, y(bars[li][4]));
+      }
       ctx.stroke();
-      var y1 = y(Math.max(b[1], b[4])), y2 = y(Math.min(b[1], b[4]));
-      var hh = Math.max(1, y2 - y1);
-      ctx.fillRect(x - bw / 2, y1, bw, hh);
+    } else {
+      for (var i = 0; i < n; i++) {
+        var b = bars[i];
+        var x = padL + step * i + step / 2;
+        var up = b[4] >= b[1];
+        ctx.strokeStyle = up ? upC : dnC;
+        ctx.fillStyle = up ? upC : dnC;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y(b[2]));
+        ctx.lineTo(x, y(b[3]));
+        ctx.stroke();
+        var y1 = y(Math.max(b[1], b[4])), y2 = y(Math.min(b[1], b[4]));
+        var hh = Math.max(1, y2 - y1);
+        ctx.fillRect(x - bw / 2, y1, bw, hh);
+      }
     }
 
     // 이동평균선 — 기간별 색(20=금색, 200=하늘색). 창 밖 과거 봉(opts.maBars)까지 계산해
@@ -198,7 +212,7 @@
     ctx.beginPath(); ctx.moveTo(padL, lastY); ctx.lineTo(padL + gw, lastY); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = css('--price', '#3DD68C');
-    ctx.font = '700 10px ui-monospace,Menlo,monospace';
+    ctx.font = '700 ' + (10 * fsK).toFixed(1) + 'px ui-monospace,Menlo,monospace';
     ctx.textAlign = 'left';
     var lastTxt = fmtVal(lastB[4], opts);
     // 마지막 종가 글자가 오른쪽 눈금 숫자와 겹치지 않게 바탕을 깔고 적는다.
@@ -212,7 +226,7 @@
 
     // x축 날짜 (앞·중간·끝)
     ctx.fillStyle = css('--dim', '#949fb1');
-    ctx.font = '9.5px ui-monospace,Menlo,monospace';
+    ctx.font = (9.5 * fsK).toFixed(1) + 'px ui-monospace,Menlo,monospace';
     ctx.textAlign = 'center';
     [0, Math.floor(n / 2), n - 1].forEach(function (i3, k) {
       var lbl = bars[i3][0];
@@ -246,6 +260,24 @@
       canvas.addEventListener('mousemove', show);
       canvas.addEventListener('touchstart', show, { passive: true });
       canvas.addEventListener('touchmove', show, { passive: true });
+    }
+    /* 전체화면(js/chart-fullscreen.js)이 같은 자료로 크게 다시 그릴 수 있게 남긴다. */
+    if (!opts.__isFS) {
+      box.__fsRender = {
+        kind: 'canvas',
+        render: function (target, w2, h2, vo) {
+          target.style.width = w2 + 'px';
+          if (!target.querySelector('canvas')) target.innerHTML = '<canvas></canvas>';
+          var o = {};
+          for (var k in opts) { if (Object.prototype.hasOwnProperty.call(opts, k)) o[k] = opts[k]; }
+          o.height = h2;
+          o.fs = Math.max(1, Math.min(2, w2 / 720));
+          o.__isFS = true;
+          if (vo && vo.line) o.line = true;
+          draw(target, o);
+          return target.querySelector('canvas');
+        }
+      };
     }
     return { bars: bars, span: sp, note: '' };
   }

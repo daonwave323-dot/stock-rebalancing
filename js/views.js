@@ -1150,6 +1150,11 @@
           { x: n - 1, y: src[n - 1][2], color: '#43b795', r: 3 }
         ]
       });
+      if (w.ChartFS) w.ChartFS.attach(el('#histChart', view), {
+        id: 'hist|' + histMode,
+        title: '점수 이력 · ' + (histMode === 'daily' ? '일별(최근 400거래일)' : '주별(전체)'),
+        short: '점수 이력 · ' + (histMode === 'daily' ? '일별' : '주별')
+      });
       el('#histNote', view).textContent = histMode === 'daily'
         ? '최근 400거래일 일별 점수. 마지막 점 ' + F.day(src[n - 1][0]) + ' — TQQQ ' + F.num(src[n - 1][1]) + ', SOXL ' + F.num(src[n - 1][2])
         : '전체 기간(2011~) 주별 최고 점수. 주마다 그 주의 가장 높은 값 하나.';
@@ -1384,6 +1389,11 @@
           (c.preFrom ? c.preFrom + '부터' : '없음') + ' · 야후 일봉 종가.';
       }
     }
+    if (w.ChartFS) w.ChartFS.attach(host, {
+      id: 'caseChart|' + c.id + '|' + crashScale,
+      title: c.name + ' · 경로 · ' + (crashScale === 'trough' ? '저점 기준' : '고점 기준'),
+      short: (c.short || c.name) + ' · ' + (crashScale === 'trough' ? '저점' : '고점') + ' 경로'
+    });
     on(view, 'click', '[data-scale]', function (e, t) {
       crashScale = t.getAttribute('data-scale');
       els(view, '[data-scale]').forEach(function (b) { b.classList.toggle('on', b === t); });
@@ -4179,6 +4189,11 @@
       hlines: [{ y: 0, color: '#5f7396' }].concat(showAvg
         ? [{ y: bandAvg, color: AVG_COLOR, width: 1.8, label: '평균 ' + F.pct(bandAvg, 1) + ' (' + bandN + '일)' }]
         : [])
+    });
+    if (w.ChartFS) w.ChartFS.attach(el('#scatter', view), {
+      id: 'scatter|' + analogHorizon,
+      title: '낙폭으로 찾은 날 · 산점도 · ' + analogHorizon + '일 뒤',
+      short: '닮은 날 산점도 · ' + analogHorizon + '일'
     });
 
     on(view, 'click', '[data-bs]', function (e, t) {

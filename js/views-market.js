@@ -1569,6 +1569,7 @@
     if (lab) lab.textContent = sp.label;
     if (!all.length) {
       Candles.drawNote(box, '이 종목의 봉 자료가 아직 없습니다\n관심 종목에 담으면 5분 갱신이 받아 옵니다');
+      if (w.ChartFS) w.ChartFS.detach(box);
       if (note) note.textContent = '봉 파일(data/candles.json)에 이 종목이 없습니다. 공개 시세 창구에서 받아 오는 상위 종목·지수 위주로 담아 두었습니다. 값을 지어내지 않습니다.';
       if (leg0) leg0.innerHTML = '';
       return;
@@ -1621,6 +1622,17 @@
         });
       });
     }
+    /* 전체화면 — 같은 봉·같은 기간으로 크게 그리고, 기간·봉·이동평균선을 그 안에서 바꿀 수 있게 한다. */
+    var nm = (q && (q.name || q.nm)) || sym;
+    box.__fsMeta = {
+      id: 'cbox|' + sym + '|' + spanKey + '|' + st.range,
+      title: nm + ' · ' + sp.label + ' · ' + rangeLabel(st.range),
+      short: nm + ' · ' + sp.label + ' ' + rangeLabel(st.range),
+      range: st.range, span: spanKey,
+      ranges: RANGES.map(function (r) { return [r[0], r[1]]; }),
+      spans: Candles.spans.map(function (s2) { return { key: s2.key, label: s2.label }; })
+    };
+    if (w.ChartFS) w.ChartFS.attach(box, box.__fsMeta);
   }
 
   /* ------------------------------------------------------------ 지수 캔들 화면 */
@@ -1642,7 +1654,7 @@
       '<div class="note">봉은 야후 일봉 최근 1년(약 252거래일)과 주봉 5년입니다. 월·연봉은 브라우저가 같은 규칙으로 묶고, 5년 기간 탭은 주봉으로 그립니다. 이동평균선은 그 봉 단위의 종가로 계산합니다. 기간 기본값은 3개월입니다.</div></section>';
     view.innerHTML = h;
     bindTop(view, false);
-    var q = { cur: market === 'kr' ? 'KRW' : 'USD', market: market };
+    var q = { cur: market === 'kr' ? 'KRW' : 'USD', market: market, name: name };
     view.querySelectorAll('[data-cspan]').forEach(function (b) {
       b.addEventListener('click', function () {
         view.querySelectorAll('[data-cspan]').forEach(function (x) { x.classList.remove('on'); });
