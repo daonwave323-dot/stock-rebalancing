@@ -46,7 +46,8 @@
   /* 파일에 적은 값 — 위 DEFAULTS 위에 덮인다 */
   w.AUTH_CONFIG = Object.assign({
     supabaseUrl: 'https://dmbiejtdujdsmuffmpko.supabase.co',
-    supabaseAnonKey: 'sb_publishable_KNRmQiiU7SDPjNOWq7MfqQ_W6O1pwVB'
+    supabaseAnonKey: 'sb_publishable_KNRmQiiU7SDPjNOWq7MfqQ_W6O1pwVB',
+    naverAuthUrl: 'https://dmbiejtdujdsmuffmpko.supabase.co/functions/v1/naver-auth?redirect={redirect}'
   }, w.AUTH_CONFIG || {});
 
   var OVERRIDE_KEY = 'stockrebal.authCfg';
