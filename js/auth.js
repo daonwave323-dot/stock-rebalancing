@@ -273,7 +273,7 @@
   }
 
   /* 서버 → 이 브라우저. 이 브라우저에서 아직 안 건드린 항목만 덮어쓴다. */
-  function syncDown() {
+  function syncDown(force) {
     return requireSession().then(function () {
       var c = cfg(), m = readMeta(), applied = 0, kept = 0, same = 0;
       return client.from(c.table || 'user_state')
@@ -296,8 +296,9 @@
               same++;
               return;
             }
-            if (local !== null && m[key] && m[key].h !== hash(local)) {
-              /* 이 브라우저에서 바뀐 값 — 서버 값으로 덮지 않고, 다음 올리기에서 올린다 */
+            if (!force && local !== null && m[key] && m[key].h !== hash(local)) {
+              /* 로그인한 뒤 이 브라우저에서 바꾼 값 — 서버 값으로 덮지 않고, 다음 올리기에서 이 값을 올린다.
+                 한 번도 동기화하지 않은 항목은 서버 값을 따른다(새 기기에서 폰 기록을 이어받기 위해서). */
               kept++;
               return;
             }
@@ -425,6 +426,13 @@
           '<button class="btn sm" type="button" data-act="down">지금 내려받기</button>' +
         '</div>' +
         '<p class="am-sync-last" id="amSyncLast">마지막 동기화 — ' + (last ? fmtWhen(last) : '아직') + '</p>' +
+        '<div class="am-confirm" id="amConfirm" hidden>' +
+          '<p>서버에 있는 기록으로 이 브라우저의 기록을 덮어씁니다. 이 브라우저에서만 바꾼 값도 서버 값으로 바뀝니다.</p>' +
+          '<div class="am-confirm-btns">' +
+            '<button class="btn sm danger" type="button" data-act="down-yes">덮어쓰기</button>' +
+            '<button class="btn sm ghost" type="button" data-act="down-no">취소</button>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
       '<div class="am-acc"><button class="linkbtn" type="button" data-act="signout">로그아웃</button></div>' +
       '<div class="am-slot"></div>';
@@ -488,15 +496,9 @@
     var body = modal.querySelector('.am-body');
     if (!body) return;
     body.innerHTML = session ? accountView() : signInView();
-    if (pendingNotice) {
-      var p = pendingNotice; pendingNotice = null;
-      showNotice(p[0], p[1], p[2]);
-    }
     var first = modal.querySelector('.am-sns, [data-act]');
     if (first && first.focus) { try { first.focus(); } catch (e) {} }
   }
-
-  var pendingNotice = null;
 
   function closeModal() {
     if (!modal) return;
@@ -533,18 +535,33 @@
       if (act === 'close') { closeModal(); return; }
       if (act === 'signout') { signOut(); return; }
       if (act === 'up') { runSync('up'); return; }
-      if (act === 'down') { runSync('down'); return; }
+      if (act === 'down') {
+        var cf = modal.querySelector('#amConfirm');
+        if (cf) { cf.hidden = false; }
+        return;
+      }
+      if (act === 'down-yes') {
+        var cf2 = modal.querySelector('#amConfirm');
+        if (cf2) cf2.hidden = true;
+        runSync('down', true);
+        return;
+      }
+      if (act === 'down-no') {
+        var cf3 = modal.querySelector('#amConfirm');
+        if (cf3) cf3.hidden = true;
+        return;
+      }
     });
     document.addEventListener('keydown', onKey);
     paintModal();
   }
 
-  function runSync(which) {
+  function runSync(which, force) {
     if (busy) return;
     busy = true;
     var el = modal && modal.querySelector('#amSyncLast');
     if (el) el.textContent = '맞추는 중…';
-    var p = which === 'up' ? syncUp() : syncDown();
+    var p = which === 'up' ? syncUp() : syncDown(!!force);
     p.then(function (r) {
       busy = false;
       if (which === 'up') say((r.up || 0) + '건 올렸습니다.');
