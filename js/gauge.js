@@ -2762,7 +2762,8 @@
       if (!applied) throw new Error('계산에 넣을 값이 없습니다');
       g.ok = true; g.err = null; g.note = null;
       g.route = r.route; g.got = FRESH[t].got; g.bar = r.q.ts; g.at = glClock(g.got);
-      dropValues();
+      /* 내가 슬라이더로 조정한 값이 있으면 지우지 않는다 — 20초마다 남의 손이 값을 되돌리면 안 된다 */
+      if (!ST.edited) dropValues();
       var view = liveView();
       if (view && ST.target === t && location.hash.indexOf('#/gauge') === 0) updateLive(view, t);
       glPaint(t);
@@ -2774,7 +2775,7 @@
       /* 마지막 성공이 오래됐으면 화면 값을 파이프라인 값으로 되돌린다 — 낡은 값을 실시간으로 보이게 두지 않는다 */
       if (!g.got || (Date.now() - g.got) > GL_OLD) {
         FRESH[t] = null;
-        dropValues();
+        if (!ST.edited) dropValues();
         var v2 = liveView();
         if (v2 && ST.target === t && location.hash.indexOf('#/gauge') === 0) updateLive(v2, t);
       }
