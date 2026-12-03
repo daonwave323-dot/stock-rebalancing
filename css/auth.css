@@ -1,0 +1,104 @@
+/* 소셜 로그인·동기화 — 2026-12-03
+   사이트 색 변수(:root)를 그대로 쓰는 어두운 테마. 이 파일은 로그인 버튼과 로그인 창에만 쓰인다. */
+
+/* ---------------------------------------------------------------- 머리말 버튼 */
+.auth-btn{flex:0 0 auto;gap:6px;white-space:nowrap;font-size:12px;padding:5px 10px;margin-left:2px;border-radius:8px}
+.auth-btn .auth-dot{width:7px;height:7px;border-radius:50%;background:var(--dim);box-shadow:0 0 0 2px rgba(255,255,255,.04)}
+.auth-btn.is-on{color:var(--tx);border-color:rgba(67,183,149,.5);background:rgba(67,183,149,.1)}
+.auth-btn.is-on .auth-dot{background:var(--green);box-shadow:0 0 6px rgba(67,183,149,.7)}
+.auth-btn .auth-tx{max-width:92px;overflow:hidden;text-overflow:ellipsis}
+.auth-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+@media (max-width:680px){
+  /* 폰에서는 머리말을 두 줄로 — 첫 줄은 브랜드·로그인, 둘째 줄은 탭 여섯 개가 화면 폭을 다 쓴다.
+     로그인 버튼을 한 줄에 밀어 넣으면 탭이 1~2개만 보이는 좁은 스크롤 띠가 되기 때문. */
+  .topbar-in{flex-wrap:wrap;gap:4px 10px;padding:6px 12px}
+  .brand{order:1}
+  .auth-btn{order:2;margin-left:auto;font-size:11.5px;padding:4px 8px;gap:5px}
+  .auth-btn .auth-tx{max-width:64px}
+  .nav{order:3;flex:1 0 100%;margin-left:0;width:100%}
+}
+@media (max-width:400px){
+  .auth-btn .auth-dot{width:6px;height:6px}
+}
+
+/* ---------------------------------------------------------------- 창 */
+.am-wrap{position:fixed;inset:0;z-index:90;background:rgba(8,11,16,.66);display:flex;align-items:center;justify-content:center;
+  padding:18px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.am-box{position:relative;width:100%;max-width:400px;max-height:90vh;overflow:auto;
+  background:linear-gradient(180deg,#2a3140,#242b38);border:1px solid var(--line2);border-radius:18px;
+  box-shadow:0 26px 64px rgba(4,7,12,.6);padding:22px 20px 18px}
+.am-x{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:9px;border:1px solid var(--line2);
+  background:var(--sunken);color:var(--tx2);font:inherit;font-size:13px;cursor:pointer;line-height:1}
+.am-x:hover{color:var(--tx);background:#20262f}
+
+.am-box h3{margin:0 0 6px;font-size:19px;letter-spacing:-.3px;padding-right:34px}
+.am-lead{margin:0 0 16px;font-size:13px;color:var(--tx2);line-height:1.6}
+
+/* 무엇이 열리는지 */
+.am-perks{list-style:none;margin:0 0 18px;padding:0;border-top:1px solid var(--line)}
+.am-perks li{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line)}
+.am-pi{flex:0 0 auto;width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:13px;
+  background:rgba(106,154,224,.12);border:1px solid rgba(106,154,224,.28);color:var(--blue);margin-top:1px}
+.am-perks b{display:block;font-size:13px;letter-spacing:-.1px;line-height:1.35}
+.am-perks p{margin:3px 0 0;font-size:12px;color:var(--tx2);line-height:1.5}
+
+/* 소셜 버튼 — 각 사이트 브랜드 색 그대로 */
+.am-btns{display:flex;flex-direction:column;gap:9px;margin:0 0 14px}
+.am-sns{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:46px;padding:0 14px;
+  border-radius:11px;border:1px solid transparent;font-family:inherit;font-size:14px;font-weight:700;letter-spacing:-.2px;
+  cursor:pointer;transition:filter .12s ease,transform .12s ease}
+.am-sns:hover{filter:brightness(1.06)}
+.am-sns:active{transform:translateY(1px)}
+.am-sns:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.am-sns svg{flex:0 0 auto}
+.am-sns.google{background:#fff;color:#1f1f1f;border-color:#d8dde6}
+.am-sns.kakao{background:#fee500;color:#191919;border-color:#e6cf00}
+.am-sns.naver{background:#03c75a;color:#fff;border-color:#02b551}
+.am-sns:disabled{opacity:.55;cursor:default}
+
+.am-status{margin:0 0 8px;font-size:12px;color:var(--dim);min-height:0}
+.am-status:empty{display:none}
+.am-foot{margin:0;font-size:11.5px;color:var(--dim);line-height:1.6}
+.am-slot:empty{display:none}
+
+/* 안내 — 서버가 아직 없을 때 */
+.am-note{margin:14px 0 0;padding:12px 13px;border-radius:12px;background:rgba(220,176,95,.09);
+  border:1px solid rgba(220,176,95,.34)}
+.am-note>b{display:block;font-size:12.5px;color:#eed9a8;letter-spacing:-.1px;line-height:1.45}
+.am-note p{margin:5px 0 0;font-size:12px;color:var(--tx2);line-height:1.6}
+.am-note.err{background:rgba(226,128,143,.1);border-color:rgba(226,128,143,.38)}
+.am-note.err>b{color:#f5b3bd}
+.am-note code{font-family:var(--mono);font-size:11px;background:rgba(0,0,0,.28);padding:1px 4px;border-radius:4px;color:#dfe4ee}
+.am-note details{margin-top:8px}
+.am-note summary{cursor:pointer;font-size:12px;color:var(--blue);font-weight:700}
+.am-steps{margin:7px 0 0;padding-left:18px}
+.am-steps li{margin:0 0 6px;font-size:11.5px;color:var(--tx2);line-height:1.55}
+.am-steps li:last-child{margin-bottom:0}
+.am-idle-min{margin:14px 0 0;font-size:11.5px;color:var(--dim);line-height:1.55;padding-top:11px;border-top:1px solid var(--line)}
+
+/* 로그인한 뒤 */
+.am-me{display:flex;align-items:center;gap:11px;margin:2px 0 16px}
+.am-av{flex:0 0 auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:16px;font-weight:700;
+  color:#eef2f8;background:linear-gradient(150deg,#47618f,#2b3550);border:1px solid var(--line2)}
+.am-me b{display:block;font-size:14px;letter-spacing:-.2px;line-height:1.3}
+.am-me .dim{display:block;font-size:11.5px;color:var(--dim);margin-top:1px;word-break:break-all}
+.am-sync{padding:13px 13px 12px;border-radius:12px;background:var(--sunken);border:1px solid var(--line)}
+.am-sync-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.am-sync-h b{font-size:13px}
+.am-sync-p{margin:6px 0 10px;font-size:12px;color:var(--tx2);line-height:1.55}
+.am-sync-btns{display:flex;gap:8px;flex-wrap:wrap}
+.am-sync-btns .btn{flex:1 1 0;min-width:110px}
+.am-sync-last{margin:9px 0 0;font-size:11.5px;color:var(--dim)}
+.am-acc{margin:14px 0 0;text-align:right}
+
+@media (max-width:420px){
+  .am-wrap{padding:10px;align-items:flex-start}
+  .am-box{padding:20px 16px 16px;max-height:calc(100vh - 20px);border-radius:16px}
+  .am-box h3{font-size:18px}
+  .am-perks li{padding:10px 0}
+  .am-sns{min-height:48px}
+}
+@media (max-height:620px){
+  .am-wrap{align-items:flex-start;padding-top:10px}
+}
