@@ -548,11 +548,14 @@
         '</a>';
     }).join('');
 
-    var reads = Data.readings.articles.map(function (a) {
+    var readCards = Data.readings.articles.map(function (a) {
       return '<a class="read-card" href="#/read/' + a.id + '">' +
         '<span class="tag">' + esc(a.tag) + '</span>' +
         '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a>';
-    }).join('');
+    });
+    /* 2026-12-04 지시 — 홈은 읽을거리 한 장만 보이고 나머지는 접어 둔다. */
+    var readsFirst = readCards[0] || '';
+    var readsRest = readCards.slice(1).join('');
 
     view.innerHTML =
       installBar() +
@@ -563,15 +566,6 @@
           '<span class="badge">^NDX ' + F.int(now.close) + '</span>' +
         '</div>' +
         '<p>여섯 지표로 오늘의 자리를 재고, 계획한 비중으로 다시 맞춥니다.</p>' +
-        '<div class="row" style="margin-top:10px">' +
-          '<span class="g-seg" id="homeBasis" role="group" aria-label="시세 기준">' +
-            '<button type="button" data-basis="close" class="' + (basis === 'close' ? 'on' : '') + '">정규장</button>' +
-            '<button type="button" data-basis="live" class="' + (basis === 'live' ? 'on' : '') + '">프리마켓</button>' +
-          '</span>' +
-          '<span class="badge ' + (basis === 'live' && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
-            (basis === 'live' ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가') : '확정(종가) · ' + F.day(asOf)) +
-          '</span>' +
-        '</div>' +
         (basis === 'live' && !(liveNote && liveNote.hasLive)
           ? '<p class="note" style="color:var(--amber)">data/live.json 에 실시간 값이 없어 위 두 점수는 마지막 확정 종가 그대로입니다. 값이 들어오면 이 자리에서 다시 계산됩니다.</p>'
           : '') +
@@ -582,6 +576,19 @@
         '</div>' +
       '</section>' +
 
+      /* 매수 지표 제목 옆에 기준 토글 — 따로 한 줄을 차지하지 않게(2026-12-04 지시) */
+      '<div class="row" style="justify-content:space-between;align-items:center;margin:18px 0 8px">' +
+        '<h2 style="margin:0;font-size:17px">매수 지표</h2>' +
+        '<span class="row" style="align-items:center;gap:8px">' +
+          '<span class="g-seg" id="homeBasis" role="group" aria-label="시세 기준">' +
+            '<button type="button" data-basis="close" class="' + (basis === 'close' ? 'on' : '') + '">정규장</button>' +
+            '<button type="button" data-basis="live" class="' + (basis === 'live' ? 'on' : '') + '">프리마켓</button>' +
+          '</span>' +
+          '<span class="badge ' + (basis === 'live' && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
+            (basis === 'live' ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가') : '확정(종가) · ' + F.day(asOf)) +
+          '</span>' +
+        '</span>' +
+      '</div>' +
       '<div class="score-grid">' + card('ndx', '') + card('sox', 'sox') + '</div>' +
 
       statusBlock() +
@@ -607,15 +614,12 @@
       '</div>' +
 
       '<section class="panel">' +
-        '<div class="panel-h"><h2>폭락 6사례 <span class="dim" style="font-size:12px;font-weight:400">나스닥 ^NDX</span></h2>' +
-          '<span class="note">같은 눈금으로 다시 계산한 고점→저점, 그리고 지금과 가장 닮은 날 · 반도체 SOX 8사례는 매수 지표에서 SOXL을 고르면 나옵니다</span>' +
-          '<span class="spacer"></span><a class="linkbtn" href="#/gauge/crash">전체 보기 →</a></div>' +
-        '<div class="case-grid">' + caseCards + '</div>' +
-      '</section>' +
-
-      '<section class="panel">' +
         '<div class="panel-h"><h2>읽을거리</h2><span class="spacer"></span><a class="linkbtn" href="#/readings">전체 보기 →</a></div>' +
-        '<div class="read-grid">' + reads + '</div>' +
+        '<div class="read-grid">' + readsFirst + '</div>' +
+        (readsRest
+          ? '<details class="read-fold"><summary>더 보기 (' + (readCards.length - 1) + ')</summary>' +
+              '<div class="read-grid" style="margin-top:12px">' + readsRest + '</div></details>'
+          : '') +
       '</section>' +
 
       '<section class="panel">' +
@@ -650,11 +654,26 @@
 
     el('#shareCard', view).addEventListener('click', function () { shareCard(); });
 
-    /* 정규장 / 프리마켓 — 고른 기준을 저장하고 이 화면을 다시 그린다(매수 지표와 같은 값) */
+    /* 정규장 / 프리마켓 — 고른 기준을 저장하고 이 화면을 다시 그린다(매수 지표와 같은 값).
+       프리마켓을 누르면 live.json 을 새로 받아 온다 — 새로고침 단추를 따로 두지 않는다(2026-12-04 지시). */
     els('[data-basis]', view).forEach(function (b) {
       b.addEventListener('click', function () {
         if (!w.Basis) return;
-        Basis.set(b.getAttribute('data-basis'));
+        var want = b.getAttribute('data-basis');
+        if (want === 'live') {
+          b.disabled = true;
+          var t0 = b.textContent;
+          b.textContent = '불러오는 중…';
+          Basis.load(true).then(function () {
+            Basis.set('live');
+            V.home(liveView());
+          }).catch(function () {
+            b.disabled = false; b.textContent = t0;
+            toast('실시간 값을 다시 읽지 못했습니다.');
+          });
+          return;
+        }
+        Basis.set('close');
         V.home(liveView());
       });
     });
@@ -744,7 +763,6 @@
         '<div class="row"><b class="mono" style="font-size:19px">' + (at || '아직 안 받아옴') + '</b>' +
           '<span class="badge ' + (live.hasLive ? 'live' : 'grey') + '">' + mode + '</span>' +
           '<span class="badge grey">' + esc(session) + '</span></div>' +
-        '<button class="btn primary sm" type="button" id="homeRefresh">실시간 새로고침</button>' +
       '</div>' +
       '<p class="note">갱신 ' + (at || '—') + ' · ' + esc(session) + ' · ' +
         (live.hasLive ? '여섯 지표 가중 평균' : '마지막 확정 봉 기준') + '</p>' +

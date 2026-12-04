@@ -171,6 +171,13 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
 .case-card .dd{font-size:19px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
 .case-card .meta{color:var(--dim);font-size:11.5px;margin-top:5px;line-height:1.45}
 .read-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+/* 홈 읽을거리 — 한 장만 보이고 나머지는 접어 둔다(2026-12-04) */
+.read-fold{margin-top:12px}
+.read-fold summary{cursor:pointer;color:var(--dim);font-size:13px;padding:6px 2px;list-style:none}
+.read-fold summary::-webkit-details-marker{display:none}
+.read-fold summary::before{content:"▾ ";}
+.read-fold[open] summary::before{content:"▴ ";}
+
 .read-card{display:block;background:var(--raise);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--tx);text-decoration:none}
 .read-card:hover{text-decoration:none;border-color:var(--line2)}
 .read-card h3{margin:6px 0 6px;font-size:15px;letter-spacing:-.2px}
