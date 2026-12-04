@@ -587,11 +587,14 @@
           '<span class="badge ' + (basis === 'live' && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
             (basis === 'live' ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가') : '확정(종가) · ' + F.day(asOf)) +
           '</span>' +
+          '<button class="btn ghost sm" type="button" id="homeRefresh" aria-label="실시간 시세를 다시 불러옵니다">' +
+            '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span>' +
+          '</button>' +
         '</span>' +
       '</div>' +
       '<div class="score-grid">' + card('ndx', '') + card('sox', 'sox') + '</div>' +
 
-      statusBlock() +
+      liveNoteLine() +
       priceStrip(basis, t) +
 
       '<div class="daily">' +
@@ -682,11 +685,16 @@
     var rf = el('#homeRefresh', view);
     if (rf) rf.addEventListener('click', function () {
       if (!w.Basis) return;
+      var tx = rf.querySelector('.g-lr-tx');
       rf.disabled = true;
-      rf.textContent = '불러오는 중…';
+      if (tx) tx.textContent = '불러오는 중…';
       Basis.load(true).then(function () {
         V.home(liveView());
         toast(Basis.status().hasLive ? '실시간 값을 다시 읽었습니다.' : 'live.json 이 없어 확정 종가로 남습니다.');
+      }).catch(function () {
+        rf.disabled = false;
+        if (tx) tx.textContent = '실시간 새로고침';
+        toast('실시간 값을 다시 읽지 못했습니다.');
       });
     });
 
@@ -753,21 +761,12 @@
   }
 
   /* ------------------------------------------------ 홈: 시세 상태 줄(원본 HomeScreen 90~150행) */
-  function statusBlock() {
+  function liveNoteLine() {
     var live = w.Basis ? Basis.status() : { hasLive: false };
-    var mode = live.hasLive ? '실시간 체결가' : '종가 기준';
-    var session = live.hasLive ? (live.session || '프리마켓') : '정규장';
     var at = live.hasLive ? (live.hhmm || '') : F.day(Data.asOf());
-    return '<section class="panel tight" style="margin-bottom:12px">' +
-      '<div class="row" style="justify-content:space-between">' +
-        '<div class="row"><b class="mono" style="font-size:19px">' + (at || '아직 안 받아옴') + '</b>' +
-          '<span class="badge ' + (live.hasLive ? 'live' : 'grey') + '">' + mode + '</span>' +
-          '<span class="badge grey">' + esc(session) + '</span></div>' +
-      '</div>' +
-      '<p class="note">갱신 ' + (at || '—') + ' · ' + esc(session) + ' · ' +
-        (live.hasLive ? '여섯 지표 가중 평균' : '마지막 확정 봉 기준') + '</p>' +
-      '<p class="note">실시간이 주 수단입니다. 확정 스냅샷(JSON)은 인터넷이 없거나 실시간이 막힐 때 쓰는 보조 수단입니다.</p>' +
-    '</section>';
+    var sess = live.hasLive ? (live.session || '프리마켓') : '정규장';
+    return '<p class="note" style="margin:-4px 0 10px">시세 갱신 <b>' + (at || '—') + '</b> KST · ' + esc(sess) +
+      ' · 5분 자동' + (live.hasLive ? '' : ' · 마지막 확정 봉 기준') + '</p>';
   }
 
   /* ------------------------------------------------ 홈: 내 종목 시세 }/>

@@ -801,12 +801,16 @@
        희귀도 설명·문턱 통계·레이더·차트는 그 뒤, 폭락 비교로 끝난다(지표 기록 섹션은 없앰). */
     view.innerHTML =
       '<section class="hero g-hero"><div class="crumb"><a href="#/">홈</a> / 매수 지표</div>' +
-        '<h1>매수 지표</h1>' +
+        '<div class="row" style="justify-content:space-between;align-items:center">' +
+          '<h1 style="margin:0">매수 지표</h1>' +
+          '<button class="btn ghost sm" type="button" data-live-refresh aria-label="실시간 시세를 다시 불러옵니다">' +
+            '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span></button>' +
+        '</div>' +
+        '<p class="note" style="margin:2px 0 0">' + liveWhenHtml(meta) + '</p>' +
         '<p>여섯 지표를 0~100으로 환산해 가중 평균한 <b>밸류게이지</b>입니다. 높을수록 저평가·공포이고, ' + BUY + ' 이상이면 계획한 투입 구간입니다.' +
           (t === 'sox' ? ' <b>반도체 SOXL</b>은 여기에 <b>2단계 업황·금리 브레이크</b>를 더 봅니다 — 90점은 매수 신호가 아니라 경보입니다.' : '') + '</p>' +
         '<p class="g-baseline" id="gBaseLine">보는 값 — ' + esc(basisLineText(snap, meta)) + ' · 홈·증시와 같은 기준</p>' +
       '</section>' +
-      liveBarHtml(meta) +
       head +
       gaugeCard +
       topPanel +
