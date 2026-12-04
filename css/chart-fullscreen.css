@@ -5,9 +5,9 @@
 /* 차트 상자 위의 전체화면 단추 */
 .cfs-host{position:relative}
 .cfs-open{
-  position:absolute; bottom:8px; right:8px; z-index:3;
+  position:absolute; bottom:7px; right:7px; z-index:3;
   display:inline-flex; align-items:center; justify-content:center;
-  width:30px; height:30px; padding:0;
+  width:26px; height:26px; padding:0;
   border-radius:8px; border:1px solid var(--line2);
   background:rgba(20,25,34,.86); color:var(--tx2);
   font:600 11px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
@@ -15,10 +15,10 @@
 }
 .cfs-open:hover{color:var(--tx); background:var(--panel2); opacity:1}
 .cfs-open .cfs-open-ic{display:inline-flex}
-.cfs-open svg{width:14px !important; height:14px !important; display:block !important}
+.cfs-open svg{width:13px !important; height:13px !important; display:block !important}
 .cfs-open span{white-space:nowrap}
 @media (max-width:420px){
-  .cfs-open{width:28px; height:28px; padding:0}
+  .cfs-open{width:24px; height:24px; padding:0}
 }
 
 /* ---------------------------------------------------------------- 전체화면 틀 */
