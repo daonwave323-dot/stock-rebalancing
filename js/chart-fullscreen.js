@@ -64,7 +64,7 @@
       btn.type = 'button';
       btn.className = 'cfs-open';
       btn.setAttribute('aria-label', '차트를 전체화면으로 보기');
-      btn.innerHTML = '<span class="cfs-open-ic" aria-hidden="true">' + ICON.expand + '</span><span>전체화면</span>';
+      btn.innerHTML = '<span class="cfs-open-ic" aria-hidden="true">' + ICON.expand + '</span>';
       btn.addEventListener('click', function (ev) {
         ev.preventDefault();
         ev.stopPropagation();
