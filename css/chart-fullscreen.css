@@ -5,7 +5,7 @@
 /* 차트 상자 위의 전체화면 단추 */
 .cfs-host{position:relative}
 .cfs-open{
-  position:absolute; top:6px; right:6px; z-index:3;
+  position:absolute; bottom:8px; right:8px; z-index:3;
   display:inline-flex; align-items:center; gap:4px;
   height:27px; padding:0 8px 0 7px;
   border-radius:8px; border:1px solid var(--line2);
