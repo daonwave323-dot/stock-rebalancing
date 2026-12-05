@@ -56,8 +56,8 @@ def main():
 
         # ---------------------------------------------------------- 증시 홈
         go('#/market', 1600)
-        check('증시: 지수 칸', pg.locator('.idx-cell').count() >= 5, str(pg.locator('.idx-cell').count()))
-        check('증시: 지수 값 존재', '—' not in pg.locator('.idx-cell').first.inner_text().split('\n')[1])
+        check('증시: 지수 카드 3장(2026-12-05 개편)', pg.locator('.idx-cell').count() == 3, str(pg.locator('.idx-cell').count()))
+        check('증시: 지수 값 존재', '$' in pg.locator('.idx-cell').first.inner_text())
         check('증시: 마켓맵 캔버스', pg.locator('#mapbox canvas').count() == 1)
         check('증시: 순위 표', pg.locator('table.mkt').count() >= 2)
         # 보유·관심종목은 접힌 카드 — 펼쳐서 확인한다.
@@ -66,14 +66,14 @@ def main():
                 pg.locator('#hwToggle').click()
                 pg.wait_for_timeout(500)
         check('증시: 관심 종목 기본값(TQQQ)', 'TQQQ' in pg.inner_text('body'))
-        # 지수 미니 차트 기간 전환 — 1개월·3개월·6개월·1년, 기본 3개월
-        srg = pg.evaluate("""(()=>({b:[...document.querySelectorAll('[data-spark-range]')].map(x=>x.textContent.trim()),
-            on:(document.querySelector('[data-spark-range].on')||{}).textContent,
-            pts:Number((document.querySelector('canvas.spark')||{getAttribute:()=>0}).getAttribute('data-points')||0),
-            legend:(document.querySelector('#sparkma')||{}).textContent||''}))()""")
-        check('증시: 미니 차트 기간 1개월·3개월·6개월·1년', srg['b'] == ['1개월', '3개월', '6개월', '1년'], str(srg['b']))
-        check('증시: 미니 차트 기본 3개월(63봉)', srg['on'] == '3개월' and 62 <= srg['pts'] <= 64, str(srg['pts']))
-        check('증시: 미니 차트 이평선 범례(20일·200일)', '20일' in srg['legend'] and '200일' in srg['legend'], srg['legend'].replace('\n', ' '))
+        # 지수 카드 — 미국|한국 전환·정규장 기준·미니차트
+        srg = pg.evaluate("""(()=>({seg:[...document.querySelectorAll('[data-idx-mkt]')].map(x=>x.textContent.trim()),
+            on:(document.querySelector('[data-idx-mkt].on')||{}).textContent,
+            reg:!!(document.querySelector('#idxReg')||{}).checked,
+            pts:[...document.querySelectorAll('#idxPanel canvas.spark')].map(c=>Number(c.getAttribute('data-points')||0))}))()""")
+        check('증시: 미국|한국 전환', srg['seg'] == ['미국', '한국'] and srg['on'] in ('미국', '한국'), str(srg['seg']))
+        check('증시: 정규장 기준 체크 있음', srg['reg'] is True)
+        check('증시: 카드마다 미니차트', len(srg['pts']) == 3 and all(n >= 3 for n in srg['pts']), str(srg['pts']))
 
         px_color = pg.evaluate("getComputedStyle(document.querySelector('.px')).color")
         check('가격 연두색(#3DD68C)', px_color.replace(' ', '') in ('rgb(61,214,140)',), px_color)
@@ -102,7 +102,7 @@ def main():
         check('주봉 전환', '주봉' in pg.inner_text('#cnote') or '주' in pg.inner_text('#cnote'))
         pg.go_back()
         pg.wait_for_timeout(900)
-        check('뒤로 → 증시 홈', pg.locator('.idx-cell').count() >= 5)
+        check('뒤로 → 증시 홈', pg.locator('.idx-cell').count() == 3)
 
         # ---------------------------------------------------------- 티커 자동 검색
         if pg.locator('#hwAdd').count():
@@ -161,7 +161,7 @@ def main():
 
         # ---------------------------------------------------------- 국내 전환
         go('#/market', 1200)
-        pg.locator('[data-mkt="kr"]').click()
+        pg.locator('[data-idx-mkt="kr"]').click()
         pg.wait_for_timeout(1400)
         kb = pg.inner_text('body')
         check('국내 전환', '코스피' in kb or '코스닥' in kb)

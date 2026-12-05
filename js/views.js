@@ -712,11 +712,24 @@
       V.home(liveView());
     });
     els('[data-unwatch]', view).forEach(function (b) {
-      b.addEventListener('click', function () {
+      b.addEventListener('click', function (e) {
+        /* × 는 관심 해제만 한다 — 줄 클릭(종목 상세)으로 번지지 않게 막는다. */
+        e.preventDefault();
+        e.stopPropagation();
         var sym = b.getAttribute('data-unwatch');
         if (w.Mkt) Mkt.removeWatch(Mkt.marketOf(sym), sym);
         else S.set('watch', S.get('watch', []).filter(function (x) { return x !== sym; }));
         V.home(liveView());
+      });
+    });
+
+    /* '내 종목 시세' 줄 — 누르면 그 종목 상세(증시 탭)가 열린다.
+       2026-12-05 지적: 표에 줄 클릭이 아예 없어 노트북에서 종목을 눌러도 아무 일도 없었다. */
+    els('.ps-row[data-stock]', view).forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        var sym = tr.getAttribute('data-stock');
+        if (!sym) return;
+        location.hash = '#/market/stock/' + encodeURIComponent(sym);
       });
     });
 
@@ -835,7 +848,8 @@
       var pxTxt = px === null || px === undefined ? '—'
         : (kr ? Math.round(px).toLocaleString('ko-KR') + '원'
           : '$' + (px >= 1000 ? px.toFixed(0) : px.toFixed(2)));
-      return '<tr><td><b>' + esc(sym) + '</b>' + (kr ? ' <span class="dim small">국장</span>' : '') +
+      return '<tr class="ps-row" data-stock="' + esc(sym) + '" title="' + esc((name || sym) + ' 상세 보기') + '">' +
+        '<td><b>' + esc(sym) + '</b>' + (kr ? ' <span class="dim small">국장</span>' : '') +
           (watch.indexOf(sym) >= 0 || watch.indexOf(sym + '.KS') >= 0
             ? ' <button class="linkbtn del" type="button" data-unwatch="' + esc(sym) + '" aria-label="관심 종목에서 지우기">×</button>' : '') +
           (name ? '<div class="dim small" style="font-weight:400">' + esc(name) + '</div>' : '') + '</td>' +

@@ -14,8 +14,13 @@
   - 실시간(추정) = 확정 일봉 + 지금 값(프리·애프터마켓 포함)을 '진행 중인 봉' 하나로 얹은 것
   - 공포 백분위 = 최근 252개 VIX 종가 중 오늘 값 이하인 날의 비율
 
+주요 지수 판(2026-12-05): 증시 탭 '주요 지수' 카드가 쓰는 미국 10종목(ETF 7·OKX 무기한 2·코스피 야간선물 1)과
+한국 5종목(네이버 지수 4·코스피 야간선물 1)을 `indices` 에 담는다. 정규장 값과 프리마켓·애프터마켓 값,
+그날 분봉(미국 5분·한국 1분)까지 함께 넣어 화면이 '정규장 기준' 체크로 두 벌을 오갈 수 있게 한다.
+
 실패 규칙: 필수 심볼(TQQQ·SOXL·^VIX) 중 하나라도 못 받으면 **기존 파일을 그대로 두고**
 0이 아닌 코드로 끝난다. 관심 종목이 일부 실패하면 그 심볼만 이전 값을 이어 쓰고 `partial` 에 적는다.
+지수 판은 종목 하나가 실패해도 그 칸만 빠지고 나머지를 그대로 쓴다(값을 지어내지 않는다).
 
   python3 tools/live_update.py                 # data/live.json 갱신
   python3 tools/live_update.py --candles       # 봉 파일 다시 받기(일봉 1년 + 주봉 5년)
@@ -283,6 +288,45 @@ KST = timezone(timedelta(hours=9))
 NAVER_KR = "https://polling.finance.naver.com/api/realtime/domestic/stock/"
 KR_OPEN_MIN, KR_CLOSE_MIN = 9 * 60, 15 * 60 + 30
 
+# ---------------------------------------------------------------- 주요 지수 판(증시 탭 카드·전체 보기)
+# 무아 님 지시(2026-12-05): 증시 탭 '주요 지수'를 미국/한국 전환 카드로 바꾸고,
+# 정규장 값과 프리마켓·애프터마켓 값을 함께 담는다. 화면의 '정규장 기준' 체크가 이 두 벌을 오간다.
+#
+# 심볼은 2026-12-05 실제 응답으로 하나씩 확인해 골랐다.
+#   미국  — 야후 chart(1d/5m, includePrePost)·quote v7 : QQQ SPY DIA IWM SOXX GLD SLV
+#   코인  — OKX USDT 무기한 선물(BTC-USDT-SWAP·ETH-USDT-SWAP). 야후 BTC-USD(현물)와 값이 조금 다르고,
+#           바이낸스 선물 API 는 이 환경에서 451(지역 차단)이라 쓸 수 없다.
+#   한국  — 네이버 지수 API : KOSPI KOSDAQ KPI200 KQI150
+#           (코스닥150 은 야후 ^KQ150 이 404 라서 네이버 KQI150 을 쓴다 — 값은 1,171.28 로 같다)
+#   코스피 야간선물 — 트레이딩뷰 스캐너 KRX:K2I1!(KOSPI200 선물 최근월물, 주간·야간 체결이 한 값으로 온다)
+#           봉 이력은 무료 공개 창구에 없어 미니차트를 그리지 않는다(값을 지어내지 않는다).
+US_INDEX = [
+    ("QQQ", "QQQ", "나스닥100", "ETF"),
+    ("SPY", "SPY", "S&P500", "ETF"),
+    ("DIA", "DIA", "다우존스", "ETF"),
+    ("IWM", "IWM", "러셀2000", "ETF"),
+    ("SOXX", "SOXX", "필라델피아반도체", "ETF"),
+    ("GLD", "GLD", "금", "ETF"),
+    ("SLV", "SLV", "은", "ETF"),
+]
+COIN_INDEX = [
+    ("BTC", "BTC-USDT-SWAP", "BTCUSDT.P", "비트코인 선물"),
+    ("ETH", "ETH-USDT-SWAP", "ETHUSDT.P", "이더리움 선물"),
+]
+KR_INDEX_BOARD = [
+    ("KOSPI", "KOSPI", "코스피", ""),
+    ("KOSDAQ", "KOSDAQ", "코스닥", ""),
+    ("KOSPI200", "KPI200", "코스피200", ""),
+    ("KOSDAQ150", "KQI150", "코스닥150", ""),
+]
+KF_INDEX = ("KF", "KRX:K2I1!", "코스피 야간선물", "")
+NAVER_INDEX_API = "https://m.stock.naver.com/api/index/%s/price?pageSize=2"
+NAVER_INDEX_MIN = ("https://api.stock.naver.com/chart/domestic/index/%s/minute"
+                   "?startDateTime=%s0900&endDateTime=%s1530")
+OKX_TICKER = "https://www.okx.com/api/v5/market/ticker?instId=%s"
+OKX_CANDLE = "https://www.okx.com/api/v5/market/candles?instId=%s&bar=%s&limit=%d"
+TV_SCAN = "https://scanner.tradingview.com/global/scan"
+
 
 def kst_label(ts):
     """시각 → '11-27 15:30'(KST)."""
@@ -310,6 +354,298 @@ def kr_clock(now_kst, state=""):
     if m < KR_OPEN_MIN:
         return "closed", "국장 장전"
     return "closed", "국장 장 마감"
+
+
+def _fnum(v):
+    """'5,241.55' 같은 문자열 숫자 → float. 못 읽으면 None."""
+    if v is None:
+        return None
+    try:
+        return float(str(v).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def get_json(url, timeout=20, retries=2, headers=None):
+    """키 없는 공개 JSON 한 번 받기(야후 밖 창구 — 네이버·OKX·트레이딩뷰). 실패는 예외로 올린다."""
+    h = {"User-Agent": UA, "Accept": "application/json,text/plain,*/*"}
+    if headers:
+        h.update(headers)
+    last = None
+    for i in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers=h)
+            return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < retries:
+                time.sleep(1.2 * (i + 1))
+    raise last
+
+
+def post_json(url, body, timeout=25, retries=1, headers=None):
+    h = {"User-Agent": UA, "Accept": "application/json", "Content-Type": "application/json",
+         "Origin": "https://www.tradingview.com", "Referer": "https://www.tradingview.com/"}
+    if headers:
+        h.update(headers)
+    last = None
+    data = json.dumps(body).encode()
+    for i in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, data=data, headers=h)
+            return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if i < retries:
+                time.sleep(1.5 * (i + 1))
+    raise last
+
+
+def thin(values, n=60):
+    """미니차트 값 → 화면에 그릴 n개(값은 실제 값 그대로, 가운데를 건너뛰며 고른다)."""
+    v = [x for x in values if x is not None]
+    if len(v) <= n:
+        return v
+    step = (len(v) - 1) / (n - 1)
+    out = [v[round(i * step)] for i in range(n)]
+    out[-1] = v[-1]
+    return out
+
+
+def naver_index_board(code, name_ko, now_kst, book):
+    """네이버 지수 하나 — 지금 값·전일 종가·등락률과 그날 1분봉(미니차트).
+
+    값은 네이버가 주는 그대로 쓴다(증시 스냅샷의 국내 값과 같은 출처).
+    """
+    rows = get_json(NAVER_INDEX_API % code)
+    if not isinstance(rows, list) or not rows:
+        raise RuntimeError(code + ": 값이 없습니다")
+    r0 = rows[0]
+    price = _fnum(r0.get("closePrice"))
+    if price is None:
+        raise RuntimeError(code + ": 종가가 없습니다")
+    chg = _fnum(r0.get("fluctuationsRatio"))
+    delta = _fnum(r0.get("compareToPreviousClosePrice")) or 0.0
+    updown = str(((r0.get("compareToPreviousPrice") or {}).get("name")) or "").upper()
+    if updown == "FALLING" and delta > 0:
+        delta = -delta
+    if delta:
+        prev = price - delta
+    elif chg:
+        prev = price / (1 + chg / 100.0)
+    else:
+        prev = None
+    day = str(r0.get("localTradedAt") or "")[:10]
+    session, label = kr_clock(now_kst, str(r0.get("marketStatus") or "").upper())
+    spark, sfrom, sto, snote = [], None, None, ""
+    if day:
+        try:
+            ymd = day.replace("-", "")
+            mins = get_json(NAVER_INDEX_MIN % (code, ymd, ymd))
+            closes, stamps = [], []
+            for m in (mins if isinstance(mins, list) else []):
+                c = _fnum(m.get("currentPrice"))
+                t = str(m.get("localDateTime") or "")
+                if c is None or len(t) < 12:
+                    continue
+                closes.append(c)
+                stamps.append(t)
+            if len(closes) >= 3:
+                spark = thin(closes, 60)
+                sfrom = datetime.strptime(stamps[0][:12], "%Y%m%d%H%M").isoformat(timespec="minutes")
+                sto = datetime.strptime(stamps[-1][:12], "%Y%m%d%H%M").isoformat(timespec="minutes")
+                snote = day[5:].replace("-", ".") + " 장중 1분봉"
+        except Exception:  # noqa: BLE001 — 미니차트 실패가 값 행을 막지 않는다
+            spark, sfrom, sto, snote = [], None, None, ""
+    at = day + "T15:30:00+09:00" if (day and session != "regular") else now_kst.isoformat(timespec="seconds")
+    book.append({
+        "key": code, "sym": code, "ticker": "", "market": "kr",
+        "name": name_ko, "badge": "", "cur": "KRW", "source": "naver(지수)",
+        "price": round(price, 2), "chg": round(chg, 3) if chg is not None else None,
+        "prevClose": round(prev, 2) if prev else None, "at": at,
+        "session": session, "sessionLabel": label, "live": None,
+        "spark": spark, "sparkFrom": sfrom, "sparkTo": sto, "sparkNote": snote,
+    })
+
+
+def okx_coin_board(key, inst, ticker, name_ko, book, errors):
+    """OKX USDT 무기한 선물 하나 — 24시간 시세라 세션이 늘 '24시간'이다."""
+    tk = get_json(OKX_TICKER % inst)
+    data = (tk.get("data") or [{}])[0]
+    last = _fnum(data.get("last"))
+    if last is None:
+        raise RuntimeError(inst + ": 값이 없습니다")
+    daily = get_json(OKX_CANDLE % (inst, "1D", 2))
+    rows = daily.get("data") or []      # 최신이 앞 — [0] 은 오늘(진행 중), [1] 이 직전 확정 일봉
+    prev = _fnum(rows[1][4]) if len(rows) > 1 else _fnum(data.get("open24h"))
+    chg = (last / prev - 1) * 100 if prev else None
+    spark, sfrom, sto = [], None, None
+    try:
+        mins = get_json(OKX_CANDLE % (inst, "5m", 72))
+        arr = mins.get("data") or []          # 최신이 앞 → 뒤집어 시간순으로
+        arr = list(reversed(arr))
+        closes = [_fnum(r[4]) for r in arr]
+        closes = [c for c in closes if c is not None]
+        if len(closes) >= 3:
+            spark = thin(closes, 60)
+            if arr and arr[0]:
+                sfrom = datetime.fromtimestamp(int(arr[0][0]) // 1000, timezone.utc).isoformat(timespec="minutes")
+                sto = datetime.fromtimestamp(int(arr[-1][0]) // 1000, timezone.utc).isoformat(timespec="minutes")
+    except Exception as e:  # noqa: BLE001
+        errors.append("지수 " + inst + " 봉: " + str(e)[:80])
+    book.append({
+        "key": key, "sym": key, "ticker": ticker, "market": "us",
+        "name": name_ko, "badge": "", "cur": "USD", "source": "okx:" + inst,
+        "price": round(last, 2), "chg": round(chg, 3) if chg is not None else None,
+        "prevClose": round(prev, 2) if prev else None,
+        "at": datetime.now(tz=timezone.utc).isoformat(timespec="seconds"),
+        "session": "24h", "sessionLabel": "24시간",
+        "live": {"session": "24h", "label": "24시간", "price": round(last, 2),
+                 "chg": round(chg, 3) if chg is not None else None, "at": None},
+        "spark": spark, "sparkFrom": sfrom, "sparkTo": sto,
+        "sparkNote": "5분봉 6시간" if spark else "",
+    })
+
+
+def us_index_board(now_et, key, symbol, name_ko, badge, quote, meta, intraday, book):
+    """야후 ETF 하나 — 정규장 값과 프리·애프터 값, 1일 5분봉(미니차트).
+
+    등락률은 두 벌 모두 '직전 정규장 종가'와 비교한다(같은 자로 잰 값이라 체크를 껐다 켜도 뜻이 통한다).
+    """
+    q = quote or {}
+    m = meta or {}
+    reg = _fnum(q.get("regularMarketPrice")) or _fnum(m.get("regularMarketPrice"))
+    prev = (_fnum(q.get("regularMarketPreviousClose")) or _fnum(m.get("previousClose"))
+            or _fnum(m.get("chartPreviousClose")))
+    if reg is None:
+        raise RuntimeError(symbol + ": 정규장 값이 없습니다")
+    chg = (reg / prev - 1) * 100 if prev else None
+    session, s_px, s_ts, _note = pick_session(now_et, q, m)
+    live = None
+    if s_px is not None and prev:
+        live = {"session": session, "label": SESSION_KO.get(session),
+                "price": round(float(s_px), 4), "chg": round((float(s_px) / prev - 1) * 100, 3),
+                "at": iso(s_ts)}
+    if live is None and prev:
+        # 장이 닫힌 뒤·주말에도 '정규장 기준' 체크를 끄면 **마지막 시간외 체결**을 보여 준다.
+        # pick_session 은 오늘(ET) 것이 아닌 시간외 값을 버리므로, 여기서는 그 값을 그대로 쓰고
+        # 체결 시각을 함께 적어 언제 값인지 알 수 있게 한다(값을 지어내지 않는다).
+        ext = []
+        if q.get("postMarketPrice") and q.get("postMarketTime"):
+            ext.append(("post", float(q["postMarketPrice"]), q.get("postMarketTime")))
+        if q.get("preMarketPrice") and q.get("preMarketTime"):
+            ext.append(("pre", float(q["preMarketPrice"]), q.get("preMarketTime")))
+        if ext:
+            ext.sort(key=lambda x: int(x[2]))       # 더 새 체결
+            sess, px_e, ts_e = ext[-1]
+            live = {"session": sess, "label": SESSION_KO.get(sess),
+                    "price": round(px_e, 4), "chg": round((px_e / prev - 1) * 100, 3),
+                    "at": iso(ts_e), "last": True}
+    spark, sfrom, sto = [], None, None
+    closes = [c for _, c in intraday]
+    if len(closes) >= 3:
+        spark = thin(closes, 60)
+        sfrom = iso(intraday[0][0])
+        sto = iso(intraday[-1][0])
+    book.append({
+        "key": key, "sym": key, "ticker": symbol, "market": "us",
+        "name": name_ko, "badge": badge, "cur": "USD", "source": "yahoo",
+        "price": round(float(reg), 4), "chg": round(chg, 3) if chg is not None else None,
+        "prevClose": round(float(prev), 4) if prev else None,
+        "at": iso(q.get("regularMarketTime") or m.get("regularMarketTime")),
+        "session": session, "sessionLabel": SESSION_KO.get(session), "live": live,
+        "spark": spark, "sparkFrom": sfrom, "sparkTo": sto,
+        "sparkNote": ("5분봉 · 프리·정규·애프터" if spark else ""),
+    })
+
+
+def kr_futures_clock(now_kst):
+    """코스피200 선물 시계 — 주간 09:00~15:15, 야간 18:00~다음 날 05:00(KST).
+
+    일요일 밤에는 야간장이 없다 — 월요일 00:00~05:00 은 '휴장'이다.
+    """
+    wd = now_kst.weekday()          # 월 0 … 일 6
+    m = now_kst.hour * 60 + now_kst.minute
+    if wd == 5:                     # 토요일
+        return ("night", "야간") if m < 5 * 60 else ("closed", "휴장")
+    if wd == 6:                     # 일요일 — 밤 야간장 없음
+        return "closed", "휴장"
+    if wd == 0 and m < 5 * 60:      # 월요일 00~05시 = 일요일 밤(장 없음)
+        return "closed", "휴장"
+    if m >= 18 * 60 or m < 5 * 60:
+        return "night", "야간"
+    if 9 * 60 <= m <= 15 * 60 + 15:
+        return "day", "주간"
+    return "closed", "장 마감"
+
+
+def kr_futures_board(now_kst, book, errors):
+    """코스피 야간선물 — 트레이딩뷰 스캐너의 KOSPI200 선물 최근월물(K2I1!) 한 값.
+
+    주간·야간 체결이 한 값으로 오므로, 지금이 어느 세션인지는 우리 시계로 적는다.
+    봉 이력은 무료 공개 창구에 없어 미니차트를 그리지 않는다.
+    """
+    body = {"symbols": {"tickers": [KF_INDEX[1]], "query": {"types": []}},
+            "columns": ["name", "close", "change", "description"]}
+    js = post_json(TV_SCAN, body)
+    rows = js.get("data") or []
+    if not rows:
+        raise RuntimeError("트레이딩뷰 응답에 " + KF_INDEX[1] + " 이 없습니다")
+    d = rows[0]["d"]
+    close = _fnum(d[1])
+    chg = _fnum(d[2])
+    if close is None:
+        raise RuntimeError("선물 값이 없습니다")
+    prev = close / (1 + chg / 100.0) if chg is not None else None
+    session, label = kr_futures_clock(now_kst)
+    book.append({
+        "key": KF_INDEX[0], "sym": KF_INDEX[0], "ticker": "", "market": "kr",
+        "name": KF_INDEX[2], "badge": KF_INDEX[3], "cur": "KRW", "source": "tradingview:" + KF_INDEX[1],
+        "price": round(close, 2), "chg": round(chg, 3) if chg is not None else None,
+        "prevClose": round(prev, 2) if prev else None,
+        "at": now_kst.isoformat(timespec="seconds"),
+        "session": session, "sessionLabel": label, "live": None,
+        "spark": [], "sparkFrom": None, "sparkTo": None,
+        "sparkNote": "봉 이력 없음(무료 공개 창구에 없음)",
+    })
+
+
+def build_indices(now_et, now_kst, fetch, errors):
+    """증시 탭 '주요 지수' 판 — 미국 10(ETF 7·코인 2·코스피 야간선물 1) · 한국 5."""
+    us, kr = [], []
+    quotes = {}
+    try:
+        quotes = fetch.quotes([s for _, s, _, _ in US_INDEX]) or {}
+    except Exception as e:  # noqa: BLE001 — quote 가 없으면 chart meta 로 대신한다
+        errors.append("지수 quote: " + str(e)[:100])
+    for key, sym, name_ko, badge in US_INDEX:
+        try:
+            js = fetch.chart(sym, rng="1d", interval="5m", include_prepost=True)
+            res = js["chart"]["result"][0]
+            meta = res.get("meta") or {}
+            closes = (((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [])
+            intra = [(int(t), float(c)) for t, c in zip(res.get("timestamp") or [], closes) if c is not None]
+            us_index_board(now_et, key, sym, name_ko, badge, quotes.get(sym) or {}, meta, intra, us)
+        except Exception as e:  # noqa: BLE001 — 한 종목 실패가 판 전체를 막지 않는다
+            errors.append("지수 " + sym + ": " + str(e)[:100])
+    for key, inst, ticker, name_ko in COIN_INDEX:
+        try:
+            okx_coin_board(key, inst, ticker, name_ko, us, errors)
+        except Exception as e:  # noqa: BLE001
+            errors.append("지수 " + inst + ": " + str(e)[:100])
+    for key, code, name_ko, _ in KR_INDEX_BOARD:
+        try:
+            naver_index_board(code, name_ko, now_kst, kr)
+        except Exception as e:  # noqa: BLE001
+            errors.append("지수 " + code + ": " + str(e)[:100])
+    try:
+        kf = []
+        kr_futures_board(now_kst, kf, errors)
+        kr.extend(kf)          # 한국 목록 다섯째
+        us.extend(kf)          # 미국 목록 열째(원본 앱과 같은 자리)
+    except Exception as e:  # noqa: BLE001
+        errors.append("지수 코스피 야간선물: " + str(e)[:100])
+    return {"asOf": iso(int(datetime.now(tz=timezone.utc).timestamp())), "us": us, "kr": kr}
 
 
 def naver_names(codes):
@@ -1282,14 +1618,26 @@ def main(argv=None):
                     c = closes[i] if i < len(closes) else None
                     if c is not None:
                         bars.append((int(t), float(c)))
-                if len(bars) < 2:
+                if not bars:
                     raise RuntimeError("일봉이 모자랍니다")
+                last_bar = datetime.fromtimestamp(bars[-1][0], KST).date()
                 reg = bars[-1][1]
-                prev = bars[-2][1]
+                prev = bars[-2][1] if len(bars) >= 2 else _fnum(meta.get("previousClose")) or _fnum(meta.get("chartPreviousClose"))
+                # 하루 밀림 수정(2026-12-05): 야후 일봉의 **마지막 칸 종가가 null** 로 오면 그 봉을 건너뛰어
+                # bars[-1] 이 하루 전 종가가 되고, 카드가 어제 값을 오늘 값처럼 보여 줬다.
+                # 그때는 meta.regularMarketPrice(그날 종가)를 쓰고, 기준 시각도 meta 의 체결일로 맞힌다.
+                raw_last = closes[-1] if closes else None
+                rmp = _fnum(meta.get("regularMarketPrice"))
+                rmt = meta.get("regularMarketTime")
+                if raw_last is None and rmp is not None:
+                    reg = rmp
+                    if rmt:
+                        last_bar = datetime.fromtimestamp(int(rmt), KST).date()
+                        if last_bar != datetime.fromtimestamp(bars[-1][0], KST).date():
+                            prev = bars[-1][1]      # 마지막 확정 봉이 직전 거래일 종가다
                 # 등락률은 **일봉 두 봉**에서 낸다. chart meta 의 previousClose 는 국내 지수에서
                 # 직전 거래일 종가와 다른 값(4869.96 등)을 주기도 해서, 카드 등락이 스냅샷과 어긋난다.
                 chg = ((reg / prev - 1) * 100) if prev else None
-                last_bar = datetime.fromtimestamp(bars[-1][0], KST).date()
                 k_session, k_label = kr_clock(now_kst, str(meta.get("marketState") or "").upper())
                 if k_session == "regular" and last_bar == now_kst.date():
                     at_kst, at_label = now_kst, now_kst.strftime("%m-%d %H:%M")
@@ -1362,12 +1710,21 @@ def main(argv=None):
     except Exception:
         pass
 
+    # 주요 지수 판(미국 10 · 한국 5) — 증시 탭 카드·전체 보기가 쓰는 값과 미니차트 봉.
+    # 한 창구가 막히면 그 종목만 빠지고 나머지는 그대로 쓴다(값을 지어내지 않는다).
+    try:
+        indices = build_indices(now_et, now_utc.astimezone(KST), fx, errors)
+    except Exception as e:  # noqa: BLE001 — 지수 판 실패가 미국장·점수 파일을 막지 않는다
+        indices = {"asOf": None, "us": [], "kr": [], "error": str(e)[:200]}
+        errors.append("지수 판: " + str(e)[:160])
+
     doc = {
         "schema": 1,
         "updatedAt": now_utc.isoformat(timespec="seconds"),
         "updatedAtKst": now_utc.astimezone(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M"),
         "market": market,
         "kr": kr_doc,
+        "indices": indices,
         "fx": fxinfo,
         "required": REQUIRED,
         "watchlistCount": len(watch),
@@ -1404,9 +1761,10 @@ def main(argv=None):
             errors.append("candles: " + str(e)[:120])
 
     tq = symbols_out.get("TQQQ", {})
-    print("live.json: %d심볼 (국장 %d) · %s · TQQQ %s(%s) 점수 %s / 실시간 %s · partial %d · calls %d"
+    print("live.json: %d심볼 (국장 %d) · %s · TQQQ %s(%s) 점수 %s / 실시간 %s · 지수 %d/%d · partial %d · calls %d"
           % (len(symbols_out), len(kr_syms), market["session"], tq.get("last"), tq.get("session"),
-             tq.get("score"), tq.get("scoreLive"), len(partial), fx.calls))
+             tq.get("score"), tq.get("scoreLive"), len(indices.get("us") or []),
+             len(indices.get("kr") or []), len(partial), fx.calls))
     return 0
 
 

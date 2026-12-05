@@ -91,9 +91,9 @@ def main():
 
         pg.goto(base + 'index.html#/market')
         pg.wait_for_timeout(1500)
-        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-mkt]')].find(x=>x.textContent.trim()==='국내'); if(b) b.click();}")
+        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-idx-mkt]')].find(x=>x.textContent.trim()==='한국'); if(b) b.click();}")
         pg.wait_for_timeout(1500)
-        check('390 국내 탭 열림', pg.evaluate("()=>{const b=document.querySelector('[data-mkt].on'); return !!b && b.textContent.trim()==='국내';}"))
+        check('390 국내 탭 열림', pg.evaluate("()=>{const b=document.querySelector('[data-idx-mkt].on'); return !!b && b.textContent.trim()==='한국';}"))
 
         sec = pg.evaluate_handle(RANK_SEC).as_element()
         check('순위 표 있음', sec is not None)
@@ -181,7 +181,7 @@ def main():
         pg.screenshot(path=os.path.join(SHOTS, 'rank-390-scrolled.png'))
 
         # ------------------------------------------------------ 미국 목록: 회사명 제목 + 티커 작게
-        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-mkt]')].find(x=>x.textContent.trim()==='미국'); if(b) b.click();}")
+        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-idx-mkt]')].find(x=>x.textContent.trim()==='미국'); if(b) b.click();}")
         pg.wait_for_timeout(1300)
         us = pg.evaluate("""()=>{
           const sec=[...document.querySelectorAll('section.panel')].find(x=>x.querySelector('h2')&&x.querySelector('h2').textContent.trim()==='순위');
@@ -196,7 +196,7 @@ def main():
           {sym:'005930',name:'삼성전자'},{sym:'000660',name:'SK하이닉스'},{sym:'373220',name:'LG에너지솔루션'}]));}""")
         pg.goto(base + 'index.html#/market')
         pg.wait_for_timeout(1400)
-        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-mkt]')].find(x=>x.textContent.trim()==='국내'); if(b) b.click();}")
+        pg.evaluate("()=>{const b=[...document.querySelectorAll('[data-idx-mkt]')].find(x=>x.textContent.trim()==='한국'); if(b) b.click();}")
         pg.wait_for_timeout(1500)
         # 보유·관심종목은 접힌 카드 — 펼친 뒤 표를 본다.
         if pg.locator('#hwToggle').count() and pg.locator('#hwBody').get_attribute('hidden') is not None:
@@ -223,7 +223,7 @@ def main():
         pg2.on('console', lambda m: console.append(m.text) if m.type == 'error' else None)
         pg2.goto(base + 'index.html#/market')
         pg2.wait_for_timeout(1500)
-        pg2.evaluate("()=>{const b=[...document.querySelectorAll('[data-mkt]')].find(x=>x.textContent.trim()==='국내'); if(b) b.click();}")
+        pg2.evaluate("()=>{const b=[...document.querySelectorAll('[data-idx-mkt]')].find(x=>x.textContent.trim()==='한국'); if(b) b.click();}")
         pg2.wait_for_timeout(1400)
         wide = pg2.evaluate("""()=>{
           const sec=[...document.querySelectorAll('section.panel')].find(x=>x.querySelector('h2')&&x.querySelector('h2').textContent.trim()==='순위');

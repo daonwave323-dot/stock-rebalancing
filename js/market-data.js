@@ -630,5 +630,39 @@
     return out;
   };
 
+  /* ------------------------------------------------------------ 주요 지수 판(증시 탭 카드)
+     2026-12-05 개편 — live.json 의 indices(미국 10 · 한국 5)가 기준이다. 그 값이 없으면
+     (예전 캐시·갱신 실패) 스냅샷 지수로 대신하고, 스냅샷에도 없으면 빈 목록을 돌려준다.
+     화면은 값이 없는 칸을 '—'로 두고 지어내지 않는다. */
+  M.indexBoard = function (market) {
+    var d = M.live && M.live.indices;
+    var list = d && d[market];
+    if (Object.prototype.toString.call(list) === '[object Array]' && list.length) {
+      return { asOf: d.asOf || M.live.updatedAt, live: true, list: list };
+    }
+    var mk = (M.snap && M.snap.markets && M.snap.markets[market]) || {};
+    var fb = (mk.indices || []).map(function (x) {
+      return {
+        key: x.sym, sym: x.sym, ticker: market === 'kr' ? '' : x.sym, market: market,
+        name: x.name, badge: x.proxy || '', cur: market === 'kr' ? 'KRW' : 'USD',
+        price: x.price, chg: x.chg, prevClose: null, at: M.snap && M.snap.generatedAt,
+        session: 'closed', sessionLabel: '스냅샷', live: null, spark: [], sparkNote: ''
+      };
+    });
+    return { asOf: M.snap && M.snap.generatedAt, live: false, list: fb };
+  };
+
+  /* 한 칸에 보일 값 — basis: 'regular'(정규장 기준 체크됨) | 'after'(체크 해제 · 시간외).
+     미국만 시간외가 있다. 값이 비었으면 정규장 값으로 돌아가고, 그 사실을 badge 로 적는다. */
+  M.idxView = function (e, basis) {
+    if (!e) return null;
+    if (basis === 'after' && e.live && e.live.price != null) {
+      return { price: e.live.price, chg: e.live.chg, badge: e.live.label || '', at: e.live.at, ext: true };
+    }
+    var badge = '';
+    if (basis === 'after') badge = e.session === 'closed' ? '장 마감' : (e.sessionLabel || '');
+    return { price: e.price, chg: e.chg, badge: badge, at: e.at, ext: false };
+  };
+
   w.Mkt = M;
 })(window);

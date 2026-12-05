@@ -63,7 +63,7 @@ def main():
         def open_map(market='us'):
             pg.goto(base + 'index.html#/market')
             pg.wait_for_timeout(1600)
-            mb = pg.locator('[data-mkt="%s"]' % market)
+            mb = pg.locator('[data-idx-mkt="%s"]' % market)
             if mb.count() and ' on' not in (' ' + (mb.first.get_attribute('class') or '')):
                 mb.first.click()
                 pg.wait_for_timeout(1600)

@@ -13,7 +13,8 @@
 
   var st = {
     market: 'us', basis: 'regular', mapScope: 'all',
-    sort: 'cap', sortDir: 'desc', range: '3m', sparkRange: '3m',
+    sort: 'cap', sortDir: 'desc', range: '3m',
+    idxFresh: '', idxBusy: false, idxAfter: S.get('market.idxAfter', false) === true,
     // 이평선 끄기 목록 — 새 기본값(20·200 켜짐, 5·60·120 꺼짐)은 저장 키를 새로 두어 옛 값과 섞이지 않게 한다.
     // null = 저장값 없음 → Candles.defaultOff()(새 기본값)를 쓴다.
     maOff: localStorage.getItem('stockrebal.mkt.maoff2'),
@@ -160,19 +161,38 @@
     S.del('market.basis');   // 더 이상 쓰지 않는다(한 번 옮긴 뒤)
   }
 
-  /* ------------------------------------------------------------ 공통 머리 */
-  function topBar(home) {
+  /* ------------------------------------------------------------ 공통 머리
+     home 이 참이면 미국/국내 전환 탭을 붙인다. compact 이면 그 탭도 접고 한 줄만 남긴다 —
+     증시 홈은 '주요 지수' 카드가 시장 전환(미국|한국)을 맡으므로 같은 토글이 두 번 나오지 않게 한다. */
+  function topBar(home, compact) {
     var defs = st.market === 'kr'
       ? '[정규장] = 정규장(09:00~15:30 KST) 값. 정규장 밖에는 직전 종가.\n[프리마켓] = 정규장 밖 모든 세션(장전 시간외·시간외 단일가)의 최근 체결.'
       : '[정규장] = 정규장(09:30~16:00 ET) 값. 정규장 밖에는 직전 종가.\n[프리마켓] = 정규장 밖 모든 세션(프리·애프터·데이마켓)의 최근 체결.';
-    var h = '<div class="mkt-top">';
-    h += '<div class="mkt-tabs">';
-    if (home) {
-      h += '<button class="tab' + (st.market === 'us' ? ' on' : '') + '" data-mkt="us" type="button">미국</button>';
-      h += '<button class="tab' + (st.market === 'kr' ? ' on' : '') + '" data-mkt="kr" type="button">국내</button>';
+    var h = '<div class="mkt-top' + (compact ? ' is-compact' : '') + '">';
+    if (compact) {
+      /* 아래 표·마켓맵·순위가 보는 값 — 지수 카드의 '정규장 기준'과는 따로다(카드 안에서 고른다). */
+      h += '<div class="mkt-tabs mini" style="margin-top:0">' +
+        '<button class="tab' + (st.basis === 'regular' ? ' on' : '') + '" data-basis="close" type="button" aria-pressed="' +
+        (st.basis === 'regular') + '">정규장</button>' +
+        '<button class="tab' + (st.basis === 'after' ? ' on' : '') + '" data-basis="live" type="button" aria-pressed="' +
+        (st.basis === 'after') + '">프리마켓</button>' +
+        '<span class="src" style="margin-left:auto">' + esc(Mkt.liveText()) + '</span></div>';
+      h += '<div class="basis-line idx-basisline">' + (st.market === 'kr'
+        ? '국내 정규장(09:00~15:30) · 지수는 네이버 시세'
+        : '표·마켓맵 보는 값 — ' + (st.basis === 'after' ? '시간외(프리·애프터) 체결' : '정규장(확정 종가)') +
+          ' · 지수 카드 기준은 카드 안에서 따로') + '</div>';
+      h += '</div>';
+      return h;
     }
-    h += '</div>';
-    h += '<div class="mkt-tabs mini" style="margin-top:6px">';
+    if (!compact) {
+      h += '<div class="mkt-tabs">';
+      if (home) {
+        h += '<button class="tab' + (st.market === 'us' ? ' on' : '') + '" data-mkt="us" type="button">미국</button>';
+        h += '<button class="tab' + (st.market === 'kr' ? ' on' : '') + '" data-mkt="kr" type="button">국내</button>';
+      }
+      h += '</div>';
+    }
+    h += '<div class="mkt-tabs mini"' + (compact ? ' style="margin-top:0"' : ' style="margin-top:6px"') + '>';
     h += '<button class="tab' + (st.basis === 'regular' ? ' on' : '') + '" data-basis="close" type="button" aria-pressed="' +
       (st.basis === 'regular') + '">정규장</button>';
     h += '<button class="tab' + (st.basis === 'after' ? ' on' : '') + '" data-basis="live" type="button" aria-pressed="' +
@@ -182,7 +202,7 @@
     h += '<div class="basis-line">보는 값 — ' + (st.basis === 'after'
       ? '프리마켓(실시간 추정) · 홈·매수 지표와 같은 기준'
       : '정규장(확정 종가) · 홈·매수 지표와 같은 기준') + '</div>';
-    h += '<div class="defs">' + esc(defs) + '</div>';
+    if (!compact) h += '<div class="defs">' + esc(defs) + '</div>';
     h += '</div>';
     return h;
   }
@@ -226,35 +246,14 @@
   /* ------------------------------------------------------------ 홈 */
   function home(view) {
     var market = st.market, basis = st.basis;
-    var idx = Mkt.indices(market, basis);
     var rows = Mkt.rows(market, basis);
     var watch = Mkt.watch(market);
 
-    var h = topBar(true);
-    h += statusLine();
+    var h = topBar(false, true);
 
-    /* ① 지수 */
-    h += '<section class="panel"><div class="card-h"><h2>주요 지수</h2>' +
-      '<span class="right"><span class="daytag">' + (basis === 'after' ? '프리마켓' : '정규장') + '</span></span></div>';
-    h += sparkRangeRow();
-    if (!idx.length) {
-      h += '<div class="empty">지수 자료를 받지 못했습니다.</div>';
-    } else {
-      h += '<div class="idx-grid">';
-      idx.forEach(function (x) {
-        h += '<button class="idx-cell" type="button" data-candles="' + esc(x.sym) + '">' +
-          '<div class="n">' + esc(x.name) + (x.proxy ? ' <span class="src">' + esc(x.proxy) + '</span>' : '') + '</div>' +
-          '<div class="p">' + px(x.price, market === 'kr' ? 'KRW' : 'USD') + '</div>' +
-          '<div class="c">' + chg(x.chg, market) + '</div>' +
-          '<canvas class="spark" data-spark="' + esc(x.sym) + '" aria-hidden="true"></canvas>' +
-          '<div class="f">' + esc(x.note || '') + (x.at ? ' · ' + Mkt.time(x.at) : '') + '</div>' +
-          '</button>';
-      });
-      h += '</div>';
-      h += sparkMaLegend();
-    }
-    h += '<div class="note" id="sparknote">' + esc(sparkNote(market)) + '</div>';
-    h += '</section>';
+    /* ① 주요 지수 — 미국/한국 전환 카드 3장 + '전체 보기 >' (2026-12-05 개편, 위 idxPanel) */
+    h += idxPanel(market);
+    h += statusLine();   // 아래 표(관심 종목·마켓맵·순위)의 스냅샷 기준일 — 지수 카드와 섞이지 않게 뒤에 둔다
 
     /* ② 보유 및 관심 종목 — r2 컨테이너 형식 그대로(차트 6칸만 제외, 우리 보유 정보는 끝에 덧붙임) */
     var hwView = S.get('mkt.hwView', 'all');
@@ -274,8 +273,12 @@
     }
     heldRows.forEach(function (r) { var p2 = symPrice(r.sym); if (p2) heldValue += p2 * (Number(r.qty) || 0); });
 
-    /* 30일 거래량·기간 수익률은 봉 자료에서 낸다 — 처음 한 번만 받는다. */
-    if (!Mkt.candles && Mkt.loadCandles) Mkt.loadCandles().then(function () { if (st.market === market) home(view); }).catch(function () {});
+    /* 30일 거래량·기간 수익률은 봉 자료에서 낸다 — 처음 한 번만 받는다.
+       단, 담아 둔 종목이 없으면 표에 채울 칸도 없으니 큰 봉 파일(3MB)을 받지 않는다(첫 화면 전송량). */
+    var needBars = heldRows.length > 0 || watch.length > 0;
+    if (needBars && !Mkt.candles && Mkt.loadCandles) {
+      Mkt.loadCandles().then(function () { if (st.market === market) home(view); }).catch(function () {});
+    }
     function barsOf(sym, weekly) {
       var c = Mkt.candles;
       if (!c) return null;
@@ -473,7 +476,7 @@
     bindWatch(view);
     bindHw(view);
     bindHomeRows(view);
-    bindSparkRanges(view, market, basis);
+    bindIdx(view, 'home');
     bindHearts(view);
     bindListTop();
     setListTop(view);
@@ -499,285 +502,550 @@
       };
       if (box) Treemap.draw(box, cells, pick);
     }
-    requestAnimationFrame(function () { if (document.body.contains(view)) drawSparks(view, market, basis); });
+    requestAnimationFrame(function () { if (document.body.contains(view)) drawIdxSparks(view); });
     startPoll(view);
   }
 
-  /* ------------------------------------------------------------ 지수 미니 차트
-     지수 카드 미니차트는 지수 봉만 담은 작은 파일(data/candles-index.json)의 일봉 종가를
-     면+선으로 그린다. 기간은 패널 위 전환(1개월·3개월·6개월·1년)으로 바꾸고 기본은 3개월(약 63거래일).
-     카드를 누르면 열리는 큰 캔들 차트도 같은 기간으로 열리므로 두 그림의 구간이 같다
-     (고점·저점 자리가 눈으로 맞는다). 종목 봉 큰 파일(data/candles.json)은
-     이 화면에서 받지 않는다. live.json 에 그 심볼의 dayBars 가 있으면 날짜로 합쳐 더 새 값을 쓴다
-     (^NDX·^VIX). 봉이 없으면 선 없이 숫자만 남긴다. 색은 그 화면의 등락 색 규칙
-     (국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강)을 그대로 쓴다. */
-  /* 미니 차트 기간 — 큰 차트와 같은 키를 쓰고, 5년은 큰 차트에서만 고를 수 있다. */
-  var SPARK_RANGES = [['1m', '1개월', 21], ['3m', '3개월', 63], ['6m', '6개월', 126], ['1y', '1년', 252]];
-  var SPARK_N = 252;      // 자료 상한 — 일봉 1년(252거래일)
-  var SPARK_H = 40;
-  function sparkN(k) {
-    for (var i = 0; i < SPARK_RANGES.length; i++) if (SPARK_RANGES[i][0] === k) return SPARK_RANGES[i][2];
-    return 63;            // 기본 3개월
-  }
-  function sparkLabelOf(k) {
-    for (var i = 0; i < SPARK_RANGES.length; i++) if (SPARK_RANGES[i][0] === k) return SPARK_RANGES[i][1];
-    return '3개월';
-  }
-  /* 기간 전환 — 주요 지수 패널 제목 아래 한 줄. 390px 에서 네 칸이 한 줄에 들어가고(넘치면 줄바꿈),
-     누르면 카드 미니차트가 그 기간 종가로 곱게 다시 그려진다. */
-  function sparkRangeRow() {
-    return '<div class="mkt-tabs mini" id="sparkranges" role="group" aria-label="지수 미니 차트 기간" style="margin:2px 0 10px">' +
-      SPARK_RANGES.map(function (r) {
-        var on = st.sparkRange === r[0];
-        return '<button class="tab' + (on ? ' on' : '') + '" data-spark-range="' + r[0] + '" type="button" aria-pressed="' +
-          on + '">' + r[1] + '</button>';
-      }).join('') + '</div>';
-  }
-  /* 안내 문구 — 고른 기간을 그대로 적는다(1년 고정 문구를 남기지 않는다). */
-  function sparkNote(market) {
-    var lbl = sparkLabelOf(st.sparkRange), n = sparkN(st.sparkRange);
-    var body = market === 'kr'
-      ? '국내 지수는 코스피·코스닥입니다(5분 갱신 값 · 지연될 수 있음).'
-      : '나스닥100·VIX는 실제 지수(^NDX·^VIX)입니다. S&P500·다우존스·러셀2000·반도체는 지수 값이 없어 ETF(SPY·DIA·IWM·SOXX)로 대신합니다(ETF 대체).';
-    return body + ' 선은 최근 ' + lbl + '(약 ' + n + '거래일) 일봉 종가입니다 — 카드를 누르면 같은 ' +
-      lbl + ' 캔들 차트가 열립니다.';
-  }
-  var SPARK_GAP = 6.5;    // 그린 점 사이 간격(px) — 6px 안팎이면 좁은 카드에서도 선이 완만하다
-  var SPARK_MIN_K = 12, SPARK_MAX_K = 60;   // 그리는 점 수의 아래·위 한도
+  /* ------------------------------------------------------------ 주요 지수 판 (2026-12-05 개편)
+     무아 님 지시: 증시 탭 '주요 지수'를 미국 | 한국 전환 카드로 바꾼다.
+       접힌 기본 — 핵심 3장(한국: 코스피·코스닥·코스피200 / 미국: QQQ·SPY·DIA) + '전체 보기 >'
+       펼친 화면(#/market/indices) — 한국 5 · 미국 10, 요약 줄(총·상승·하락·평균), 줄마다 미니차트
+     값은 live.json 의 indices 가 기준이다(정규장 값 + 프리·애프터 값 + 그날 분봉).
+     미국의 '정규장 기준' 체크를 끄면 애프터마켓·프리마켓 값으로 바뀐다.
+     값이 없는 칸은 '—'로 두고 지어내지 않는다. 선 색은 바로 위 등락 숫자와 같은 색을 쓴다. */
 
-  /* 그리기용 다운샘플 — 값은 실제 종가 그대로 두고 그리는 점만 줄인다.
-     1년 일봉 252개를 폭 136px 카드에 그대로 찍으면 하루하루 잡음이 1px 안쪽 간격으로 늘어서
-     선이 지렁이처럼 꼬불거린다. 카드 폭에 맞춰 점 수를 정하고(넓으면 촘촘히, 좁으면 듬성듬성)
-     같은 간격으로 실제 종가를 골라 잇는다 — 구간의 마지막 봉까지 꼭 넣어 끝점이 지금 종가이고,
-     고점·저점 자리는 큰 캔들 차트와 같다(값을 평균으로 깎으면 봉우리가 납작해져 두 그림이 달라진다). */
-  function sparkShape(values, W) {
+  var IDX_CARD_N = 3;                 // 접힌 카드에 보일 개수(핵심 3개)
+  var IDX_TONE = { 'up us': '#3DD68C', 'dn us': '#e2808f', 'up kr': '#e2808f', 'dn kr': '#6a9ae0', 'flat': '#8b93a7' };
+
+  /* 카드의 기준 — 미국만 시간외(프리·애프터)가 있어 '정규장 기준' 체크를 따른다.
+     이 값은 **카드만** 바꾼다(전역 Basis 는 표·마켓맵·순위가 그대로 쓴다). 카드에서 체크를 껐다고
+     아래 표가 통째로 비면 안 되기 때문이다 — 장외 값이 없는 종목은 표에서 '—'가 되기 때문. */
+  function idxBasis(market) {
+    return (market === 'us' && st.idxAfter) ? 'after' : 'regular';
+  }
+
+  /* 지수 값 표기 — 국내 지수도 소수 둘째 자리까지(5,241.55). 주식 표기는 정수라 그대로 쓰면 5,242 가 된다. */
+  function idxPrice(v, cur) {
+    if (v == null || isNaN(v)) return '—';
+    var d = Number(v) >= 1000 ? 2 : 2;
+    return (cur === 'KRW' ? '₩' : '$') +
+      Number(v).toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+  function idxPctHtml(v, market) {
+    var tone = Mkt.tone(v, market);
+    var arrow = (v == null || isNaN(v) || Number(v) === 0) ? '' : (Number(v) > 0 ? '▲ ' : '▼ ');
+    return '<span class="' + tone + '">' + arrow + Mkt.pct(v) + '</span>';
+  }
+
+  function idxEntryByKey(key) {
+    var d = Mkt.live && Mkt.live.indices;
+    if (!d) return null;
+    var lists = [d.us || [], d.kr || []];
+    for (var i = 0; i < lists.length; i++) {
+      for (var j = 0; j < lists[i].length; j++) {
+        if (lists[i][j] && lists[i][j].key === key) return lists[i][j];
+      }
+    }
+    return null;
+  }
+
+  /* 카드 한 장 — 미국은 티커·배지/이름/값/등락/선, 한국은 이름/값/등락/선 (참고 화면과 같은 순서) */
+  function idxCard(e, market) {
+    var v = Mkt.idxView(e, idxBasis(market)) || { price: null, chg: null, badge: '' };
+    var sess = v.badge ? '<span class="sess">' + esc(v.badge) + '</span>' : '';
+    var h = '<button class="idx-cell" type="button" data-candles="' + esc(e.sym) + '"' +
+      ' aria-label="' + esc(e.name + ' ' + Mkt.cur(v.price, e.cur) + ' ' + Mkt.pct(v.chg)) + '">';
+    if (market === 'kr') {
+      h += '<div class="n"><b class="tk">' + esc(e.name) + '</b>' + sess + '</div>';
+    } else {
+      h += '<div class="n"><b class="tk">' + esc(e.ticker || e.sym) + '</b>' +
+        (e.badge ? '<span class="bdg">' + esc(e.badge) + '</span>' : '') + sess + '</div>' +
+        '<div class="sub">' + esc(e.name) + '</div>';
+    }
+    h += '<div class="p">' + idxPrice(v.price, e.cur) + '</div>';
+    h += '<div class="c">' + idxPctHtml(v.chg, market) + '</div>';
+    h += '<canvas class="spark" data-idx="' + esc(e.key) + '" aria-hidden="true"></canvas>';
+    return h + '</button>';
+  }
+
+  /* 펼친 목록 한 줄 — 왼쪽 미니차트 · 가운데 티커/이름 · 오른쪽 값/등락 */
+  function idxRow(e, market) {
+    var v = Mkt.idxView(e, idxBasis(market)) || { price: null, chg: null, badge: '' };
+    var has = (e.spark || []).length >= 3;
+    var h = '<button class="idx-row" type="button" data-candles="' + esc(e.sym) + '"' +
+      ' aria-label="' + esc(e.name + ' ' + Mkt.cur(v.price, e.cur) + ' ' + Mkt.pct(v.chg)) + '">';
+    h += '<span class="ir-spark' + (has ? '' : ' none') + '">' +
+      (has ? '<canvas class="spark" data-idx="' + esc(e.key) + '" aria-hidden="true"></canvas>'
+        : '<span class="ir-noline" title="' + esc(e.sparkNote || '봉 이력 없음') + '">—</span>') + '</span>';
+    h += '<span class="ir-mid">' +
+      (e.market === 'kr' || !e.ticker ? '' : '<b class="tk">' + esc(e.ticker) + '</b>') +
+      (e.badge ? '<span class="bdg">' + esc(e.badge) + '</span>' : '') +
+      '<span class="ir-nm">' + esc(e.name) + '</span></span>';
+    h += '<span class="ir-val"><span class="p">' + idxPrice(v.price, e.cur) + '</span>' +
+      '<span class="c">' + idxPctHtml(v.chg, market) + '</span>' +
+      (v.badge ? '<span class="sess">' + esc(v.badge) + '</span>' : '') + '</span>';
+    return h + '</button>';
+  }
+
+  /* 요약 줄 — 총 N종목 · ↑ 상승 ↓ 하락 · 평균 ±X.XX% (등락이 있는 종목만 평균에 넣는다) */
+  function idxSummaryHtml(list, market) {
+    var up = 0, down = 0, sum = 0, n = 0;
+    list.forEach(function (e) {
+      var v = Mkt.idxView(e, idxBasis(market));
+      if (!v || v.chg == null || isNaN(v.chg)) return;
+      sum += Number(v.chg); n++;
+      if (v.chg > 0) up++; else if (v.chg < 0) down++;
+    });
+    var avg = n ? sum / n : null;
+    return '<div class="idx-sum">' +
+      '<span class="is-n">총 ' + list.length + '종목</span>' +
+      '<span class="' + Mkt.tone(1, market) + '">↑ ' + up + '</span>' +
+      '<span class="' + Mkt.tone(-1, market) + '">↓ ' + down + '</span>' +
+      '<span class="is-avg">평균 <b class="' + Mkt.tone(avg, market) + '">' + Mkt.pct(avg) + '</b></span>' +
+      '</div>';
+  }
+
+  /* 정규장 기준 체크 — 미국만(한국은 정규장 하나뿐). 켜면 정규장 값, 끄면 애프터마켓·프리마켓 값. */
+  function idxRegHtml(market) {
+    if (market !== 'us') return '';
+    var on = idxBasis(market) === 'regular';
+    return '<label class="idx-reg"><input type="checkbox" id="idxReg"' + (on ? ' checked' : '') + '>' +
+      '<span>정규장 기준</span></label>';
+  }
+
+  function idxSegHtml(market) {
+    return '<span class="idx-seg" role="group" aria-label="시장 전환">' +
+      '<button type="button" data-idx-mkt="us" class="' + (market === 'us' ? 'on' : '') + '"' +
+      ' aria-pressed="' + (market === 'us') + '">미국</button>' +
+      '<button type="button" data-idx-mkt="kr" class="' + (market === 'kr' ? 'on' : '') + '"' +
+      ' aria-pressed="' + (market === 'kr') + '">한국</button></span>';
+  }
+
+  function idxRefreshHtml(label) {
+    return '<button class="idx-refresh" type="button" data-idx-refresh="1" aria-label="실시간 시세 새로고침"' +
+      ' title="실시간 시세 새로고침">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+      '<path d="M20 11.2A8 8 0 1 0 18 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M20 4.6v6.6h-6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>' + (label ? '<span>' + esc(label) + '</span>' : '') + '</button>';
+  }
+
+  function idxClockKst(ms) {
+    if (!ms) return '';
+    var d = new Date(Number(ms) + 9 * 3600 * 1000);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
+  }
+
+  function idxUpdatedText() {
+    var L = Mkt.live;
+    if (!L) return '5분 갱신 파일 없음 — 스냅샷으로 표시';
+    var ses = (L.market && L.market.sessionLabel) || '';
+    return '시세 ' + (L.updatedAtKst || '시각 없음') + ' KST' + (ses ? ' · ' + ses : '') +
+      (st.idxFresh ? ' · 실시간 ' + st.idxFresh : '');
+  }
+
+  function idxNoteText(market) {
+    if (market === 'kr') {
+      return '국내 지수는 네이버 시세(정규장 09:00~15:30)이고, 선은 그날 장중 1분봉 흐름입니다. ' +
+        '코스피 야간선물은 트레이딩뷰의 KOSPI200 선물 최근월물 값이고(주간·야간 체결이 한 값), ' +
+        '무료 공개 창구에 봉 이력이 없어 선을 그리지 않습니다. 지수 카드를 누르면 차트가 열립니다.';
+    }
+    return '정규장 기준을 끄면 애프터마켓·프리마켓 체결가로 바뀝니다. 등락률은 두 벌 모두 직전 정규장 종가와 비교한 값입니다. ' +
+      '선은 그날 5분봉 흐름(프리·정규·애프터)이고, 비트코인·이더리움은 OKX USDT 무기한 선물 시세입니다. ' +
+      '카드를 누르면 차트가 열립니다.';
+  }
+
+  /* 접힌 카드 — 제목 줄(새로고침·미국|한국) + 정규장 기준 + 3장 + 전체 보기 */
+  function idxPanel(market) {
+    var b = Mkt.indexBoard(market);
+    var list = b.list || [];
+    var h = '<section class="panel idx-panel" id="idxPanel">' +
+      '<div class="card-h"><h2>주요 지수</h2><span class="right">' +
+        idxRefreshHtml('') + idxSegHtml(market) + '</span></div>';
+    h += '<div class="idx-ctl">' + idxRegHtml(market) +
+      '<span class="idx-upd" id="idxUpd">' + esc(idxUpdatedText()) + '</span></div>';
+    if (!list.length) {
+      h += '<div class="empty">지수 자료를 받지 못했습니다 — 5분 갱신 파일에 값이 없습니다.</div>';
+    } else {
+      h += '<div class="idx-grid">' +
+        list.slice(0, IDX_CARD_N).map(function (e) { return idxCard(e, market); }).join('') + '</div>';
+      h += '<a class="idx-all" href="#/market/indices">전체 보기' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '</svg></a>';
+    }
+    h += '<div class="note" id="idxNote">' + esc(idxNoteText(market)) + '</div>';
+    return h + '</section>';
+  }
+
+  /* 펼친 화면(#/market/indices) — 뒤로/접기 + 미국|한국 + 요약 줄 + 전체 목록 */
+  function indicesView(view) {
+    var market = st.market;
+    var b = Mkt.indexBoard(market);
+    var list = b.list || [];
+    var h = '<div class="mkt-top idx-top">' +
+      '<div class="idx-exp-head">' +
+        '<button class="idx-back" type="button" data-idx-back="1" aria-label="주요 지수로 돌아가기">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+          '<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '</svg><span>주요 지수</span></button>' +
+        idxSegHtml(market) +
+      '</div>' +
+      idxSummaryHtml(list, market) +
+      '<div class="idx-ctl">' + idxRegHtml(market) +
+        '<span class="idx-upd" id="idxUpd">' + esc(idxUpdatedText()) + '</span>' +
+        idxRefreshHtml('실시간') + '</div>' +
+      '</div>' +
+      '<section class="panel idx-listpanel">';
+    if (!list.length) {
+      h += '<div class="empty">지수 자료를 받지 못했습니다 — 5분 갱신 파일에 값이 없습니다.</div>';
+    } else {
+      h += '<div class="idx-list">' +
+        list.map(function (e) { return idxRow(e, market); }).join('') + '</div>';
+    }
+    h += '<div class="note" id="idxNote">' + esc(idxNoteText(market)) + '</div></section>';
+    view.innerHTML = h;
+    bindIdx(view, 'indices');
+    bindHomeRows(view);
+    requestAnimationFrame(function () { if (document.body.contains(view)) drawIdxSparks(view); });
+    startPoll(view);
+  }
+
+  /* ------------------------------------------------------------ 미니 스파크라인
+     live.json 이 담아 온 그날 봉(미국 5분·한국 1분)을 그대로 잇는다. 값은 실제 체결가이고,
+     세로 눈금은 이 창의 최소·최대로 잡아 작은 카드에서도 흐름이 보이게 한다.
+     들어온 값이 60개보다 많으면 그리는 점만 줄인다(값은 평균으로 깎지 않는다). */
+  function idxShape(values, W) {
     var n = values.length;
     if (n < 3) return values.slice();
-    var k = Math.round(W / SPARK_GAP);
-    k = Math.max(SPARK_MIN_K, Math.min(SPARK_MAX_K, k));
+    var k = Math.max(12, Math.min(60, Math.round((W || 140) / 4.5)));
     if (k >= n) return values.slice();
     var out = [];
     for (var i = 0; i < k - 1; i++) out.push(values[Math.round(i * (n - 1) / (k - 1))]);
-    out.push(values[n - 1]);   // 마지막 점 = 지금 종가
+    out.push(values[n - 1]);
     return out;
   }
 
-  /* 종가 배열의 단순이동평균 — 값이 모자란 앞구간은 null(값을 지어내지 않는다).
-     미니 차트는 20일·200일선을 그린다(큰 차트의 기본 ON 과 같은 규칙, day|20·day|200 토글을 따른다). */
-  function maOver(values, n) {
-    var out = [], sum = 0;
-    for (var i = 0; i < values.length; i++) {
-      sum += values[i];
-      if (i >= n) sum -= values[i - n];
-      out.push(i >= n - 1 ? sum / n : null);
-    }
-    return out;
-  }
-
-  /* 미니 차트 이평선 범례 — 지금 켜 둔 선만 색 점과 함께 짧게 적는다(기본 20일·200일). */
-  function sparkMaLegend() {
-    var off = maOffObj();
-    var items = [20, 200].filter(function (p) { return !off['day|' + p]; });
-    if (!items.length) return '';
-    return '<div class="ma-legend mini" id="sparkma"><span class="lb">이평선</span>' +
-      items.map(function (p) {
-        return '<span class="mi"><i style="background:' + Candles.maColor(p) + '"></i>' + p + '일</span>';
-      }).join('') + '</div>';
-  }
-
-  function toneColor(tone) {
-    var el = document.createElement('span');
-    el.className = tone || 'flat';
-    el.style.cssText = 'position:absolute;left:-9999px;top:0';
-    document.body.appendChild(el);
-    var c = getComputedStyle(el).color;
-    document.body.removeChild(el);
-    return c;
-  }
-
-  function drawSparks(view, market, basis) {
-    var list = view.querySelectorAll('canvas.spark');
-    if (!list.length) return;
-    list.forEach(function (cv) {
-      var sym = cv.getAttribute('data-spark');
-      var done = function (bars) {
-        if (!document.body.contains(cv)) return;
-        paintSpark(cv, sym, bars || [], market, basis);
-      };
-      if (w.Candles && Candles.loadFor) {
-        Candles.loadFor(sym, { spark: true }).then(done).catch(function () { done([]); });
-      } else {
-        done([]);
-      }
-    });
-  }
-
-  /* 선 색 — 바로 위에 적힌 등락 숫자와 **같은 색**을 쓴다(셀의 등락 칸에서 읽는다).
-     숫자는 올랐는데 선만 빨강이면 읽기 헷갈리기 때문. */
-  function lineColor(cv, market, closes) {
-    var cell = cv.parentNode;
-    var cEl = cell ? cell.querySelector('.c span') : null;
-    if (cEl) {
-      var c = getComputedStyle(cEl).color;
-      if (c) return c;
-    }
-    return toneColor(Mkt.tone(closes[closes.length - 1] - closes[0], market));
-  }
-
-  /* 종가 점 — 봉(일봉)과 live.json 의 dayBars 를 날짜로 합치고, 마지막에 정규장 값이 있으면 잇는다.
-     값이 없으면 지어내지 않는다. */
-  function sparkPoints(sym, bars, basis) {
-    var byDate = {}, out = [];
-    (bars || []).forEach(function (b) {
-      if (!b || b[4] == null) return;
-      var v = Number(b[4]);
-      if (isNaN(v)) return;
-      byDate[String(b[0]).slice(0, 10)] = v;
-    });
-    var live = Mkt.liveSym(sym);
-    var db = live && live.dayBars;
-    if (Array.isArray(db)) {
-      db.forEach(function (b) {
-        if (!b || !b.d || b.c == null) return;
-        var v = Number(b.c);
-        if (!isNaN(v)) byDate[String(b.d).slice(0, 10)] = v;   // 5분 갱신 값이 더 새 값
-      });
-    }
-    Object.keys(byDate).sort().forEach(function (d) { out.push({ d: d, c: byDate[d] }); });
-
-    var lk = Mkt.look(sym, basis);
-    var liveDot = false, liveReg = false;
-    if (lk && lk.price != null) {
-      var last = out.length ? out[out.length - 1].d : '';
-      var late = (live && live.regularCloseDate) || (lk.at ? String(lk.at).slice(0, 10) : '');
-      if (basis === 'after' && (lk.session === 'pre' || lk.session === 'post')) {
-        out.push({ d: 'live', c: Number(lk.price), live: true });   // 프리/애프터는 마지막 점으로 잇는다
-        liveDot = true;
-      } else if (late && late > last) {
-        out.push({ d: late, c: Number(lk.price) });                  // 오늘 정규장 종가가 봉에 아직 없을 때
-        liveReg = true;
-      }
-    }
-    return { pts: out, liveDot: liveDot, liveReg: liveReg };
-  }
-
-  function paintSpark(cv, sym, bars, market, basis) {
-    var sp = sparkPoints(sym, bars, basis);
-    var span = sparkN(st.sparkRange);
-    var pts = sp.pts.slice(-span);
-    var closes = pts.map(function (p) { return p.c; });   // 고른 기간 종가(자료). 카드의 숫자는 이 값 그대로다
-    /* 이평선 — 기간 종가만이 아니라 담아 둔 일봉 전체로 계산한 뒤 이 창의 끝부분만 쓴다
-       (1개월 창에서도 200일선이 값이 있는 구간부터 보인다). */
-    var allCloses = sp.pts.map(function (p) { return p.c; });
-    var offMa = maOffObj();
-    var maLines = [20, 200].filter(function (p) { return !offMa['day|' + p]; }).map(function (p) {
-      var line = maOver(allCloses, p);
-      return { p: p, vals: line.slice(line.length - closes.length), color: Candles.maColor(p) };
-    });
-    var liveDot = sp.liveDot;
-    var W = cv.clientWidth || (cv.parentNode && cv.parentNode.clientWidth) || 140, H = SPARK_H;
+  function paintIdxSpark(cv, values, toneCls) {
+    var W = cv.clientWidth || (cv.parentNode && cv.parentNode.clientWidth) || 120;
+    var H = cv.clientHeight || 40;
+    if (!W || !H) return;
     var dpr = Math.min(2, w.devicePixelRatio || 1);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    cv.style.height = H + 'px';
     var ctx = cv.getContext('2d');
+    if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (closes.length < 2 || W < 20) {   // 봉이 없으면 선 없이 숫자만 — 빈 칸도 남기지 않는다
-      cv.style.display = 'none';
-      return;
-    }
+    var draw = idxShape(values, W);
+    if (draw.length < 3) { cv.style.display = 'none'; return; }
     cv.style.display = 'block';
-    cv.setAttribute('data-period', st.sparkRange);        // 시험이 고른 기간을 읽는다
-    cv.setAttribute('data-points', String(closes.length));   // 시험이 봉 수를 읽는다(3개월 = 63)
-    cv.setAttribute('data-range', String(closes.length ? pts[0].d + '~' + pts[pts.length - 1].d : ''));
-    // 그리는 점 — 값은 그대로 두고 점만 줄인다(다운샘플). data-draw 는 시험이 읽는다.
-    //  1개월(21봉)·3개월(63봉)은 봉 수가 적어 카드 폭에 거의 다 들어간다 — 그때는 실제 종가를
-    //  그대로 찍고, 6개월·1년만 기존 완만 샘플링을 그대로 쓴다.
-    var draw = sparkShape(closes, W);
-    cv.setAttribute('data-draw', String(draw.length));
-    cv.__spark = { closes: closes, draw: draw, period: st.sparkRange };   // 시험이 그린 값·자료 값을 읽는다
-
-    // 세로 눈금은 고른 기간 종가 전체의 최소·최대로 잡는다 — 카드 숫자·큰 캔들과 같은 범위를 쓴다.
-    var lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
+    var lo = Math.min.apply(null, draw), hi = Math.max.apply(null, draw);
     if (hi <= lo) hi = lo + 1;
-    var padT = 4, padB = 6, gh = H - padT - padB;
-    var xf = function (i) { return (i / (draw.length - 1)) * (W - 3) + 1.5; };
+    var padT = 3, padB = 3, gh = Math.max(4, H - padT - padB);
+    var xf = function (i) { return 1 + (i / (draw.length - 1)) * (W - 2); };
     var yf = function (v) { return padT + (hi - v) / (hi - lo) * gh; };
+    var col = IDX_TONE[toneCls] || IDX_TONE.flat;
+    var rgb = col.replace('#', '');
+    rgb = [0, 2, 4].map(function (i) { return parseInt(rgb.slice(i, i + 2), 16); }).join(',');
 
-    var col = lineColor(cv, market, closes);
-    var rgb = parseRGB(col);
-
-    // 1) 면 — 선 색을 위는 진하게, 아래는 바탕으로 사라지게
     var grd = ctx.createLinearGradient(0, padT, 0, H);
-    grd.addColorStop(0, 'rgba(' + rgb + ',.30)');
+    grd.addColorStop(0, 'rgba(' + rgb + ',.28)');
     grd.addColorStop(1, 'rgba(' + rgb + ',.02)');
     ctx.beginPath();
     draw.forEach(function (v, i) {
-      var px2 = xf(i), py = yf(v);
-      if (i === 0) ctx.moveTo(px2, py); else ctx.lineTo(px2, py);
+      var x = xf(i), y = yf(v);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.lineTo(xf(draw.length - 1), H - padB + 2);
     ctx.lineTo(xf(0), H - padB + 2);
     ctx.closePath();
     ctx.fillStyle = grd; ctx.fill();
 
-    // 2) 기간 첫 종가 — 얇은 점선(그 선보다 위면 기간 수익, 아래면 손실)
-    ctx.strokeStyle = 'rgba(255,255,255,.22)';
-    ctx.lineWidth = 0.8;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(0, yf(draw[0])); ctx.lineTo(W, yf(draw[0])); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 3) 선
     ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.beginPath();
     draw.forEach(function (v, i) {
-      var px2 = xf(i), py = yf(v);
-      if (i === 0) ctx.moveTo(px2, py); else ctx.lineTo(px2, py);
+      var x = xf(i), y = yf(v);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
-
-    // 4) 이동평균선(20·200) — 종가 선(1.6px)보다 얇게(1.1px) 그어 구분한다. 색은 큰 차트와 같다.
-    var xa = function (i) { return (i / Math.max(1, closes.length - 1)) * (W - 3) + 1.5; };
-    maLines.forEach(function (m) {
-      ctx.strokeStyle = m.color;
-      ctx.lineWidth = 1.1;
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      var started = false;
-      for (var i = 0; i < m.vals.length; i++) {
-        var v = m.vals[i];
-        if (v == null || isNaN(v)) continue;
-        var px3 = xa(i), py3 = yf(v);
-        if (!started) { ctx.moveTo(px3, py3); started = true; } else ctx.lineTo(px3, py3);
-      }
-      if (started) ctx.stroke();
-    });
-
-    // 5) 마지막 점 — 실제 마지막 종가(다운샘플의 끝도 실제 값에 붙여 둔다)
-    var lx = xf(draw.length - 1), ly = yf(draw[draw.length - 1]);
     ctx.fillStyle = col;
-    ctx.beginPath(); ctx.arc(lx, ly, 2.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(26,31,43,.9)';
-    ctx.beginPath(); ctx.arc(lx, ly, 1, 0, Math.PI * 2); ctx.fill();
-
-    if (liveDot) {
-      var cell = cv.parentNode, f = cell ? cell.querySelector('.f') : null;
-      if (f && f.textContent.indexOf('● 실시간') < 0) {
-        f.textContent = '● 실시간 · ' + f.textContent;   // 선의 마지막 점은 실시간 값
-        f.setAttribute('title', '선의 마지막 점은 실시간(장외) 값입니다');
-      }
-    }
+    ctx.beginPath(); ctx.arc(xf(draw.length - 1), yf(draw[draw.length - 1]), 2.2, 0, Math.PI * 2); ctx.fill();
   }
 
-  /* getComputedStyle 색(rgb/rgba/hex) → "r,g,b" */
-  function parseRGB(c) {
-    var s = String(c || '').trim();
-    var m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(s);
-    if (m) return [m[1], m[2], m[3]].map(function (v) { return Math.round(Number(v)); }).join(',');
-    var h = /^#([0-9a-f]{6})$/i.exec(s);
-    if (h) return [0, 2, 4].map(function (i) { return parseInt(h[1].slice(i, i + 2), 16); }).join(',');
-    return '61,214,140';
+  function drawIdxSparks(view) {
+    view.querySelectorAll('canvas.spark[data-idx]').forEach(function (cv) {
+      var e = idxEntryByKey(cv.getAttribute('data-idx'));
+      if (!e || !e.spark || e.spark.length < 3) { cv.style.display = 'none'; return; }
+      var v = Mkt.idxView(e, idxBasis(e.market)) || {};
+      paintIdxSpark(cv, e.spark, Mkt.tone(v.chg, e.market));
+      cv.setAttribute('data-points', String(e.spark.length));
+    });
+  }
+
+  /* ------------------------------------------------------------ 실시간 시세(직접 받기)
+     파일(live.json)은 5분 파이프라인이 쓰므로, 단추를 누른 순간의 값은 브라우저가 직접 받는다.
+       미국 ETF   — 야후 차트 1d/5m(프리·정규·애프터). 야후는 사이트 간 요청을 막으므로 프록시를 먼저 쓴다
+                     (js/gauge.js '실시간 갱신'과 같은 길 — r.jina.ai → allorigins → 직접)
+       코인       — OKX 무기한 선물(사이트 간 요청 열려 있음)
+       코스피 야간선물 — 트레이딩뷰 스캐너(사이트 간 요청 열려 있음)
+       한국 지수  — 네이버 시세(직접은 막혀 프록시 경유)
+     모두 실패하면 live.json 값을 그대로 두고 그 사실을 화면에 적는다. 값을 지어내지 않는다. */
+  var IDX_ROUTES = [
+    { name: 'jina', ms: 9000, url: function (u) { return 'https://r.jina.ai/' + u; } },
+    { name: 'allorigins', ms: 11000, url: function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); } },
+    { name: 'direct', ms: 5000, url: function (u) { return u; } }
+  ];
+
+  function idxGetText(url, ms) {
+    var f = w.fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    });
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var tm = setTimeout(function () {
+        if (done) return;
+        done = true; reject(new Error('응답 없음(' + Math.round(ms / 1000) + '초)'));
+      }, ms);
+      f.then(function (v) { if (done) return; done = true; clearTimeout(tm); resolve(v); },
+             function (e) { if (done) return; done = true; clearTimeout(tm); reject(new Error('연결 실패')); });
+    });
+  }
+
+  function idxParseJson(txt) {
+    if (txt && typeof txt === 'object') return txt;
+    var s = String(txt || '');
+    var a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a < 0 || b <= a) throw new Error('응답을 읽지 못했습니다');
+    return JSON.parse(s.slice(a, b + 1));
+  }
+
+  function idxGetJson(url) {
+    var errs = [];
+    function step(i) {
+      if (i >= IDX_ROUTES.length) throw new Error(errs.join(' / ') || '시세를 받지 못했습니다');
+      var R = IDX_ROUTES[i];
+      return idxGetText(R.url(url), R.ms).then(function (txt) {
+        return idxParseJson(txt);
+      }).catch(function (e) {
+        errs.push(R.name + ': ' + ((e && e.message) || '실패'));
+        return step(i + 1);
+      });
+    }
+    return Promise.resolve().then(function () { return step(0); });
+  }
+
+  /* 야후 차트(1d/5m) → 지금 값과 세션. 마지막 봉 시각으로 프리·정규·애프터를 가른다(미 동부 UTC-5). */
+  function idxYahooPatch(sym) {
+    var u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) +
+      '?range=1d&interval=5m&includePrePost=true&_=' + Date.now();
+    return idxGetJson(u).then(function (js) {
+      var r = ((js.chart || {}).result || [])[0];
+      if (!r) throw new Error('시세 형식이 다릅니다');
+      var m = r.meta || {};
+      var closes = (((r.indicators || {}).quote || [{}])[0].close) || [];
+      var ts = r.timestamp || [];
+      var last = null, lastTs = null;
+      for (var i = closes.length - 1; i >= 0; i--) {
+        if (closes[i] == null) continue;
+        last = Number(closes[i]); lastTs = ts[i] ? Number(ts[i]) * 1000 : null; break;
+      }
+      var reg = m.regularMarketPrice == null ? null : Number(m.regularMarketPrice);
+      var prev = m.chartPreviousClose == null ? (m.previousClose == null ? null : Number(m.previousClose)) : Number(m.chartPreviousClose);
+      if (reg == null && last == null) throw new Error('가격이 없습니다');
+      var session = 'closed';
+      if (lastTs) {
+        var et = new Date(lastTs - 5 * 3600 * 1000);
+        var nowEt = new Date(Date.now() - 5 * 3600 * 1000);
+        if (et.toISOString().slice(0, 10) === nowEt.toISOString().slice(0, 10)) {
+          var mins = et.getUTCHours() * 60 + et.getUTCMinutes();
+          session = mins < 570 ? 'pre' : (mins < 960 ? 'regular' : 'post');
+        }
+      }
+      var SESS = { pre: '프리마켓', regular: '정규장', post: '애프터마켓' };
+      var patch = {
+        price: reg != null ? reg : last,
+        chg: (reg != null && prev) ? (reg / prev - 1) * 100 : null,
+        prevClose: prev,
+        at: m.regularMarketTime ? new Date(Number(m.regularMarketTime) * 1000).toISOString() : null,
+        session: session,
+        live: (last != null && session !== 'closed' && prev)
+          ? { session: session, label: SESS[session], price: last, chg: (last / prev - 1) * 100, at: lastTs ? new Date(lastTs).toISOString() : null }
+          : null
+      };
+      if (session !== 'regular') patch.keepLive = true;   // 휴장이면 live.json 의 마지막 시간외 값을 그대로 둔다
+      return patch;
+    });
+  }
+
+  function idxOkxPatch(inst) {
+    var u = 'https://www.okx.com/api/v5/market/ticker?instId=' + encodeURIComponent(inst) + '&_=' + Date.now();
+    return w.fetch(u, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (js) {
+      var d = ((js.data || [])[0]) || {};
+      var last = d.last == null ? null : Number(d.last);
+      if (last == null) throw new Error('값이 없습니다');
+      return { price: last, last: last };
+    });
+  }
+
+  function idxTvPatch(ticker) {
+    return w.fetch('https://scanner.tradingview.com/global/scan', {
+      method: 'POST', cache: 'no-store',
+      /* text/plain — 사이트 간 요청 단순 요청으로 보내야 프리플라이트(Content-Type 금지)에 막히지 않는다.
+         트레이딩뷰는 본문을 그대로 JSON 으로 읽는다(2026-12-05 확인). */
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ symbols: { tickers: [ticker], query: { types: [] } },
+        columns: ['name', 'close', 'change', 'description'] })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (js) {
+      var rows = js.data || [];
+      if (!rows.length) throw new Error('응답에 없음');
+      var d = rows[0].d || [];
+      var close = d[1] == null ? null : Number(d[1]);
+      if (close == null) throw new Error('값이 없습니다');
+      return { price: close, chg: d[2] == null ? null : Number(d[2]) };
+    });
+  }
+
+  function idxNaverPatch(code) {
+    var u = 'https://m.stock.naver.com/api/index/' + encodeURIComponent(code) + '/price?pageSize=1&_=' + Date.now();
+    return idxGetJson(u).then(function (js) {
+      var r = (Array.isArray(js) ? js : [])[0];
+      if (!r) throw new Error('값이 없습니다');
+      var px = Number(String(r.closePrice || '').replace(/,/g, ''));
+      var chg = Number(String(r.fluctuationsRatio || '').replace(/,/g, ''));
+      if (isNaN(px)) throw new Error('값이 없습니다');
+      return { price: px, chg: isNaN(chg) ? null : chg };
+    });
+  }
+
+  /* 한 항목 새로 고침 → live.json 항목에 그대로 덮어쓴다(화면이 같은 객체를 본다) */
+  function idxRefreshOne(e) {
+    var src = String(e.source || '');
+    var p;
+    if (src.indexOf('okx:') === 0) {
+      p = idxOkxPatch(src.slice(4));
+    } else if (src.indexOf('tradingview:') === 0) {
+      p = idxTvPatch(src.slice('tradingview:'.length));
+    } else if (e.market === 'kr') {
+      p = idxNaverPatch(e.key);
+    } else {
+      p = idxYahooPatch(e.ticker || e.sym);
+    }
+    return p.then(function (patch) {
+      if (patch.price != null && !isNaN(patch.price)) {
+        e.price = Math.round(patch.price * 10000) / 10000;
+        if (patch.chg != null && !isNaN(patch.chg)) e.chg = Math.round(patch.chg * 1000) / 1000;
+        if (patch.at) e.at = patch.at;
+        if (patch.session) e.session = patch.session;
+      }
+      if (patch.live && e.live && e.live.price != null) {
+        /* 마지막 시간외 값은 파일에 있던 것을 그대로 두고, 진행 중인 세션일 때만 갈아 끼운다 */
+        if (patch.live.session !== 'closed') {
+          e.live = { session: patch.live.session, label: patch.live.label,
+            price: Math.round(patch.live.price * 10000) / 10000,
+            chg: patch.live.chg == null ? null : Math.round(patch.live.chg * 1000) / 1000,
+            at: patch.live.at };
+        }
+      }
+      return true;
+    });
+  }
+
+  function idxHardRefresh(view, mode, btn) {
+    if (st.idxBusy) return;
+    st.idxBusy = true;
+    if (btn) btn.classList.add('busy');
+    var msg = document.getElementById('idxUpd');
+    if (msg) msg.textContent = '실시간 시세를 받는 중…';
+    var market = st.market;
+    var before = Mkt.live && Mkt.live.updatedAt;
+    var board = Mkt.indexBoard(market);
+    var list = (board && board.list) || [];
+    /* 파일도 다시 읽고(파이프라인이 방금 새 값을 올렸을 수 있다), 목록은 브라우저가 직접 받는다. */
+    var steps = [Mkt.refreshLive().catch(function () { return null; })];
+    var ok = 0, fail = 0;
+    steps.push(Promise.all(list.map(function (e) {
+      return idxRefreshOne(e).then(function () { ok++; }).catch(function () { fail++; });
+    })));
+    return Promise.all(steps).then(function () {
+      st.idxBusy = false;
+      if (btn) btn.classList.remove('busy');
+      /* 다시 읽은 파일이 더 새 값이면 그 값을 먼저 반영한다(직접 받은 값이 있으면 그대로 둔다). */
+      var after = Mkt.live && Mkt.live.updatedAt;
+      if (ok) st.idxFresh = idxClockKst(Date.now());
+      if (mode === 'indices') indicesView(view); else home(view);
+      var note = document.getElementById('idxUpd');
+      if (note) note.textContent = idxUpdatedText();
+      if (ok) {
+        toast(ok + '종목 실시간 시세를 받았습니다' + (fail ? ' · ' + fail + '종목은 파일 값' : '') + '.');
+      } else {
+        toast('실시간 시세를 받지 못했습니다 — 화면 값은 5분 갱신 파일(' + (Mkt.live ? Mkt.live.updatedAtKst : '없음') + ' KST) 그대로입니다.');
+      }
+      if (after && before && after === before && !ok) {
+        var m2 = document.getElementById('idxUpd');
+        if (m2) m2.textContent = idxUpdatedText();
+      }
+      return true;
+    }).catch(function () {
+      st.idxBusy = false;
+      if (btn) btn.classList.remove('busy');
+      toast('실시간 시세를 받지 못했습니다. 화면 값은 그대로입니다.');
+    });
+  }
+
+  /* 카드·목록의 조작 — 시장 전환·정규장 기준·새로고침·뒤로 */
+  function bindIdx(view, mode) {
+    view.querySelectorAll('[data-idx-mkt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var m = b.getAttribute('data-idx-mkt');
+        if (m === st.market) return;
+        st.market = m;
+        S.set('market.tab', m);
+        if (mode === 'indices') indicesView(view);
+        else { location.hash = '#/market'; home(view); }
+      });
+    });
+    var reg = view.querySelector('#idxReg');
+    if (reg) {
+      reg.addEventListener('change', function () {
+        st.idxAfter = !reg.checked;
+        S.set('market.idxAfter', st.idxAfter);
+        var y = w.pageYOffset || 0;
+        if (mode === 'indices') indicesView(view); else home(view);
+        w.scrollTo(0, y);
+        /* 전환한 김에 5분 파일도 다시 읽는다 — 파이프라인이 방금 올린 값이 있으면 그 값으로 한 번 더 그린다. */
+        var before = Mkt.live && Mkt.live.updatedAt;
+        Mkt.refreshLive().then(function (js) {
+          var after = js && js.updatedAt;
+          if (after && after !== before) {
+            var v2 = document.getElementById('view');
+            if (!v2) return;
+            if (mode === 'indices') { if (location.hash.indexOf('#/market/indices') === 0) indicesView(v2); }
+            else if (location.hash.replace(/^#/, '').replace(/\/$/, '') === '/market') home(v2);
+          }
+        }).catch(function () {});
+      });
+    }
+    view.querySelectorAll('[data-idx-refresh]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        idxHardRefresh(view, mode, b);
+      });
+    });
+    view.querySelectorAll('[data-idx-back]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        location.hash = '#/market';
+      });
+    });
   }
 
   function mapCells(market, basis, scope) {
@@ -1161,8 +1429,7 @@
   function bindHomeRows(view) {
     view.querySelectorAll('[data-candles]').forEach(function (b) {
       b.addEventListener('click', function () {
-        // 미니 차트에서 고른 기간으로 큰 캔들 차트를 연다(같은 구간·같은 모양).
-        st.range = st.sparkRange;
+        // 카드를 누르면 큰 캔들 차트가 열린다(기간은 큰 차트의 기억값, 기본 3개월).
         location.hash = '#/market/candles/' + encodeURIComponent(b.getAttribute('data-candles'));
       });
     });
@@ -1174,26 +1441,6 @@
     view.querySelectorAll('[data-stock]').forEach(function (b) {
       b.addEventListener('click', function () {
         location.hash = '#/market/stock/' + encodeURIComponent(b.getAttribute('data-stock'));
-      });
-    });
-  }
-
-  /* 미니 차트 기간 전환 — 화면을 다시 그리지 않고 카드 캔버스만 그 기간으로 다시 칠한다
-     (카드를 누르면 그 기간으로 큰 차트가 열린다). */
-  function bindSparkRanges(view, market, basis) {
-    view.querySelectorAll('[data-spark-range]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var k = b.getAttribute('data-spark-range');
-        if (k === st.sparkRange) return;
-        st.sparkRange = k;
-        view.querySelectorAll('[data-spark-range]').forEach(function (x) {
-          var on = x === b;
-          x.classList.toggle('on', on);
-          x.setAttribute('aria-pressed', on);
-        });
-        var note = view.querySelector('#sparknote');
-        if (note) note.textContent = sparkNote(market);
-        drawSparks(view, market, basis);
       });
     });
   }
@@ -1703,6 +1950,7 @@
 
     if (parts.length === 1) return home(view);
     var kind = parts[1];
+    if (kind === 'indices') return indicesView(view);
     if (kind === 'candles') return candlesView(view, decodeURIComponent(parts[2] || ''));
     if (kind === 'sector') return sectorView(view, decodeURIComponent(parts[2] || ''));
     if (kind === 'industry') return industryView(view, decodeURIComponent(parts[2] || ''), decodeURIComponent(parts[3] || ''));

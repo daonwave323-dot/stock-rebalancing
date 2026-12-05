@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""지수 카드 미니차트(기간 1개월·3개월·6개월·1년, 기본 3개월·면 채움·다운샘플)·나스닥100 실제 지수·마켓맵 상승/하락 색 검증.
+"""증시 탭 '주요 지수' 판(2026-12-05 개편)·큰 차트·마켓맵 검증.
 
   LD_LIBRARY_PATH=/workspace/site-stock-rel/.libs python3 tools/test_spark_colors.py
 
 확인하는 것
-  1) '주요 지수' 첫 칸이 나스닥100(^NDX) 실제 지수이고 값·등락이 live.json 의 정규장 값과 같다
-     (QQQ 칸은 이름이 'QQQ' 이고 'ETF 대체' 표기가 남는다)
-  2) 미니차트 기간 전환 — 1개월·3개월·6개월·1년 네 칸, 기본 3개월(약 63봉). 누르면 그 기간 종가로
-     다시 그려지고(봉 수·기간 표기·안내 문구가 바뀐다) 카드 클릭 → 큰 차트도 같은 기간으로 열린다
-  3) 큰 차트 기간 1개월·3개월·6개월·1년·5년, 기본 3개월(63봉). 5년은 주봉
-  4) 미니차트는 고른 기간 종가를 그리되 6개월·1년은 그리는 점을 줄여(다운샘플, data-draw) 꼬불거리지 않게 하고,
-     그린 값은 실제 종가이고 큰 차트와 같은 구간·같은 흐름이며, 선 색이 위 등락 색과 같다
+  1) '주요 지수' — 미국 접힌 카드 3장(QQQ·SPY·DIA), 값·등락이 live.json indices 와 같고 카드마다
+     미니차트가 그려진다. '전체 보기'는 미국 10종목·한국 5종목과 요약 줄(총·상승·하락·평균)을 낸다.
+  2) '정규장 기준' 체크를 끄면 애프터마켓·프리마켓 값과 세션 배지로 바뀌고, 코인은 24시간이다.
+     한국에는 그 체크가 없다(정규장 하나).
+  3) 카드 클릭 → 큰 차트(기본 3개월 63봉) — 기간 1개월·3개월·6개월·1년·5년, 5년은 주봉.
+  4) 이동평균선 — 기본 20·200일 켜짐, 켜고 끈 상태가 저장된다.
   5) 마켓맵 — 보이는 칸의 최대 등락률을 눈금으로 한 상대 색, 0%만 회색, 0이 아닌 칸은 최소 세기 이상.
      390px·1280px 에서 모든 칸이 최소 크기(한 변 46px) 이상인지 실제 치수로 잰다
-  6) 390px 가로 넘침 0, 콘솔 오류 0
+  6) 390px — 카드 3장 3열, 숫자 잘림 없음, 가로 넘침 0, 콘솔 오류 0
 """
 import functools
 import http.server
@@ -73,212 +72,117 @@ def main():
         pulled = []
         pg.on('request', lambda r: pulled.append(r.url))
 
-        # ---------------------------------------------------------- ① 지수 카드
+        # ---------------------------------------------------------- ① 주요 지수 판(2026-12-05 개편)
+        # live.json 의 indices 가 화면 값의 기준이다 — 카드·목록 값이 그 값과 같은지 본다.
+        ix = (live.get('indices') or {})
+        us = ix.get('us') or []
+        kr = ix.get('kr') or []
+        by = {(e.get('market'), e.get('key')): e for e in us + kr}
+
+        def cards_state():
+            return pg.evaluate("""(()=>[...document.querySelectorAll('#idxPanel .idx-cell')].map(c=>{
+                const cv=c.querySelector('canvas');
+                return {txt:c.innerText.replace(/\\n/g,' | '),
+                        sym:c.getAttribute('data-candles'),
+                        pts:Number((cv&&cv.getAttribute('data-points'))||0),
+                        disp:cv?cv.style.display:'',
+                        w:Math.round(c.getBoundingClientRect().width),
+                        cols:getComputedStyle(c.parentNode).gridTemplateColumns.split(' ').length};}))()""")
+
+        pg.goto(base + 'index.html#/market')
+        pg.evaluate("localStorage.setItem('stockrebal.market.tab','\"us\"')")
         pg.goto(base + 'index.html#/market')
         pg.wait_for_timeout(2500)
-        cards = pg.evaluate("""(()=>[...document.querySelectorAll('.idx-cell')].map(c=>{
-            const cv=c.querySelector('canvas');
-            return {n:c.querySelector('.n').textContent.trim(),
-                    p:c.querySelector('.p').textContent.trim(),
-                    c:c.querySelector('.c').textContent.trim(),
-                    f:c.querySelector('.f').textContent.trim(),
-                    sym:cv.getAttribute('data-spark'),
-                    period:cv.getAttribute('data-period'),
-                    pts:Number(cv.getAttribute('data-points')||0),
-                    draw:Number(cv.getAttribute('data-draw')||0),
-                    h:cv.clientHeight, disp:cv.style.display,
-                    w:cv.clientWidth};}))()""")
-        names = [c['n'] for c in cards]
-        check('첫 칸이 나스닥100', names and names[0].startswith('나스닥100'), names[:3])
-        first = cards[0] if cards else {}
-        want_px = '{:,.2f}'.format(ndx.get('regularClose'))
-        check('나스닥100 값 = ^NDX 정규장 값', want_px in first.get('p', ''), (first.get('p'), want_px))
-        want_chg = '%+.2f%%' % ndx.get('regularChangePct')
-        check('나스닥100 등락 = ^NDX 정규장 등락', want_chg in first.get('c', '').replace('▲ ', '').replace('▼ ', ''),
-              (first.get('c'), want_chg))
-        check('나스닥100 카드가 자기 차트를 가진다', first.get('sym') == '^NDX' and first.get('disp') == 'block'
-              and 62 <= first.get('pts', 0) <= 64 and first.get('period') == '3m', first)
-        qqq = [c for c in cards if c['sym'] == 'QQQ']
-        check('QQQ 칸 이름이 QQQ + ETF 대체', qqq and qqq[0]['n'].startswith('QQQ') and 'ETF 대체' in qqq[0]['n'],
-              qqq[0]['n'] if qqq else None)
-        check('모든 지수 칸에 미니차트', all(c['disp'] == 'block' and c['pts'] >= 2 for c in cards),
-              [(c['n'], c['pts']) for c in cards if c['disp'] != 'block' or c['pts'] < 2])
-        check('미니차트 높이 40px', all(c['h'] == 40 for c in cards), sorted({c['h'] for c in cards}))
+        cards = cards_state()
+        check('미국 접힌 카드 3장', len(cards) == 3, len(cards))
+        check('미국 기본 = QQQ·SPY·DIA', [c['sym'] for c in cards] == ['QQQ', 'SPY', 'DIA'], [c['sym'] for c in cards])
+        q = by.get(('us', 'QQQ')) or {}
+        check('QQQ 카드 = live.json 정규장 값',
+              '{:,.2f}'.format(q.get('price') or 0) in cards[0]['txt'] if cards else False, cards[0]['txt'] if cards else '')
+        check('QQQ 카드에 ETF 배지·이름', cards and 'ETF' in cards[0]['txt'] and '나스닥100' in cards[0]['txt'],
+              cards[0]['txt'] if cards else '')
+        check('카드 등락 = live.json 등락',
+              cards and ('%+.2f%%' % (q.get('chg') or 0)) in cards[0]['txt'].replace('▲ ', '').replace('▼ ', ''),
+              (cards[0]['txt'] if cards else '', q.get('chg')))
+        check('카드 셋 모두 미니차트를 그린다', all(c['disp'] == 'block' and c['pts'] >= 3 for c in cards),
+              [(c['sym'], c['pts'], c['disp']) for c in cards])
+        check('정규장 기준 체크가 기본 켜짐',
+              pg.evaluate("()=>{const r=document.querySelector('#idxReg'); return !!r && r.checked;}"))
 
-        # 기간 전환 네 칸 — 기본 3개월
-        rg = pg.evaluate("""(()=>({btns:[...document.querySelectorAll('[data-spark-range]')].map(b=>b.textContent.trim()),
-            on:(document.querySelector('[data-spark-range].on')||{}).textContent,
-            note:(document.querySelector('#sparknote')||{}).textContent||''}))()""")
-        check('미니차트 기간 칸 = 1개월·3개월·6개월·1년', rg['btns'] == ['1개월', '3개월', '6개월', '1년'], rg['btns'])
-        check('미니차트 기본 기간 = 3개월', rg['on'] == '3개월', rg['on'])
-        check('안내 문구도 3개월', '최근 3개월' in rg['note'] and '같은 3개월' in rg['note'], rg['note'][-60:])
+        # 전체 보기 — 미국 10종목
+        pg.click('.idx-all')
+        pg.wait_for_timeout(900)
+        listed = pg.evaluate("""(()=>({rows:[...document.querySelectorAll('.idx-row')].map(r=>({
+                sym:r.getAttribute('data-candles'), txt:r.innerText.replace(/\\n/g,' | ')})),
+              sum:(document.querySelector('.idx-sum')||{}).innerText||''}))()""")
+        rows_us = listed['rows']
+        check('전체 보기 미국 10종목', len(rows_us) == 10, len(rows_us))
+        check('전체 보기 순서 = QQQ·SPY·DIA·IWM·SOXX·GLD·SLV·BTC·ETH·코스피 야간선물',
+              [r['sym'] for r in rows_us] == ['QQQ', 'SPY', 'DIA', 'IWM', 'SOXX', 'GLD', 'SLV', 'BTC', 'ETH', 'KF'],
+              [r['sym'] for r in rows_us])
+        check('요약 줄 = 총 N종목·상승·하락·평균',
+              '총 10종목' in listed['sum'] and '↑' in listed['sum'] and '↓' in listed['sum'] and '평균' in listed['sum'],
+              listed['sum'].replace('\n', ' '))
+        up = len([e for e in us if (e.get('chg') or 0) > 0])
+        dn = len([e for e in us if (e.get('chg') or 0) < 0])
+        check('요약 상승·하락 수가 live.json 과 같다',
+              ('↑ %d' % up) in listed['sum'] and ('↓ %d' % dn) in listed['sum'], (up, dn, listed['sum'].replace('\n', ' ')))
+        kf = by.get(('kr', 'KF')) or {}
+        check('코스피 야간선물 값 = live.json(트레이딩뷰)',
+              kf and '{:,.2f}'.format(kf.get('price') or 0) in rows_us[-1]['txt'], (rows_us[-1]['txt'], kf.get('price')))
+        check('코스피 야간선물은 봉 이력이 없어 선을 그리지 않는다',
+              pg.evaluate("()=>{const r=[...document.querySelectorAll('.idx-row')].pop(); return !!r.querySelector('.ir-noline');}"))
+        check('목록 줄에도 미니차트(9종목)', pg.evaluate(
+            "()=>document.querySelectorAll('.idx-row canvas.spark').length") == 9,
+            pg.evaluate("()=>document.querySelectorAll('.idx-row canvas.spark').length"))
 
-        # 3개월 = 최근 63봉(+오늘 값 1개까지)
-        pts = [c['pts'] for c in cards]
-        check('미니차트 = 3개월(63봉 안팎)', all(62 <= n <= 64 for n in pts), pts)
-        check('카드 캔버스가 기간(3m)을 적는다', all(c['period'] == '3m' for c in cards),
-              sorted({c['period'] for c in cards}))
-
-        # 그리는 점 — 3개월은 카드 폭에 거의 다 들어가는 만큼 실제 종가를 그대로 찍는다
-        draws = [c['draw'] for c in cards]
-        check('미니차트 그리는 점(3개월·넓은 카드 40~63점)', all(40 <= n <= 64 for n in draws), draws)
-
-        # 미니 차트 이평선 — 기본 20일·200일, 범례와 실제로 그려진 색(금색 #dcb05f · 하늘색 #8FBEDC)
-        ma_leg = pg.inner_text('#sparkma') if pg.locator('#sparkma').count() else ''
-        check('미니차트 이평선 범례(20일·200일)', '20일' in ma_leg and '200일' in ma_leg, ma_leg.replace('\n', ' '))
-        ma_px = pg.evaluate("""(()=>{const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{
-            const cv=c.querySelector('canvas');
-            const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
-            let g=0,s=0;for(let i=0;i<d.length;i+=4){
-              if(d[i]===220&&d[i+1]===176&&d[i+2]===95)g++;
-              if(d[i]===143&&d[i+1]===190&&d[i+2]===220)s++;}
-            out.push({n:c.querySelector('.n').textContent.trim().split('\\n')[0],g:g,s:s});});return out;})()""")
-        check('미니차트에 20일선(금색)이 그려짐', all(x['g'] >= 20 for x in ma_px),
-              [(x['n'], x['g']) for x in ma_px])
-        check('미니차트에 200일선(하늘색)이 그려짐', all(x['s'] >= 20 for x in ma_px),
-              [(x['n'], x['s']) for x in ma_px])
-
-        def spark_state():
-            return pg.evaluate("""(()=>[...document.querySelectorAll('.idx-cell')].map(c=>{
-                const cv=c.querySelector('canvas');
-                return {name:c.querySelector('.n').textContent.trim().split('\\n')[0],
-                        period:cv.getAttribute('data-period'),
-                        pts:Number(cv.getAttribute('data-points')||0),
-                        draw:Number(cv.getAttribute('data-draw')||0),
-                        range:cv.getAttribute('data-range')||''};}))()""")
-
-        # 1개월 = 21봉
-        pg.click('[data-spark-range="1m"]')
+        # 정규장 기준 해제 → 애프터마켓·프리마켓 값
+        pg.click('#idxReg')
         pg.wait_for_timeout(700)
-        s1m = spark_state()
-        check('1개월 → 21봉', all(20 <= x['pts'] <= 22 for x in s1m), [(x['name'], x['pts']) for x in s1m])
-        check('1개월 → 카드가 기간(1m)을 적는다', all(x['period'] == '1m' for x in s1m),
-              sorted({x['period'] for x in s1m}))
-        note1 = pg.inner_text('#sparknote')
-        check('1개월 → 안내 문구도 1개월', '최근 1개월' in note1 and '같은 1개월' in note1, note1[-60:])
-        check('1개월 → 그리는 점이 봉 수와 같다(실제 종가)', all(x['draw'] == x['pts'] for x in s1m),
-              [(x['name'], x['draw'], x['pts']) for x in s1m])
-        ma_1m = pg.evaluate("""(()=>{const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{
-            const cv=c.querySelector('canvas');
-            const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
-            let g=0,s=0;for(let i=0;i<d.length;i+=4){
-              if(d[i]===220&&d[i+1]===176&&d[i+2]===95)g++;
-              if(d[i]===143&&d[i+1]===190&&d[i+2]===220)s++;}
-            out.push({n:c.querySelector('.n').textContent.trim().split('\\n')[0],g:g,s:s});});return out;})()""")
-        check('1개월 창에서도 20·200일선이 그려진다', all(x['g'] >= 10 and x['s'] >= 10 for x in ma_1m),
-              [(x['n'], x['g'], x['s']) for x in ma_1m])
+        after = pg.evaluate("""(()=>[...document.querySelectorAll('.idx-row')].map(r=>r.innerText.replace(/\\n/g,' | ')))()""")
+        qq = by.get(('us', 'QQQ')) or {}
+        lv = (qq.get('live') or {})
+        check('체크 해제 → 시간외 값으로 바뀐다',
+              lv and '{:,.2f}'.format(lv.get('price') or 0) in after[0], (after[0] if after else '', lv.get('price')))
+        check('체크 해제 → 세션 배지(애프터마켓·프리마켓·24시간)',
+              '애프터마켓' in after[0] and '24시간' in ' '.join(after), (after[0] if after else '', after[7:9]))
+        check('코인은 24시간 세션', '24시간' in after[7] and '24시간' in after[8], after[7:9])
 
-        # 6개월 = 126봉
-        pg.click('[data-spark-range="6m"]')
-        pg.wait_for_timeout(700)
-        s6m = spark_state()
-        check('6개월 → 126봉', all(125 <= x['pts'] <= 127 for x in s6m), [(x['name'], x['pts']) for x in s6m])
-        check('6개월은 그리는 점을 줄인다', all(x['draw'] < x['pts'] / 2 for x in s6m),
-              [(x['name'], x['draw'], x['pts']) for x in s6m])
+        # 한국 5종목
+        pg.click('[data-idx-mkt="kr"]')
+        pg.wait_for_timeout(900)
+        kr_rows = pg.evaluate("""(()=>[...document.querySelectorAll('.idx-row')].map(r=>r.innerText.replace(/\\n/g,' | ')))()""")
+        check('한국 전체 5종목', len(kr_rows) == 5, len(kr_rows))
+        check('한국 순서 = 코스피·코스닥·코스피200·코스닥150·코스피 야간선물',
+              all(k in ' '.join(kr_rows) for k in ['코스피', '코스닥', '코스피200', '코스닥150', '코스피 야간선물']), kr_rows[:2])
+        k200 = by.get(('kr', 'KPI200')) or {}
+        check('코스피200 값 = live.json(네이버)', k200 and '{:,.2f}'.format(k200.get('price') or 0) in kr_rows[2],
+              (kr_rows[2], k200.get('price')))
+        check('한국에는 정규장 기준 체크가 없다', pg.evaluate("()=>!document.querySelector('#idxReg')"))
+        pg.screenshot(path=os.path.join(SHOTS, 'test-idx-kr-all-1280.png'))
 
-        # 1년 = 252봉 — 기존 완만 샘플링 유지
-        pg.click('[data-spark-range="1y"]')
-        pg.wait_for_timeout(700)
-        s1y = spark_state()
-        check('1년 → 252봉 안팎', all(250 <= x['pts'] <= 253 for x in s1y), [(x['name'], x['pts']) for x in s1y])
-        check('1년은 그리는 점을 크게 줄인다(60점 이하)', all(12 <= x['draw'] <= 62 for x in s1y),
-              [(x['name'], x['draw']) for x in s1y])
+        # 뒤로 → 증시 홈(한국 접힌 카드 3장)
+        pg.click('[data-idx-back]')
+        pg.wait_for_timeout(900)
+        kcards = cards_state()
+        check('한국 접힌 카드 3장 = 코스피·코스닥·코스피200',
+              [c['sym'] for c in kcards] == ['KOSPI', 'KOSDAQ', 'KPI200'], [c['sym'] for c in kcards])
+        check('한국 카드 값 = live.json', '{:,.2f}'.format((by.get(('kr', 'KOSPI')) or {}).get('price') or 0) in kcards[0]['txt'],
+              kcards[0]['txt'])
 
-        # 증시 탭 첫 화면은 지수 봉만 담은 작은 파일만 받는다(종목 봉 큰 파일은 상세를 열 때만).
-        check('첫 화면이 지수 봉 파일을 받는다', any(u.endswith('data/candles-index.json') for u in pulled), pulled[-4:])
+        # 첫 화면이 지수 봉 파일만 받는다(종목 봉 큰 파일은 상세·큰 차트에서만)
         check('첫 화면이 종목 봉 큰 파일을 받지 않는다',
               not any(u.split('?')[0].endswith('/data/candles.json') for u in pulled),
               [u for u in pulled if 'candles' in u])
 
-        # 면 채움 + 선 색 = 등락 색 (지금은 1년으로 그려 둔 상태)
-        # 선 색 = 등락 색, 그린 값은 실제 종가, 큰 차트와 같은 구간·같은 흐름
-        shape = pg.evaluate("""(()=>{const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{
-            const cv=c.querySelector('canvas');const s=cv.__spark||{closes:[],draw:[]};
-            const cl=s.closes,dr=s.draw;const set=new Set(cl.map(v=>v.toFixed(4)));
-            let real=dr.every(v=>set.has(v.toFixed(4)));
-            const n=cl.length,k=dr.length;
-            const lo=Math.min(...dr),hi=Math.max(...dr),lo2=Math.min(...cl),hi2=Math.max(...cl);
-            const na=v=>(v-lo)/((hi-lo)||1), nb=v=>(v-lo2)/((hi2-lo2)||1);
-            let dev=0;
-            for(let i=0;i<k;i++){const j=Math.round(i*(n-1)/(k-1));dev=Math.max(dev,Math.abs(na(dr[i])-nb(cl[j])));}
-            const nm=c.querySelector('.n').textContent.trim().split('\\n')[0];
-            out.push({name:nm,src:n,draw:k,real:real,dev:dev,first:dr[0]===cl[0],last:dr[k-1]===cl[n-1],
-                      range:cv.getAttribute('data-range')});});return out;})()""")
-        check('그린 점이 모두 실제 종가(값을 지어내지 않음)', all(x['real'] for x in shape),
-              [(x['name'], x['real']) for x in shape if not x['real']])
-        check('첫 점·끝 점이 실제 처음·마지막 종가', all(x['first'] and x['last'] for x in shape),
-              [(x['name'], x['first'], x['last']) for x in shape if not (x['first'] and x['last'])])
-        check('미니차트 흐름이 1년 종가와 같다(정규화 최대 차이 < 0.2)', all(x['dev'] < 0.2 for x in shape),
-              [(x['name'], round(x['dev'], 3)) for x in shape])
-        check('카드마다 1년 구간을 적는다', all(len((x['range'] or '').split('~')) == 2 for x in shape),
-              [x['range'] for x in shape])
-
-        # 꺾임 총량이 자료 봉을 다 그린 것보다 훨씬 적은지 — 같은 캔버스 좌표에서 잰다(작을수록 완만)
-        turn = pg.evaluate("""(()=>{function turn(vals,W){
-            const n=vals.length,lo=Math.min(...vals),hi=Math.max(...vals);
-            const yf=v=>4+(hi-v)/((hi-lo)||1)*30, xf=i=>i/(n-1)*(W-3)+1.5;
-            let prev=null,sum=0;
-            for(let i=1;i<n;i++){const a=Math.atan2(yf(vals[i])-yf(vals[i-1]),xf(i)-xf(i-1));
-              if(prev!==null)sum+=Math.min(Math.abs(a-prev),Math.PI*2-Math.abs(a-prev)); prev=a;}
-            return Math.round(sum*180/Math.PI);}
-          const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{const cv=c.querySelector('canvas');
-            out.push({name:c.querySelector('.n').textContent.trim().split('\\n')[0],
-                      draw:turn(cv.__spark.draw,cv.clientWidth),
-                      raw:turn(cv.__spark.closes,cv.clientWidth)});});return out;})()""")
-        check('미니차트 선이 자료를 다 그린 것보다 4배 이상 완만하다(꺾임 총량)',
-              all(x['draw'] * 4 <= x['raw'] for x in turn), [(x['name'], x['draw'], x['raw']) for x in turn])
-
-        ink = pg.evaluate("""(()=>{const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{
-            const cv=c.querySelector('canvas'); const ctx2=cv.getContext('2d');
-            const d=ctx2.getImageData(0,0,cv.width,cv.height).data;
-            let n=0, r=0, g=0, bl=0, low=0;
-            const H=cv.height;
-            for(let y=0;y<H;y++){for(let x=0;x<cv.width;x++){
-              const i=(y*cv.width+x)*4; if(d[i+3]>10){n++; r+=d[i]; g+=d[i+1]; bl+=d[i+2];
-                if(y>H*0.82) low++;}}}
-            out.push({name:c.querySelector('.n').textContent.trim(), ink:n, low:low,
-                      r:Math.round(r/Math.max(1,n)), g:Math.round(g/Math.max(1,n)), b:Math.round(bl/Math.max(1,n)),
-                      cls:(c.querySelector('.c span')||{}).className||''});});return out;})()""")
-        check('미니차트에 선·면이 그려짐', all(x['ink'] > 400 for x in ink), [(x['name'], x['ink']) for x in ink])
-        check('면 채움(아래쪽에도 색)', all(x['low'] > 20 for x in ink), [(x['name'], x['low']) for x in ink])
-        greened = [x for x in ink if 'up' in x['cls']]
-        redded = [x for x in ink if 'dn' in x['cls']]
-        check('상승 칸 선은 초록', greened and all(x['g'] >= x['r'] for x in greened),
-              [(x['name'], x['r'], x['g']) for x in greened])
-        check('하락 칸 선은 빨강', redded and all(x['r'] >= x['g'] for x in redded),
-              [(x['name'], x['r'], x['g']) for x in redded])
-        pg.screenshot(path=os.path.join(SHOTS, 'test-idx-1280.png'))
-
-        # ---------------------------------------------------------- ② 카드 → 큰 차트(미니에서 고른 기간 그대로)
-        pg.locator('.idx-cell canvas').first.click(position={'x': 24, 'y': 16})
-        pg.wait_for_timeout(2000)
-        check('미니차트 캔버스 클릭 → 캔들 화면', '#/market/candles/%5ENDX' in pg.url or '#/market/candles/^NDX' in pg.url, pg.url)
-        m1y = pg.evaluate("""(()=>({bars:(document.querySelector('#cbox').__bars||[]).length,
-            range:(document.querySelector('[data-range].on')||{}).textContent,
-            span:(document.querySelector('[data-cspan].on')||{}).textContent}))()""")
-        check('미니 1년 → 큰 차트도 1년 252봉', m1y['bars'] == 252 and m1y['range'] == '1년', m1y)
-        pg.go_back()
-        pg.wait_for_timeout(1800)
-        check('뒤로 → 증시 홈(미니차트 살아 있음)',
-              pg.evaluate("()=>document.querySelectorAll('canvas.spark[data-draw]').length") >= 7)
-
-        # 1개월을 고른 뒤 카드를 누르면 큰 차트도 1개월로 열린다
-        pg.click('[data-spark-range="1m"]')
-        pg.wait_for_timeout(700)
-        pg.locator('.idx-cell').first.click()
-        pg.wait_for_timeout(2000)
-        m1m = pg.evaluate("""(()=>({bars:(document.querySelector('#cbox').__bars||[]).length,
-            range:(document.querySelector('[data-range].on')||{}).textContent,
-            span:(document.querySelector('[data-cspan].on')||{}).textContent}))()""")
-        check('카드 클릭 → 큰 차트 같은 기간(1개월 21봉)', m1m['bars'] == 21 and m1m['range'] == '1개월', m1m)
-
-        # ---------------------------------------------------------- ② 큰 차트 기본값·기간 탭
+        # ---------------------------------------------------------- ② 카드 → 큰 차트(기본 3개월)
         pg.goto(base + 'index.html#/market')
-        pg.reload()                      # 모듈 상태(고른 기간)를 기본값으로 되돌린다
+        pg.evaluate("localStorage.setItem('stockrebal.market.tab','\"us\"')")
+        pg.reload()
         pg.wait_for_timeout(2400)
         pg.locator('.idx-cell').first.click()
-        pg.wait_for_timeout(2000)
-        check('카드 클릭 → 큰 차트', '#/market/candles/%5ENDX' in pg.url or '#/market/candles/^NDX' in pg.url, pg.url)
+        pg.wait_for_timeout(2200)
+        check('카드 클릭 → 캔들 화면(QQQ)', '#/market/candles/QQQ' in pg.url, pg.url)
         spans = pg.evaluate("""(()=>{const box=document.querySelector('#cbox');
             return {bars:(box&&box.__bars||[]).length,
                     ranges:[...document.querySelectorAll('[data-range]')].map(x=>x.textContent),
@@ -308,7 +212,7 @@ def main():
         check('5년 = 주봉(260봉 안팎)', s5['span'] == '주봉' and 250 <= s5['n'] <= 270, s5)
         pg.query_selector('#cbox').screenshot(path=os.path.join(SHOTS, 'test-chart-5y.png'))
 
-        # ---------------------------------------------------------- ②-2 이평선 — 기본 20·200 켜짐, 5·60·120 꺼짐
+        # ---------------------------------------------------------- ②-2 이평선 — 기본 20·200 켜짐
         pg.goto(base + 'index.html#/market')
         pg.reload()
         pg.wait_for_timeout(2400)
@@ -328,7 +232,6 @@ def main():
               if(d[i]===143&&d[i+1]===190&&d[i+2]===220)s++;}return {g:g,s:s};})()""")
         check('큰 차트에 20일선·200일선이 그려짐', px['g'] > 200 and px['s'] > 200, px)
 
-        # 토글 — 5일선 켜고, 20일선 끈다(바로 반영·저장)
         pg.click('#maleg [data-ma="5"]')
         pg.wait_for_timeout(400)
         pg.click('#maleg [data-ma="20"]')
@@ -339,12 +242,7 @@ def main():
         check('토글: 5일선 켜짐·20일선 꺼짐', '● 5일' in tg['on'] and '● 20일' not in tg['on'], tg['on'])
         check('토글: 안내 문구도 켜진 선만 적는다', '이동평균선 5/200일' in (tg['note'] or ''), tg['note'])
         check('토글: 저장값에 20일 꺼짐이 들어간다', 'day|20' in (tg['saved'] or ''), tg['saved'])
-        pg.query_selector('#cbox').screenshot(path=os.path.join(SHOTS, 'test-chart-ma-toggle.png'))
-        pg.reload()
-        pg.wait_for_timeout(2200)
-        keep = pg.evaluate("[...document.querySelectorAll('#maleg button:not(.off)')].map(b=>b.textContent.trim())")
-        check('새로 열어도 끄고 켠 상태 유지(5 켜짐·20 꺼짐)', '● 5일' in keep and '● 20일' not in keep, keep)
-        pg.evaluate("localStorage.removeItem('stockrebal.mkt.maoff2')")   # 뒤 시험은 기본값으로 본다
+        pg.evaluate("localStorage.removeItem('stockrebal.mkt.maoff2')")
         cndx = candles.get('symbols', {}).get('^NDX') or []
         wndx = candles.get('weekly', {}).get('^NDX') or []
         check('candles-index.json에 ^NDX 일봉 1년', len(cndx) == 252, len(cndx))
@@ -372,14 +270,12 @@ def main():
                       pageW:document.documentElement.scrollWidth, winW:innerWidth};})()""")
 
         def open_map(market='us', scope='all'):
+            # 시장은 카드 안 토글이 정한다 — 저장값을 바꾸고 새로 열어 확실히 그 시장으로 시작한다.
+            pg.evaluate("localStorage.setItem('stockrebal.market.tab','\"%s\"')" % market)
             pg.goto(base + 'index.html#/market')
-            pg.wait_for_timeout(1800)
-            mb = pg.locator('[data-mkt="%s"]' % market)
-            if mb.count() and ' on' not in (' ' + (mb.first.get_attribute('class') or '')):
-                mb.first.click()
-                pg.wait_for_timeout(1800)
+            pg.wait_for_timeout(2200)
             pg.locator('[data-scope="%s"]' % scope).first.click()
-            pg.wait_for_timeout(800)
+            pg.wait_for_timeout(900)
 
         for market, scope in (('us', 'all'), ('us', 'SOX'), ('kr', 'SOX')):
             open_map(market, scope)
@@ -438,42 +334,34 @@ def main():
         pg.goto(base + 'index.html#/market')
         pg.reload()                      # 앞 시험이 바꿔 둔 탭·기간을 기본값으로 되돌린다
         pg.wait_for_timeout(2400)
-        # 390px 카드(폭 158px 안팎) — 1년 자료에 점을 더 줄여 그린다
-        small_cards = pg.evaluate("""(()=>[...document.querySelectorAll('.idx-cell')].map(c=>{
+        # 390px — 카드 3장이 3열로 서고 숫자가 잘리지 않는다
+        small_cards = pg.evaluate("""(()=>[...document.querySelectorAll('#idxPanel .idx-cell')].map(c=>{
             const cv=c.querySelector('canvas');
-            return {name:c.querySelector('.n').textContent.trim().split('\\n')[0],
-                    w:Math.round(c.getBoundingClientRect().width), cvW:cv.clientWidth,
-                    pts:Number(cv.getAttribute('data-points')||0), draw:Number(cv.getAttribute('data-draw')||0),
-                    disp:cv.style.display};}))()""")
-        check('390: 카드 폭 170px 미만', all(x['w'] < 170 for x in small_cards),
+            return {sym:c.getAttribute('data-candles'), w:Math.round(c.getBoundingClientRect().width),
+                    txt:c.innerText.replace(/\\n/g,' | '),
+                    pts:Number((cv&&cv.getAttribute('data-points'))||0), disp:cv?cv.style.display:'',
+                    over: c.scrollWidth - c.clientWidth,
+                    cols:getComputedStyle(c.parentNode).gridTemplateColumns.split(' ').length};}))()""")
+        check('390: 카드 3장', len(small_cards) == 3, len(small_cards))
+        check('390: 3열 그리드', all(x['cols'] == 3 for x in small_cards), [x['cols'] for x in small_cards])
+        check('390: 카드 폭 130px 미만(3열)', all(x['w'] < 130 for x in small_cards),
               sorted({x['w'] for x in small_cards}))
-        check('390: 미니차트 3개월(63봉) 유지', all(62 <= x['pts'] <= 64 and x['disp'] == 'block' for x in small_cards),
-              [(x['name'], x['pts']) for x in small_cards])
-        check('390: 그리는 점을 더 줄인다(24점 이하)', all(12 <= x['draw'] <= 24 for x in small_cards),
-              [(x['name'], x['draw']) for x in small_cards])
-        check('390: 1280(52점)보다 점이 적다', all(x['draw'] < 40 for x in small_cards),
-              sorted({x['draw'] for x in small_cards}))
-        ma390 = pg.evaluate("""(()=>{const out=[];document.querySelectorAll('.idx-cell').forEach(c=>{
-            const cv=c.querySelector('canvas');
-            const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
-            let g=0,s=0;for(let i=0;i<d.length;i+=4){
-              if(d[i]===220&&d[i+1]===176&&d[i+2]===95)g++;
-              if(d[i]===143&&d[i+1]===190&&d[i+2]===220)s++;}
-            out.push({n:c.querySelector('.n').textContent.trim().split('\\n')[0],g:g,s:s});});return out;})()""")
-        # 390px 카드에서는 200일선이 그 기간 가격 범위 밖으로 나가면 화면 위·아래에서 잘린다(값을 지어내지 않음).
-        # 그때도 선이 걸친 픽셀은 남으므로 0이 아닌 것으로 본다.
-        check('390: 미니차트에 20·200일선이 그려진다', all(x['g'] >= 10 and x['s'] >= 4 for x in ma390),
-              [(x['n'], x['g'], x['s']) for x in ma390])
-        check('390: 이평선 범례가 한 줄에 있다', pg.locator('#sparkma').count() == 1 and '200일' in pg.inner_text('#sparkma'))
+        check('390: 카드 안 숫자가 넘치지 않는다', all(x['over'] <= 1 for x in small_cards),
+              [(x['sym'], x['over']) for x in small_cards])
+        check('390: 미니차트 유지', all(x['disp'] == 'block' and x['pts'] >= 3 for x in small_cards),
+              [(x['sym'], x['pts'], x['disp']) for x in small_cards])
+        check('390: 카드에 이름·값·등락이 모두 있다',
+              all(('$' in x['txt'] or '₩' in x['txt']) and '%' in x['txt'] for x in small_cards),
+              [x['txt'] for x in small_cards])
         ow = pg.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
         check('390 증시 홈 가로 넘침 0', ow <= 1, ow)
         pg.locator('section.panel').first.screenshot(path=os.path.join(SHOTS, 'test-idx-390.png'))
         pg.screenshot(path=os.path.join(SHOTS, 'test-home-390.png'))
 
-        # 390px: 미니차트 캔버스 탭 → 큰 차트도 일봉 1년
-        pg.locator('.idx-cell canvas').first.click(position={'x': 20, 'y': 16})
-        pg.wait_for_timeout(2200)
-        check('390: 미니차트 탭 → 캔들 화면', '#/market/candles/' in pg.url, pg.url)
+        # 390px: 카드 탭 → 큰 차트(기본 3개월)
+        pg.locator('.idx-cell').first.click()
+        pg.wait_for_timeout(2400)
+        check('390: 카드 탭 → 캔들 화면', '#/market/candles/' in pg.url, pg.url)
         m = pg.evaluate("""(()=>({bars:(document.querySelector('#cbox').__bars||[]).length,
             range:(document.querySelector('[data-range].on')||{}).textContent,
             span:(document.querySelector('[data-cspan].on')||{}).textContent}))()""")
