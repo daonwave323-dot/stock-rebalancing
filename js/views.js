@@ -266,6 +266,7 @@
 
   /* ------------------------------------------------------------ 펀치카드 · 평생 20번의 기회
    * 리밸런싱 탭 맨 위에 둔다(2026-12-05 무아 님 — 매수·매도 집행이 실제로 일어나는 화면).
+  * 제목은 무아 님이 준 문구 그대로 LIFE PUNCH CARD · LIMITED MAJOR DECISIONS IN LIFE.
    * · 칸 수는 매매일지에서 매번 다시 센다. 별도 카운터를 저장하지 않는다.
    * · '매수'이면서 원칙 체크를 모두 통과한 기록만 한 칸. 매도·원칙 미통과 기록은 세지 않는다.
    *   (principles.pass 는 checked === total && total > 0 일 때만 true 다)
@@ -290,7 +291,9 @@
       cells += '<span class="pu-cell' + (on ? ' on' : '') + '"><i>' + (on ? '✓' : (i + 1)) + '</i></span>';
     }
     return '<article class="panel reb-punch' + (full ? ' full' : '') + '">' +
-      '<div class="reb-punch-h"><h2>평생 20번의 기회</h2>' +
+      '<div class="reb-punch-h">' +
+        '<div class="pu-ttl"><h2>LIFE PUNCH CARD</h2>' +
+          '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
         '<span class="badge ' + (full ? 'red' : 'good') + '">남은 기회 ' + left + '/' + PUNCH_MAX + '</span>' +
         '<span class="spacer"></span><span class="note">워런 버핏의 펀치카드</span></div>' +
       '<div class="pu-grid" role="img" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '">' + cells + '</div>' +

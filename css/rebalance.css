@@ -264,7 +264,9 @@ table.jtbl{min-width:1080px;table-layout:auto}
    색은 기존 변수와 badge.good 톤만 쓴다(새 색을 정의하지 않는다). */
 .reb-punch{padding-bottom:14px}
 .reb-punch .reb-punch-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.reb-punch .reb-punch-h h2{margin:0;font-size:16px;letter-spacing:-.2px}
+.reb-punch .reb-punch-h .pu-ttl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.reb-punch .reb-punch-h h2{margin:0;font-size:16px;font-weight:800;letter-spacing:.08em;line-height:1.2}
+.reb-punch .reb-punch-h .pu-sub{font-size:9.5px;letter-spacing:.14em;color:var(--dim);line-height:1.2}
 .reb-punch .reb-punch-h .note{margin:0;font-size:11.5px}
 .pu-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
 .pu-cell{display:flex;align-items:center;justify-content:center;height:32px;border-radius:9px;
@@ -280,7 +282,9 @@ table.jtbl{min-width:1080px;table-layout:auto}
   .pu-cell{height:30px;border-radius:8px}
 }
 @media (max-width:560px){
-  .reb-punch .reb-punch-h{gap:6px;margin-bottom:10px}
+  .reb-punch .reb-punch-h{gap:6px;margin-bottom:10px;align-items:flex-start}
+  .reb-punch .reb-punch-h h2{font-size:15px;letter-spacing:.06em}
+  .reb-punch .reb-punch-h .pu-sub{font-size:9px;letter-spacing:.1em}
   .reb-punch .reb-punch-h .note{display:none}
   .pu-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   .pu-cell{height:34px;font-size:11.5px}
