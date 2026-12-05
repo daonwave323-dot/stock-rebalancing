@@ -264,9 +264,9 @@
   }
   function journal() { return S.get(JOURNAL_KEY, []); }
 
-  /* ------------------------------------------------------------ 펀치카드 · 평생 20번의 기회
-   * 리밸런싱 탭 맨 위에 둔다(2026-12-05 무아 님 — 매수·매도 집행이 실제로 일어나는 화면).
-  * 제목은 무아 님이 준 문구 그대로 LIFE PUNCH CARD · LIMITED MAJOR DECISIONS IN LIFE.
+  /* ------------------------------------------------------------ LIFE PUNCH CARD · 평생 20번의 기회
+   * 기록 탭 맨 위(2026-12-05 무아 님 — 기록을 쓰면서 판단하는 그 자리).
+   * 제목은 무아 님이 준 문구 그대로 LIFE PUNCH CARD · LIMITED MAJOR DECISIONS IN LIFE.
    * · 칸 수는 매매일지에서 매번 다시 센다. 별도 카운터를 저장하지 않는다.
    * · '매수'이면서 원칙 체크를 모두 통과한 기록만 한 칸. 매도·원칙 미통과 기록은 세지 않는다.
    *   (principles.pass 는 checked === total && total > 0 일 때만 true 다)
@@ -297,20 +297,27 @@
   function punchHtml() {
     if (!journal().length) return '';
     var buys = punchBuys(), used = buys.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
+    /* 원칙 id → 이름. 기록당 체크한 원칙 이름을 팝업에 그대로 적는다(지운 원칙은 빠진다). */
+    var prName = {};
+    principles().forEach(function (p) { prName[p.id] = p.text; });
     var cells = '';
     for (var i = 0; i < PUNCH_MAX; i++) {
       if (i < used) {
-        var d = String(buys[i].date || ''), dd = punchDay(buys[i]);
-        cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buys[i].id || '')) + '"' +
-          ' title="' + esc((d ? F.day(d) + ' ' : '') + '매수 · 원칙 통과 · 기록 보기') + '" aria-label="' +
-          esc((d ? F.day(d) + ' ' : '') + '매수 기록 보기') + ' (칸 ' + (i + 1) + ')">' +
+        var buy = buys[i], d = String(buy.date || ''), dd = punchDay(buy),
+          ids = (buy.principles && buy.principles.checkedList) || [],
+          names = ids.map(function (pid) { return prName[pid]; }).filter(Boolean);
+        cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buy.id || '')) + '"' +
+          ' data-pu-day="' + esc(d ? F.day(d) : '') + '"' +
+          ' data-pu-pr="' + esc(names.join('|')) + '"' +
+          ' title="' + esc((d ? F.day(d) + ' ' : '') + '매수 · 원칙 통과') + '" aria-label="' +
+          esc((d ? F.day(d) + ' ' : '') + '매수 기록 · 칸 ' + (i + 1)) + '">' +
           '<i>' + (i + 1) + '</i>' + (dd ? '<em>' + dd + '</em>' : '') + '</button>';
       } else {
         cells += '<span class="pu-cell" aria-hidden="true"></span>';
       }
     }
-    return '<article class="panel reb-punch' + (full ? ' full' : '') + '">' +
-      '<div class="reb-punch-h">' +
+    return '<article class="panel punch-card' + (full ? ' full' : '') + '">' +
+      '<div class="punch-card-h">' +
         '<div class="pu-ttl"><h2>LIFE PUNCH CARD</h2>' +
           '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
         '<span class="badge ' + (full ? 'red' : 'good') + '">남은 기회 ' + left + '/' + PUNCH_MAX + '</span>' +
@@ -321,6 +328,106 @@
         : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
       '</article>';
   }
+  /* 펀치카드 팝업 — 뚫린 칸의 판단 내역(매수일·체크한 원칙·기록 열기).
+     데스크탑은 마우스를 올리면 뜽고 칸을 누르면 기록으로 간다. 손가락 기기는 탭하면 팝업부터 뜽고,
+     팝업 안의 '기록 열기'를 누를 때 옮긴다(탭 한 번에 바로 옮기지 않는다). 금액·수량·종목명은 적지 않는다. */
+  function bindPunchTip(view) {
+    var card = view.querySelector('.punch-card');
+    if (!card) return;
+    var tip = document.createElement('div');
+    tip.className = 'pu-tip';
+    tip.hidden = true;
+    card.appendChild(tip);
+    var cur = null;
+    var touch = false;
+    try { touch = !!(w.matchMedia && w.matchMedia('(hover: none)').matches); } catch (e) { touch = false; }
+
+    function hide() { tip.hidden = true; cur = null; }
+
+    function place(cell) {
+      var cw = card.clientWidth;
+      var cr = card.getBoundingClientRect(), r = cell.getBoundingClientRect();
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      var left = (r.left - cr.left) + r.width / 2 - tw / 2;
+      left = Math.max(8, Math.min(left, cw - tw - 8));
+      var top = (r.top - cr.top) - th - 8, up = top >= 4;
+      if (!up) top = (r.bottom - cr.top) + 8;
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+      tip.setAttribute('data-side', up ? 'up' : 'down');
+    }
+
+    function fill(cell) {
+      var day = cell.getAttribute('data-pu-day') || '';
+      var id = cell.getAttribute('data-pu-jid') || '';
+      var prs = String(cell.getAttribute('data-pu-pr') || '').split('|').filter(Boolean);
+      tip.innerHTML =
+        '<div class="pu-tip-d"><b>' + esc(day || '날짜 없음') + '</b> 매수 · 원칙 통과</div>' +
+        (prs.length
+          ? '<ul class="pu-tip-pr">' + prs.map(function (t) { return '<li>✓ ' + esc(t) + '</li>'; }).join('') + '</ul>'
+          : '<div class="pu-tip-empty">체크한 원칙 이름이 남아 있지 않습니다.</div>') +
+        '<button type="button" class="pu-tip-open" data-pu-open="' + esc(id) + '">기록 열기 →</button>';
+      tip.hidden = false;
+      place(cell);
+    }
+
+    /* 그 기록 줄로 — 같은 화면 안에서 강조·스크롤한다. */
+    function openRecord(id) {
+      if (!id) return;
+      var jump = view.querySelector('[data-vjump="' + id + '"]');
+      var row = jump ? jump.closest('tr') : null;
+      if (!row && journalOnlyBad) {          /* '원칙 위반 보기' 중이면 통과 기록이 목록에 없다 — 필터를 푼다 */
+        journalOnlyBad = false;
+        journalFocus = id;
+        V.journal(liveView());
+        return;
+      }
+      if (!row) { toast('그 기록을 목록에서 찾지 못했습니다.'); return; }
+      var prev = view.querySelector('tr.focus');
+      if (prev) prev.classList.remove('focus');
+      row.classList.add('focus');
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+
+    card.addEventListener('mouseover', function (e) {
+      if (touch) return;
+      var cell = e.target.closest ? e.target.closest('[data-pu-jid]') : null;
+      if (!cell || cell === cur) return;
+      cur = cell;
+      fill(cell);
+    });
+    card.addEventListener('mouseout', function (e) {
+      if (touch) return;
+      var cell = e.target.closest ? e.target.closest('[data-pu-jid]') : null;
+      if (!cell) return;
+      var to = e.relatedTarget;
+      if (to && (tip.contains(to) || cell.contains(to))) return;
+      hide();
+    });
+    card.addEventListener('focusin', function (e) {
+      var cell = e.target.closest ? e.target.closest('[data-pu-jid]') : null;
+      if (cell) { cur = cell; fill(cell); }
+    });
+    card.addEventListener('focusout', function (e) {
+      var to = e.relatedTarget;
+      if (to && tip.contains(to)) return;
+      if (e.target.closest && e.target.closest('[data-pu-jid]')) hide();
+    });
+    card.addEventListener('click', function (e) {
+      var openBtn = e.target.closest ? e.target.closest('[data-pu-open]') : null;
+      if (openBtn) { var oid = openBtn.getAttribute('data-pu-open'); hide(); openRecord(oid); return; }
+      var cell = e.target.closest ? e.target.closest('[data-pu-jid]') : null;
+      if (!cell) { if (!tip.hidden && !tip.contains(e.target)) hide(); return; }
+      if (touch) {
+        if (cur === cell && !tip.hidden) { hide(); return; }
+        cur = cell;
+        fill(cell);
+        return;                        /* 손가락: 첫 탭은 팝업만 */
+      }
+      openRecord(cell.getAttribute('data-pu-jid'));
+    });
+  }
+
   function verifyList() { return S.get(VERIFY_KEY, []); }
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -2049,8 +2156,6 @@
         '<h1>리밸런싱</h1>' +
         '<p>미국장은 <b>달러</b>, 국장은 <b>원</b>으로 따로 계산합니다. 목표 비중만 정하면 지금 비중과의 차이, 사고팔 금액·주수를 계산합니다.</p></section>' +
 
-      punchHtml() +
-
       '<div class="panel tight reb-head">' +
         '<div class="mkt-tabs reb-tabs" role="tablist" aria-label="시장">' +
           '<button class="tab' + (market === 'us' ? ' on' : '') + '" data-rebmkt="us" type="button" role="tab" aria-selected="' + (market === 'us') + '">미국장 · 달러($)</button>' +
@@ -3470,15 +3575,6 @@
     });
 
     bindRebLive();
-
-    /* 뚫린 칸 → 그 매수 기록으로. 기존 기록 탭을 그대로 쓰고 그 줄을 강조해 연다(새 화면·새 저장값 없음). */
-    on(view, 'click', '[data-pu-jid]', function (e, t) {
-      var id = t.getAttribute('data-pu-jid');
-      if (!id) return;
-      journalFocus = id;
-      location.hash = '#/journal';
-    });
-
     paint();
   };
 
@@ -3727,6 +3823,8 @@
         '<h1>기록</h1>' +
         '<p>한 줄 = 거래 한 번. 여기 적은 것만으로 보유 수량·평단과 리밸런싱 숫자가 함께 바뀝니다. ' +
           '산 날의 점수·낙폭과 원칙 체크가 함께 남고, 아래 <b>검증 기록</b>에서 그 매매의 닮은 날과 30거래일 뒤 채점으로 이어집니다.</p></section>' +
+
+      punchHtml() +
 
       /* 상단 요약 수치 줄 */
       '<div class="panel tight j-strip">' +
@@ -3979,7 +4077,10 @@
       });
     });
 
-    /* 다른 화면(펀치카드 칸·검증)에서 넘어온 기록 — 그 줄로 스크롤해 보여 준다(줄은 .focus 로 이미 강조된다). */
+    /* 펀치카드 팝업·이동 — 판단 내역 팝업과 그 기록으로의 이동을 한 벌로 묶는다. */
+    bindPunchTip(view);
+
+    /* 다른 화면(검증)에서 넘어온 기록 — 그 줄로 스크롤해 보여 준다(줄은 .focus 로 이미 강조된다). */
     var focusRow = view.querySelector('tr.focus');
     if (focusRow) setTimeout(function () {
       if (document.body.contains(focusRow)) focusRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
