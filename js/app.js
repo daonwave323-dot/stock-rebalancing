@@ -130,9 +130,21 @@
   }
 
   var rzTimer = null;
+  /* 입력칸에 포커스가 있는 동안(모바일 키보드가 올라온 순간 포함)에는 다시 그리지 않는다 —
+     다시 그리면 input DOM 이 갈아 끼워져 포커스와 키보드가 사라진다(2026-12-05 지적). */
+  function editingInView() {
+    var a = document.activeElement;
+    var v = document.getElementById('view');
+    if (!a || !v || !v.contains(a)) return false;
+    var tag = String(a.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || a.isContentEditable === true;
+  }
   w.addEventListener('resize', function () {
     clearTimeout(rzTimer);
-    rzTimer = setTimeout(function () { if (Data.ready) render(false); }, 220);
+    rzTimer = setTimeout(function () {
+      if (!Data.ready || editingInView()) return;
+      render(false);
+    }, 220);
   });
 
   function boot() {

@@ -129,6 +129,17 @@
     });
   }
 
+  /* 입력 중인가 — 모바일에서 키보드가 올라오면 resize 가 오고, 그때 화면을 다시 그리면
+     입력칸(input)이 통째로 갈아 끼워져 포커스가 날아가고 키보드가 접힌다(2026-12-05 지적).
+     자동 갱신은 입력 중이면 건너뛰고, 입력이 끝난 뒤 다음 차례에 반영한다. */
+  function typingInView() {
+    var a = document.activeElement;
+    var v = document.getElementById('view');
+    if (!a || !v || !v.contains(a)) return false;
+    var tag = String(a.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || a.isContentEditable === true;
+  }
+
   function stopTimer() {
     if (st.timer) { clearInterval(st.timer); st.timer = null; }
   }
@@ -277,7 +288,9 @@
        단, 담아 둔 종목이 없으면 표에 채울 칸도 없으니 큰 봉 파일(3MB)을 받지 않는다(첫 화면 전송량). */
     var needBars = heldRows.length > 0 || watch.length > 0;
     if (needBars && !Mkt.candles && Mkt.loadCandles) {
-      Mkt.loadCandles().then(function () { if (st.market === market) home(view); }).catch(function () {});
+      Mkt.loadCandles().then(function () {
+        if (st.market === market && !typingInView()) home(view);
+      }).catch(function () {});
     }
     function barsOf(sym, weekly) {
       var c = Mkt.candles;
@@ -1921,8 +1934,9 @@
     stopTimer();
     st.timer = setInterval(function () {
       if (!document.getElementById('view') || location.hash.indexOf('#/market') !== 0) { stopTimer(); return; }
+      if (typingInView()) return;                 /* 종목 입력 중에는 다시 그리지 않는다 */
       Mkt.refreshLive().then(function (js) {
-        if (!js) return;
+        if (!js || typingInView()) return;
         var at = js.updatedAt ? Date.parse(js.updatedAt) : 0;
         if (at && at !== st.lastLive) {
           st.lastLive = at;

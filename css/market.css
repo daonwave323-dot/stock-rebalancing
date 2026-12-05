@@ -479,3 +479,10 @@ table.mkt.lst .heart svg{width:18px;height:18px}
   .idx-cell .c{font-size:10px;letter-spacing:-.2px}
   .idx-panel{padding:14px 12px 12px}
 }
+
+/* 종목 입력칸 — 모바일에서 글자가 16px 미만이면 iOS 가 화면을 확대하며 포커스가 흔들린다.
+   좁은 화면에서는 16px 로 올려 자동 확대를 막는다(2026-12-05). */
+@media (max-width:680px){
+  .wadd input{font-size:16px;padding:11px 12px}
+  .wadd input::placeholder{font-size:14px}
+}

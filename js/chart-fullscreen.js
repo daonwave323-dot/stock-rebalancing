@@ -602,7 +602,9 @@
       var pe = pos(ev);
       S.erasing = true;
       try { D.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
-      eraseAt(pe[0] * (S.mw || 0), pe[1] * (S.mh || 0));
+      if (!eraseAt(pe[0] * (S.mw || 0), pe[1] * (S.mh || 0))) {
+        tip('그 자리에 지울 것이 없습니다 — 그린 획·번호·글자 위를 누르세요');
+      }
       return;
     }
     if (S.tool === 'number') {
