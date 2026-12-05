@@ -392,3 +392,8 @@ body:has(.inst-bar) .install-btn{display:none}
 .mp-banner:hover{text-decoration:none;border-color:var(--line2);transform:translateY(-1px)}
 .mp-banner:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 @media (max-width:680px){ .mp-banner{margin-top:12px;border-radius:12px} }
+
+/* 폼 칸이 좁은 칸에 갇혔을 때 input 이 칸 밖으로 넘치지 않게 (2026-12-05, 태블릿 768px 기록 화면) */
+.form-grid{min-width:0}
+.form-grid > .field{min-width:0}
+.field input,.field select,.field textarea{min-width:0;max-width:100%}
