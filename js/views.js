@@ -263,6 +263,64 @@
     return p;
   }
   function journal() { return S.get(JOURNAL_KEY, []); }
+
+  /* ------------------------------------------------------------ 펀치카드 · 평생 20번의 기회
+   * 리밸런싱 탭 맨 위에 둔다(2026-12-05 무아 님 — 매수·매도 집행이 실제로 일어나는 화면).
+  * 제목은 무아 님이 준 문구 그대로 LIFE PUNCH CARD · LIMITED MAJOR DECISIONS IN LIFE.
+   * · 칸 수는 매매일지에서 매번 다시 센다. 별도 카운터를 저장하지 않는다.
+   * · '매수'이면서 원칙 체크를 모두 통과한 기록만 한 칸. 매도·원칙 미통과 기록은 세지 않는다.
+   *   (principles.pass 는 checked === total && total > 0 일 때만 true 다)
+   * · 기록이 하나도 없으면 카드를 그리지 않는다 — 공개 방문자에게 빈 카드가 남지 않게.
+   * · 기록을 지우거나 고치면 저장된 값이 없으니 다음에 이 화면을 그릴 때 그대로 줄어든다.
+   * · 매매 금액·수량·종목명은 적지 않는다. 칸과 남은 기회만 보인다.
+   */
+  var PUNCH_MAX = 20;
+  /* 펀치 하나하나가 어느 기록인가 — 매수한 순서(날짜 오래된 것부터, 같은 날은 적은 순서)대로.
+     그래서 N번 칸을 누르면 N번째 원칙 통과 매수 기록으로 간다. 기록을 지우거나 고치면 다시 매겨진다. */
+  function punchBuys() {
+    var out = [];
+    journal().forEach(function (r, i) {
+      if (r && r.side === '매수' && r.principles && r.principles.pass === true) out.push({ r: r, i: i });
+    });
+    out.sort(function (a, b) {
+      var da = String(a.r.date || ''), db = String(b.r.date || '');
+      if (da !== db) return da < db ? -1 : 1;
+      return a.i - b.i;
+    });
+    return out.map(function (x) { return x.r; }).slice(0, PUNCH_MAX);
+  }
+  /* 기록의 매수일 — 칸에 그대로 쓴다(MM.DD). 새로 저장하지 않고 그날 기록의 날짜를 읽기만 한다. */
+  function punchDay(r) {
+    var d = String((r && r.date) || '');
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(5).replace('-', '.') : '';
+  }
+  function punchHtml() {
+    if (!journal().length) return '';
+    var buys = punchBuys(), used = buys.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
+    var cells = '';
+    for (var i = 0; i < PUNCH_MAX; i++) {
+      if (i < used) {
+        var d = String(buys[i].date || ''), dd = punchDay(buys[i]);
+        cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buys[i].id || '')) + '"' +
+          ' title="' + esc((d ? F.day(d) + ' ' : '') + '매수 · 원칙 통과 · 기록 보기') + '" aria-label="' +
+          esc((d ? F.day(d) + ' ' : '') + '매수 기록 보기') + ' (칸 ' + (i + 1) + ')">' +
+          '<i>' + (i + 1) + '</i>' + (dd ? '<em>' + dd + '</em>' : '') + '</button>';
+      } else {
+        cells += '<span class="pu-cell" aria-hidden="true"></span>';
+      }
+    }
+    return '<article class="panel reb-punch' + (full ? ' full' : '') + '">' +
+      '<div class="reb-punch-h">' +
+        '<div class="pu-ttl"><h2>LIFE PUNCH CARD</h2>' +
+          '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
+        '<span class="badge ' + (full ? 'red' : 'good') + '">남은 기회 ' + left + '/' + PUNCH_MAX + '</span>' +
+        '<span class="spacer"></span><span class="note">워런 버핏의 펀치카드</span></div>' +
+      '<div class="pu-grid" role="group" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '">' + cells + '</div>' +
+      '<p class="pu-note">' + (full
+        ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>.'
+        : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
+      '</article>';
+  }
   function verifyList() { return S.get(VERIFY_KEY, []); }
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -1991,6 +2049,8 @@
         '<h1>리밸런싱</h1>' +
         '<p>미국장은 <b>달러</b>, 국장은 <b>원</b>으로 따로 계산합니다. 목표 비중만 정하면 지금 비중과의 차이, 사고팔 금액·주수를 계산합니다.</p></section>' +
 
+      punchHtml() +
+
       '<div class="panel tight reb-head">' +
         '<div class="mkt-tabs reb-tabs" role="tablist" aria-label="시장">' +
           '<button class="tab' + (market === 'us' ? ' on' : '') + '" data-rebmkt="us" type="button" role="tab" aria-selected="' + (market === 'us') + '">미국장 · 달러($)</button>' +
@@ -3410,6 +3470,15 @@
     });
 
     bindRebLive();
+
+    /* 뚫린 칸 → 그 매수 기록으로. 기존 기록 탭을 그대로 쓰고 그 줄을 강조해 연다(새 화면·새 저장값 없음). */
+    on(view, 'click', '[data-pu-jid]', function (e, t) {
+      var id = t.getAttribute('data-pu-jid');
+      if (!id) return;
+      journalFocus = id;
+      location.hash = '#/journal';
+    });
+
     paint();
   };
 
@@ -3909,6 +3978,12 @@
         toast('기록을 지웠습니다.');
       });
     });
+
+    /* 다른 화면(펀치카드 칸·검증)에서 넘어온 기록 — 그 줄로 스크롤해 보여 준다(줄은 .focus 로 이미 강조된다). */
+    var focusRow = view.querySelector('tr.focus');
+    if (focusRow) setTimeout(function () {
+      if (document.body.contains(focusRow)) focusRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 60);
   };
 
   /* ------------------------------------------------------------ 검증 기록(과거 대입) */
