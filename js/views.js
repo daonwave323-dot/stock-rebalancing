@@ -275,20 +275,39 @@
    * · 매매 금액·수량·종목명은 적지 않는다. 칸과 남은 기회만 보인다.
    */
   var PUNCH_MAX = 20;
-  function punchUsed() {
-    var n = 0;
-    journal().forEach(function (r) {
-      if (r && r.side === '매수' && r.principles && r.principles.pass === true) n++;
+  /* 펀치 하나하나가 어느 기록인가 — 매수한 순서(날짜 오래된 것부터, 같은 날은 적은 순서)대로.
+     그래서 N번 칸을 누르면 N번째 원칙 통과 매수 기록으로 간다. 기록을 지우거나 고치면 다시 매겨진다. */
+  function punchBuys() {
+    var out = [];
+    journal().forEach(function (r, i) {
+      if (r && r.side === '매수' && r.principles && r.principles.pass === true) out.push({ r: r, i: i });
     });
-    return Math.min(n, PUNCH_MAX);
+    out.sort(function (a, b) {
+      var da = String(a.r.date || ''), db = String(b.r.date || '');
+      if (da !== db) return da < db ? -1 : 1;
+      return a.i - b.i;
+    });
+    return out.map(function (x) { return x.r; }).slice(0, PUNCH_MAX);
+  }
+  /* 기록의 매수일 — 칸에 그대로 쓴다(MM.DD). 새로 저장하지 않고 그날 기록의 날짜를 읽기만 한다. */
+  function punchDay(r) {
+    var d = String((r && r.date) || '');
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(5).replace('-', '.') : '';
   }
   function punchHtml() {
     if (!journal().length) return '';
-    var used = punchUsed(), left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
+    var buys = punchBuys(), used = buys.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
     var cells = '';
     for (var i = 0; i < PUNCH_MAX; i++) {
-      var on = i < used;
-      cells += '<span class="pu-cell' + (on ? ' on' : '') + '"><i>' + (on ? '✓' : (i + 1)) + '</i></span>';
+      if (i < used) {
+        var d = String(buys[i].date || ''), dd = punchDay(buys[i]);
+        cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buys[i].id || '')) + '"' +
+          ' title="' + esc((d ? F.day(d) + ' ' : '') + '매수 · 원칙 통과 · 기록 보기') + '" aria-label="' +
+          esc((d ? F.day(d) + ' ' : '') + '매수 기록 보기') + ' (칸 ' + (i + 1) + ')">' +
+          '<i>' + (i + 1) + '</i>' + (dd ? '<em>' + dd + '</em>' : '') + '</button>';
+      } else {
+        cells += '<span class="pu-cell" aria-hidden="true"></span>';
+      }
     }
     return '<article class="panel reb-punch' + (full ? ' full' : '') + '">' +
       '<div class="reb-punch-h">' +
@@ -296,10 +315,10 @@
           '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
         '<span class="badge ' + (full ? 'red' : 'good') + '">남은 기회 ' + left + '/' + PUNCH_MAX + '</span>' +
         '<span class="spacer"></span><span class="note">워런 버핏의 펀치카드</span></div>' +
-      '<div class="pu-grid" role="img" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '">' + cells + '</div>' +
+      '<div class="pu-grid" role="group" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '">' + cells + '</div>' +
       '<p class="pu-note">' + (full
         ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>.'
-        : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다.') + '</p>' +
+        : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
       '</article>';
   }
   function verifyList() { return S.get(VERIFY_KEY, []); }
@@ -3451,6 +3470,15 @@
     });
 
     bindRebLive();
+
+    /* 뚫린 칸 → 그 매수 기록으로. 기존 기록 탭을 그대로 쓰고 그 줄을 강조해 연다(새 화면·새 저장값 없음). */
+    on(view, 'click', '[data-pu-jid]', function (e, t) {
+      var id = t.getAttribute('data-pu-jid');
+      if (!id) return;
+      journalFocus = id;
+      location.hash = '#/journal';
+    });
+
     paint();
   };
 
@@ -3950,6 +3978,12 @@
         toast('기록을 지웠습니다.');
       });
     });
+
+    /* 다른 화면(펀치카드 칸·검증)에서 넘어온 기록 — 그 줄로 스크롤해 보여 준다(줄은 .focus 로 이미 강조된다). */
+    var focusRow = view.querySelector('tr.focus');
+    if (focusRow) setTimeout(function () {
+      if (document.body.contains(focusRow)) focusRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 60);
   };
 
   /* ------------------------------------------------------------ 검증 기록(과거 대입) */
