@@ -437,7 +437,7 @@
     '#liveStrip .lv-when{color:var(--dim,#9aa5b6)}',
     /* 전광판 칩 — 폰에서도 한 줄에 2개 이상(4개 칩이 세로로 길게 쌓이던 문제, 2026-12-05).
        넓은 화면은 4열, 좁은 화면은 2열 그리드로 고정한다. 값이 길면 말줄임. */
-    '#liveStrip .lv-chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;flex:1 1 420px;min-width:0}',
+    '#liveStrip .lv-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 8px;flex:1 1 620px;min-width:0}',
     '#liveStrip .lv-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;',
     'border:1px solid var(--line2,#38404f);background:var(--panel,#1b2029);min-width:0;overflow:hidden;',
     'justify-content:flex-start;white-space:nowrap}',
@@ -445,7 +445,7 @@
     'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}',
     '#liveStrip .lv-chip i{margin-left:auto}',
     '@media (max-width:600px){#liveStrip .lv-chips{grid-template-columns:repeat(2,minmax(0,1fr));flex:1 1 100%}}',
-    '@media (max-width:420px){#liveStrip .lv-chip em{display:none}}',
+    '@media (max-width:1080px){#liveStrip .lv-chip em{display:none}}',
     '#liveStrip .lv-chip b{color:var(--tx,#e8ecf4)}',
     '#liveStrip .lv-chip em{font-style:normal;color:var(--dim,#9aa5b6);font-size:11px}',
     '#liveStrip .up{color:#e05a5a}#liveStrip .down{color:#3f8fd6}',
