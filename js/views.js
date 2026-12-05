@@ -3899,6 +3899,19 @@
       if (!journalCart.length) return '<div class="empty" style="padding:10px 0">아직 담은 종목이 없습니다. 위에 종목·수량·체결가를 넣고 <b>담기</b>를 누르세요.</div>';
       return journalCart.map(cartLineHtml).join('');
     }
+    /* 담기 입력 줄 — [＋ 종목 추가]로 줄을 늘려 여러 종목을 미리 적어 두고 줄마다 담는다.
+       줄마다 종목·수량·체결가·담기와 자기 자동완성 후보를 갖는다(같은 Mkt.search). 비워 둔 줄은 담지도 저장하지도 않는다. */
+    function entryRowHtml(seq) {
+      return '<div class="jentry" data-jrow="' + seq + '">' +
+        '<input class="jf-sym" data-jf="sym" placeholder="종목코드 · 종목명 (예: TQQQ, 삼성전자)" aria-label="종목코드 또는 종목명" autocomplete="off">' +
+        '<input class="jf-qty" data-jf="qty" inputmode="decimal" placeholder="수량" aria-label="수량">' +
+        '<input class="jf-price" data-jf="price" inputmode="decimal" placeholder="체결가(' + (journalMarket === 'kr' ? '원' : '$') + ')" aria-label="체결가">' +
+        '<button class="btn sm" type="button" data-jadd="' + seq + '">담기</button>' +
+        '<button class="linkbtn del j-del-row" type="button" data-jdelrow="' + seq + '" aria-label="이 줄 지우기" title="이 줄 지우기">×</button>' +
+        '<div class="ac jentry-ac" hidden></div>' +
+      '</div>';
+    }
+    var jRowSeq = 1;   /* 줄마다 붙는 번호 — 지웠다 늘려도 겹치지 않게 */
     var stats = { n: list.length, buy: 0, sell: 0, buyAmt: 0, sellAmt: 0, syms: {} };
     list.forEach(function (r) {
       var amt = (r.qty || 0) * (r.price || 0);
@@ -4050,13 +4063,11 @@
           '<div class="field j-side"><label for="jSide">구분</label><select id="jSide">' +
             ['매수', '매도'].map(function (x) { return '<option' + (editRec && editRec.side === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') +
           '</select></div>' +
-          '<div class="field span6"><label>종목 담기 <span class="note">한 줄씩 담고, 마지막에 판단 저장 — 담기만 하고 저장하지 않으면 아무것도 남지 않습니다</span></label>' +
-            '<div class="jentry">' +
-              '<input id="jSym" class="jf-sym" placeholder="종목코드 · 종목명 (예: TQQQ, 삼성전자)" aria-label="종목코드 또는 종목명" autocomplete="off">' +
-              '<input id="jQty" class="jf-qty" inputmode="decimal" placeholder="수량" aria-label="수량">' +
-              '<input id="jPrice" class="jf-price" inputmode="decimal" placeholder="체결가(' + (journalMarket === 'kr' ? '원' : '$') + ')" aria-label="체결가">' +
-              '<button class="btn sm" type="button" id="jAddLine">담기</button>' +
-              '<div class="ac jentry-ac" id="jAc" hidden></div>' +
+          '<div class="field span6"><label>종목 담기 <span class="note">한 줄에 한 종목 — 줄마다 담기, 마지막에 판단 저장. 담기만 하고 저장하지 않으면 아무것도 남지 않습니다</span></label>' +
+            '<div class="jentries" id="jEntries">' + entryRowHtml(0) + '</div>' +
+            '<div class="jentry-foot">' +
+              '<button class="btn sm ghost" type="button" id="jAddRow">＋ 종목 추가</button>' +
+              '<span class="note">줄을 늘려 여러 종목을 적어 두고 하나씩 담습니다. 비워 둔 줄은 무시합니다.</span>' +
             '</div>' +
             '<div class="jcart" id="jCart">' + cartHtml() + '</div>' +
           '</div>' +
@@ -4114,11 +4125,26 @@
       return els(view, '[data-prin]').filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-prin'); });
     }
 
-    /* 담기 단계 — 종목·수량·체결가를 넣고 [담기]로 목록에 쌓는다. 저장은 마지막 [판단 저장] 한 번.
-       자동완성은 관심종목 입력칸과 같은 Mkt.search 를 그대로 쓴다(새 자료 없음). 시장 탭에 맞는 후보를 먼저 보여 준다. */
-    var jSymEl = el('#jSym', view), jQtyEl = el('#jQty', view), jPriceEl = el('#jPrice', view);
-    var jAc = el('#jAc', view), jCartBox = el('#jCart', view), jSaveBtn = el('#jSaveBtn', view), jSaveNote = el('#jSaveNote', view);
-    var jPick = null;   /* 자동완성에서 고른 종목 — 고르면 코드·이름이 확정된다 */
+    /* 담기 단계 — 줄마다 종목·수량·체결가를 넣고 [담기]로 목록에 쌓는다. 저장은 마지막 [판단 저장] 한 번.
+       [＋ 종목 추가]로 입력 줄을 늘려 여러 종목을 미리 적어 두고 줄마다 담는다(2026-12-06 무아 님 요청으로 되살림).
+       자동완성은 관심종목 입력칸과 같은 Mkt.search 를 그대로 쓴다(새 자료 없음). 줄마다 자기 후보를 띄운다.
+       비워 둔 줄은 담지도 저장하지도 않는다 — 저장은 담은 목록(journalCart)만 본다. */
+    var jEntries = el('#jEntries', view), jCartBox = el('#jCart', view);
+    var jSaveBtn = el('#jSaveBtn', view), jSaveNote = el('#jSaveNote', view);
+    var jAddRowBtn = el('#jAddRow', view);
+
+    function rowParts(row) {
+      return {
+        row: row,
+        sym: row.querySelector('[data-jf="sym"]'),
+        qty: row.querySelector('[data-jf="qty"]'),
+        price: row.querySelector('[data-jf="price"]'),
+        ac: row.querySelector('.jentry-ac')
+      };
+    }
+    function rowOf(node) { return (node && node.closest) ? node.closest('.jentry[data-jrow]') : null; }
+    function entryRows() { return jEntries ? els('.jentry', jEntries) : []; }
+    function firstRow() { return entryRows()[0] || null; }
 
     function entryMarket(sym) {
       return isKrSym(sym) ? 'kr' : (/^[A-Za-z]/.test(sym) ? 'us' : journalMarket);
@@ -4134,79 +4160,136 @@
       if (jCartBox) jCartBox.innerHTML = cartHtml();
       refreshSave();
     }
-    function hideAc() { if (jAc) { jAc.hidden = true; jAc.innerHTML = ''; } }
-    function showHits() {
-      if (!jAc || !jSymEl) return;
-      var q = String(jSymEl.value || '').trim();
-      if (!q || !(w.Mkt && Mkt.search)) { hideAc(); return; }
+    function hideAc(ac) { if (ac) { ac.hidden = true; ac.innerHTML = ''; } }
+    function showHitsFor(row) {
+      if (!row) return;
+      var p = rowParts(row), ac = p.ac;
+      if (!ac || !p.sym) return;
+      var q = String(p.sym.value || '').trim();
+      if (!q || !(w.Mkt && Mkt.search)) { hideAc(ac); return; }
       var hits = Mkt.search(q, journalMarket, 8);
       if (!hits.length) hits = Mkt.search(q, null, 8);      /* 다른 시장 종목도 직접 넣을 수 있게 */
-      if (!hits.length) { hideAc(); return; }
-      jAc.innerHTML = hits.map(function (x) {
+      if (!hits.length) { hideAc(ac); return; }
+      ac.innerHTML = hits.map(function (x) {
         return '<button type="button" data-jpick="' + esc(x.sym) + '" data-jpickname="' + esc(x.name || '') + '">' +
           '<span class="nm2">' + esc(x.name || x.sym) + '</span>' +
           '<span class="cd2">' + esc(x.sym) + '</span>' +
           '<span class="m">' + esc(x.exch || (x.market === 'kr' ? '국내' : '미국')) + '</span></button>';
       }).join('');
-      jAc.hidden = false;
+      ac.hidden = false;
     }
-    if (jSymEl) {
-      jSymEl.addEventListener('input', function () { jPick = null; showHits(); });
-      jSymEl.addEventListener('focus', function () { if (jSymEl.value.trim()) showHits(); });
-      jSymEl.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== jSymEl && !(jAc && jAc.contains(document.activeElement))) hideAc(); }, 160); });
-      jSymEl.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideAc(); });
-    }
-    if (jAc) jAc.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-jpick]');
-      if (!b) return;
-      jPick = { sym: b.getAttribute('data-jpick'), name: b.getAttribute('data-jpickname') || b.getAttribute('data-jpick') };
-      jSymEl.value = jPick.sym;
-      hideAc();
-      if (jQtyEl) jQtyEl.focus();
-    });
-    function autoName() {
-      var s2 = String(jSymEl.value || '').trim().toUpperCase();
-      if (!s2 || jPick || !(w.Mkt && Mkt.quote)) return;
+    function autoNameFor(row) {
+      if (!row) return;
+      var p = rowParts(row);
+      var s2 = String(p.sym.value || '').trim().toUpperCase();
+      if (!s2 || row.__jpick || !(w.Mkt && Mkt.quote)) return;
       var q = Mkt.quote(s2);
       var nm = (q && q.name && q.name !== q.sym ? q.name : (q && q.desc) || '') || ((liveSymEntry(s2) || {}).name || '');
-      if (nm) jPick = { sym: Mkt.marketOf && Mkt.marketOf(s2) === 'kr' ? s2.replace(/\.(KS|KQ)$/, '') : s2, name: nm };
+      if (nm) row.__jpick = { sym: Mkt.marketOf && Mkt.marketOf(s2) === 'kr' ? s2.replace(/\.(KS|KQ)$/, '') : s2, name: nm };
     }
-    if (jSymEl) jSymEl.addEventListener('change', autoName);
-    if (w.Mkt && !Mkt.ready && Mkt.load) Mkt.load().then(autoName).catch(function () {});
-
-    function addLine() {
-      if (!jSymEl) return;
-      var symRaw = String(jSymEl.value || '').trim();
-      var sym = (jPick && jPick.sym) || symRaw.toUpperCase().replace(/\.(KS|KQ)$/, '');
-      var qty = numOrNull(jQtyEl.value), px = numOrNull(jPriceEl.value);
+    function clearRow(row) {
+      var p = rowParts(row);
+      if (p.sym) p.sym.value = '';
+      if (p.qty) p.qty.value = '';
+      if (p.price) p.price.value = '';
+      row.__jpick = null;
+      hideAc(p.ac);
+    }
+    function addLineFrom(row) {
+      if (!row) return;
+      var p = rowParts(row);
+      var symRaw = String(p.sym.value || '').trim();
+      var qtyRaw = String(p.qty.value || '').trim(), pxRaw = String(p.price.value || '').trim();
+      if (!symRaw && !qtyRaw && !pxRaw) return;   /* 비워 둔 줄 — 담기에 영향 없음(알림도 띄우지 않는다) */
+      var pick = row.__jpick;
+      var sym = (pick && pick.sym) || symRaw.toUpperCase().replace(/\.(KS|KQ)$/, '');
+      var qty = numOrNull(p.qty.value), px = numOrNull(p.price.value);
       if (!sym) { toast('종목코드나 종목명을 넣어 주세요.'); return; }
       if (!qty || qty <= 0) { toast('수량을 넣어 주세요.'); return; }
       if (!px || px <= 0) { toast('체결가를 넣어 주세요.'); return; }
-      var nm = (jPick && jPick.sym === sym && jPick.name) ? jPick.name : '';
+      var nm = (pick && pick.sym === sym && pick.name) ? pick.name : '';
       if (!nm && w.Mkt && Mkt.quote) { var q = Mkt.quote(sym); nm = (q && q.name && q.name !== q.sym ? q.name : '') || ''; }
       if (!nm && symRaw && !/^\d{6}$/.test(symRaw) && !/^[A-Za-z.]{1,12}$/.test(symRaw)) nm = symRaw;   /* 이름을 직접 적은 경우 */
       journalCart.push({ sym: sym, name: nm || sym, market: entryMarket(sym), qty: qty, price: px });
-      jSymEl.value = ''; jQtyEl.value = ''; jPriceEl.value = '';
-      jPick = null;
+      clearRow(row);
       refreshCart();
-      jSymEl.focus();
+      if (p.sym) p.sym.focus();
     }
-    var addBtn = el('#jAddLine', view);
-    if (addBtn) addBtn.addEventListener('click', addLine);
-    [jSymEl, jQtyEl, jPriceEl].forEach(function (x) {
-      if (x) x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addLine(); } });
+
+    if (jAddRowBtn) jAddRowBtn.addEventListener('click', function () {
+      if (!jEntries) return;
+      jEntries.insertAdjacentHTML('beforeend', entryRowHtml(jRowSeq++));
+      var rows = entryRows(), last = rows[rows.length - 1];
+      if (last) { var p = rowParts(last); if (p.sym) p.sym.focus(); }
     });
+    if (jEntries) {
+      jEntries.addEventListener('input', function (e) {
+        var row = rowOf(e.target);
+        if (!row || !e.target.matches('[data-jf="sym"]')) return;
+        row.__jpick = null;
+        showHitsFor(row);
+      });
+      jEntries.addEventListener('focusin', function (e) {
+        var row = rowOf(e.target);
+        if (!row || !e.target.matches('[data-jf="sym"]')) return;
+        if (String(e.target.value || '').trim()) showHitsFor(row);
+      });
+      jEntries.addEventListener('focusout', function (e) {
+        var row = rowOf(e.target);
+        if (!row || !e.target.matches('[data-jf="sym"]')) return;
+        setTimeout(function () {
+          var p = rowParts(row);
+          if (document.activeElement === p.sym || (p.ac && p.ac.contains(document.activeElement))) return;
+          hideAc(p.ac);
+        }, 160);
+      });
+      jEntries.addEventListener('change', function (e) {
+        var row = rowOf(e.target);
+        if (!row || !e.target.matches('[data-jf="sym"]')) return;
+        autoNameFor(row);
+      });
+      jEntries.addEventListener('keydown', function (e) {
+        var row = rowOf(e.target);
+        if (!row || !e.target.matches('input')) return;
+        if (e.key === 'Enter') { e.preventDefault(); addLineFrom(row); }
+        else if (e.key === 'Escape') hideAc(rowParts(row).ac);
+      });
+      jEntries.addEventListener('click', function (e) {
+        var row = rowOf(e.target);
+        if (!row) return;
+        var pickB = e.target.closest('[data-jpick]');
+        if (pickB) {
+          var p = rowParts(row);
+          row.__jpick = { sym: pickB.getAttribute('data-jpick'), name: pickB.getAttribute('data-jpickname') || pickB.getAttribute('data-jpick') };
+          p.sym.value = row.__jpick.sym;
+          hideAc(p.ac);
+          if (p.qty) p.qty.focus();
+          return;
+        }
+        if (e.target.closest('[data-jadd]')) { addLineFrom(row); return; }
+        if (e.target.closest('[data-jdelrow]')) {
+          if (entryRows().length > 1) {
+            var rows = entryRows(), idx = rows.indexOf(row);
+            row.parentNode.removeChild(row);
+            var next = rows[idx] || rows[idx - 1] || null;
+            if (next) { var np = rowParts(next); if (np.sym) np.sym.focus(); }
+          }
+        }
+      });
+    }
     if (jCartBox) jCartBox.addEventListener('click', function (e) {
       var del = e.target.closest('[data-jcart-del]');
       if (del) { journalCart.splice(Number(del.getAttribute('data-jcart-del')), 1); refreshCart(); return; }
       var ed = e.target.closest('[data-jcart-edit]');
       if (ed) {
         var it = journalCart.splice(Number(ed.getAttribute('data-jcart-edit')), 1)[0];
-        if (it && jSymEl) {
-          jSymEl.value = it.sym; jQtyEl.value = it.qty; jPriceEl.value = it.price;
-          jPick = { sym: it.sym, name: it.name || '' };
+        var row = firstRow();
+        if (it && row) {
+          var p = rowParts(row);
+          p.sym.value = it.sym; p.qty.value = it.qty; p.price.value = it.price;
+          row.__jpick = { sym: it.sym, name: it.name || '' };
           refreshCart();
-          jQtyEl.focus();
+          p.qty.focus();
         }
       }
     });
@@ -4217,17 +4300,27 @@
         if (want === journalMarket) return;
         journalMarket = want;
         els('[data-jmkt]', view).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-jmkt') === want); });
-        if (jPriceEl) jPriceEl.setAttribute('placeholder', '체결가(' + (want === 'kr' ? '원' : '$') + ')');
+        els('[data-jf="price"]', view).forEach(function (x) { x.setAttribute('placeholder', '체결가(' + (want === 'kr' ? '원' : '$') + ')'); });
         refreshCart();
         toast(want === 'kr' ? '국내 — 원 단위로 적습니다.' : '미국 — 달러 단위로 적습니다.');
       });
     });
     /* 관심 종목에서 넘어온 값은 입력칸 후보로만 둔다 — 담기 전에는 저장되지 않는다 */
-    if (cartSeed && !journalCart.length && jSymEl && !jSymEl.value) {
-      jSymEl.value = cartSeed.sym || '';
-      jPick = cartSeed.sym ? { sym: cartSeed.sym, name: cartSeed.name || '' } : null;
+    if (cartSeed && !journalCart.length) {
+      var seedRow = firstRow();
+      if (seedRow) {
+        var sp = rowParts(seedRow);
+        if (!String(sp.sym.value || '').trim()) {
+          sp.sym.value = cartSeed.sym || '';
+          seedRow.__jpick = cartSeed.sym ? { sym: cartSeed.sym, name: cartSeed.name || '' } : null;
+        }
+      }
     }
     refreshCart();
+    /* 종목 자료가 늦게 도착하면 이름을 다시 채운다(코드만 적고 담은 경우) */
+    if (w.Mkt && !Mkt.ready && Mkt.load) Mkt.load().then(function () {
+      entryRows().forEach(function (r) { if (!r.__jpick) autoNameFor(r); });
+    }).catch(function () {});
 
     el('#jForm', view).addEventListener('submit', function (e) {
       e.preventDefault();

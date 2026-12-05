@@ -478,14 +478,21 @@ button.pu-cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .jform .j-date{grid-column:span 2;min-width:0}
 .jform .j-date input{width:100%;min-width:0}
 .jform .j-side{grid-column:span 1;min-width:0}
-.jentry{display:flex;gap:6px;align-items:center;position:relative;flex-wrap:nowrap;margin-top:2px}
-.jentry #jSym{flex:1 1 auto;min-width:0}
-.jentry #jQty{flex:0 0 92px}
-.jentry #jPrice{flex:0 0 120px}
-.jentry #jAddLine{flex:0 0 auto}
+/* 담기 입력 줄 — [＋ 종목 추가]로 줄을 쌓는다. 줄이 하나뿐이면 ×(줄 지우기)는 숨긴다. */
+.jentries{display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.jentry{display:flex;gap:6px;align-items:center;position:relative;flex-wrap:nowrap;margin-top:0}
+.jentry .jf-sym{flex:1 1 auto;min-width:0}
+.jentry .jf-qty{flex:0 0 92px}
+.jentry .jf-price{flex:0 0 120px}
+.jentry [data-jadd]{flex:0 0 auto}
+.jentry .j-del-row{flex:0 0 auto;padding:0 4px;font-size:15px;line-height:1;color:var(--dim)}
+.jentry .j-del-row:hover{color:var(--neg,#e2685f)}
+.jentries .jentry:only-child .j-del-row{display:none}
 .jentry input{width:100%;min-width:0;background:var(--sunken);border:1px solid var(--line2);border-radius:9px;color:var(--tx);padding:7px 9px;font:inherit;font-size:13px}
 .jentry input:focus{outline:2px solid #4a6b96;outline-offset:0}
 .jentry .jentry-ac{left:0;right:auto;width:min(420px,100%)}
+.jentry-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.jentry-foot .note{margin:0}
 .jcart{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .jcart-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:9px;
   background:var(--raise);border:1px solid var(--line);font-size:12px}
@@ -498,9 +505,10 @@ button.pu-cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media (max-width:680px){
   .jform .j-date{grid-column:span 1}
   .jentry{flex-wrap:wrap}
-  .jentry #jSym{flex:1 1 100%}
-  .jentry #jQty,.jentry #jPrice{flex:1 1 0}
-  .jentry #jAddLine{flex:0 0 auto}
+  .jentry .jf-sym{flex:1 1 100%}
+  .jentry .jf-qty,.jentry .jf-price{flex:1 1 0}
+  .jentry [data-jadd]{flex:0 0 auto}
+  .jentry-foot{gap:8px}
 }
 
 /* 기록 목록 — 판단 1건 = 1줄, 펼치면 담은 종목이 한 줄씩 */
