@@ -309,8 +309,7 @@
         cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buy.id || '')) + '"' +
           ' data-pu-day="' + esc(d ? F.day(d) : '') + '"' +
           ' data-pu-pr="' + esc(names.join('|')) + '"' +
-          ' title="' + esc((d ? F.day(d) + ' ' : '') + '매수 · 원칙 통과') + '" aria-label="' +
-          esc((d ? F.day(d) + ' ' : '') + '매수 기록 · 칸 ' + (i + 1)) + '">' +
+          ' aria-label="' + esc((d ? F.day(d) + ' ' : '') + '매수 기록 · 칸 ' + (i + 1)) + '">' +
           '<i>' + (i + 1) + '</i>' + (dd ? '<em>' + dd + '</em>' : '') + '</button>';
       } else {
         cells += '<span class="pu-cell" aria-hidden="true"></span>';
