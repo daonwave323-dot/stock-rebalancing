@@ -297,15 +297,15 @@ button.pu-cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
   .pu-cell em{font-size:8px}
 }
 @media (max-width:560px){
-  /* 좁은 화면은 5×4 — 4×5는 세로를 너무 차지해 리밸런싱 요약이 밀린다(2026-12-05 무아 님). */
+  /* 좁은 화면만 배치를 바꾼다 — 5×4(가로 5·세로 4). 색·질감은 데스크탑과 같은 다크 패널 톤 그대로. */
   .reb-punch{padding:14px 14px 12px}
   .reb-punch .reb-punch-h{gap:6px;margin-bottom:9px;align-items:flex-start}
   .reb-punch .reb-punch-h h2{font-size:15px;letter-spacing:.06em}
   .reb-punch .reb-punch-h .pu-sub{font-size:9px;letter-spacing:.1em}
   .reb-punch .reb-punch-h .note{display:none}
   .pu-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px 5px}
-  .pu-cell{max-width:58px;height:32px}
-  .pu-cell.on i{font-size:11.5px}
-  .pu-cell em{font-size:9px}
+  .pu-cell{max-width:58px;height:30px}
+  .pu-cell.on i{font-size:11px}
+  .pu-cell em{font-size:8.5px}
   .pu-note{font-size:10.5px;margin-top:8px;line-height:1.45}
 }
