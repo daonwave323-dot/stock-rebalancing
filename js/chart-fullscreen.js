@@ -31,7 +31,9 @@
     save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4M8.2 7.8L12 4l3.8 3.8"/><path d="M5 13.5v4.7A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8v-4.7"/></svg>',
     undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 7L4.5 12l5 5"/><path d="M4.5 12h9.2a6.3 6.3 0 0 1 6.3 6.3"/></svg>',
     chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10l4 4 4-4"/></svg>',
-    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.8h6V7M6.5 7l.8 12.2h9.4L17.5 7M10 10.5v6M14 10.5v6"/></svg>'
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4.8h6V7M6.5 7l.8 12.2h9.4L17.5 7M10 10.5v6M14 10.5v6"/></svg>',
+    /* 지우개 — 비스듬한 고무 (2026-12-05) */
+    eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.6 20H19"/><path d="M15.9 4.6l3.5 3.5a2 2 0 0 1 0 2.8l-7.6 7.6a2 2 0 0 1-2.8 0l-4.4-4.4a2 2 0 0 1 0-2.8l8.5-6.7a2 2 0 0 1 2.8 0z"/><path d="M9.2 8.6l6.3 6.3"/></svg>'
   };
 
   function esc(s) {
@@ -201,6 +203,14 @@
         if (!D.pop.hidden) { D.pop.hidden = true; return; }
         if (!D.editor.hidden) { cancelText(); return; }
         close();
+        return;
+      }
+      /* Ctrl+Z / ⌘+Z — 하단 되돌리기 단추와 같은 동작(한 단계씩, 여러 번 누르면 그만큼) */
+      if ((ev.key === 'z' || ev.key === 'Z') && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey) {
+        var tag = (ev.target && ev.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;   // 메모·글자 입력 중에는 브라우저 기본 되돌리기
+        ev.preventDefault();
+        undo();
       }
     });
   }
@@ -234,6 +244,8 @@
       viewOpts: { line: false },
       live: null,
       drawing: null,
+      erasing: false,
+      history: [],
       pending: null
     };
     D.title.textContent = S.title;
@@ -245,7 +257,7 @@
     D.memo.hidden = true;
     D.pop.hidden = true;
     D.editor.hidden = true;
-    D.undo.disabled = !S.items.length;
+    D.undo.disabled = true;   /* 새로 열면 되돌릴 이력이 없다 */
     D.layerBtn.innerHTML = ICON.eye;
     D.layerBtn.setAttribute('aria-label', '그린 내용 숨기기');
     D.typeBtn.classList.toggle('off', S.viewOpts.line);
@@ -527,6 +539,13 @@
       tip('먼저 그리기 도구를 고르세요 — 펜·형광펜·추세선·수평선·번호·글자');
       return;
     }
+    if (S.tool === 'eraser') {
+      var pe = pos(ev);
+      S.erasing = true;
+      try { D.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      eraseAt(pe[0] * (S.mw || 0), pe[1] * (S.mh || 0));
+      return;
+    }
     if (S.tool === 'number') {
       var p0 = pos(ev);
       addMarker(p0[0], p0[1]);
@@ -551,7 +570,14 @@
   }
 
   function onMove(ev) {
-    if (!S || !S.drawing) return;
+    if (!S) return;
+    if (S.erasing) {                      // 지우개 — 끌고 지나가면 그 자리의 획도 지운다
+      ev.preventDefault();
+      var pr = pos(ev);
+      eraseAt(pr[0] * (S.mw || 0), pr[1] * (S.mh || 0));
+      return;
+    }
+    if (!S.drawing) return;
     ev.preventDefault();
     var p = pos(ev);
     var d = S.drawing;
@@ -567,7 +593,14 @@
   }
 
   function onUp(ev) {
-    if (!S || !S.drawing) return;
+    if (!S) return;
+    if (S.erasing) {
+      S.erasing = false;
+      try { D.canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+      save(); updateUndo();
+      return;
+    }
+    if (!S.drawing) return;
     try { D.canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
     var d = S.drawing;
     S.drawing = null;
@@ -577,6 +610,7 @@
     }
     d.preview = false;
     if (d.type === 'hline' || (d.pts && d.pts.length > 1)) {
+      snapshot();
       S.items.push(d);
       save();
       updateUndo();
@@ -584,9 +618,72 @@
     }
   }
 
+
+  /* ---------------------------------------------------------------- 지우개 (2026-12-05)
+     고른 획·선·수평선·번호·글자 중 **누른 자리에 가장 가까운 하나**를 지운다(끌면 지나간 자리의 것도).
+     지운 것은 items 배열에서 빼는 것이라 되돌리기(Undo)로 그대로 살아난다. 전체 지우기는 그대로 있다. */
+  function distToSeg(px, py, ax, ay, bx, by) {
+    var dx = bx - ax, dy = by - ay;
+    var l2 = dx * dx + dy * dy;
+    if (!l2) return Math.hypot(px - ax, py - ay);
+    var t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  }
+
+  function hitsItem(ctx, it, px, py, wd, ht, k) {
+    if (!it) return false;
+    var tol = 11 * k;                       // 손가락으로도 누를 수 있게 px 기준 여유
+    if (it.type === 'stroke' || it.type === 'line') {
+      var pts = it.pts || [];
+      if (!pts.length) return false;
+      if (pts.length === 1) return Math.hypot(px - pts[0][0] * wd, py - pts[0][1] * ht) <= tol * 1.6;
+      for (var i = 1; i < pts.length; i++) {
+        if (distToSeg(px, py, pts[i - 1][0] * wd, pts[i - 1][1] * ht, pts[i][0] * wd, pts[i][1] * ht) <= tol) return true;
+      }
+      return false;
+    }
+    if (it.type === 'hline') return Math.abs(py - it.pts[0][1] * ht) <= tol;
+    if (it.type === 'marker') {
+      var half = 12 * k;
+      return Math.abs(px - it.x * wd) <= half && Math.abs(py - it.y * ht) <= half;
+    }
+    if (it.type === 'label') {
+      var fs = 14 * k;
+      ctx.save();
+      ctx.font = '800 ' + fs.toFixed(1) + 'px -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
+      var tw = ctx.measureText(String(it.text || '')).width;
+      ctx.restore();
+      var lx = it.x * wd, ly = it.y * ht;
+      var x0 = it.x > 0.72 ? lx - 6 * k - tw : lx + 6 * k;
+      return px >= x0 - tol && px <= x0 + tw + tol && py >= ly - 4 * k - fs - tol * 0.6 && py <= ly - 4 * k + tol * 0.6;
+    }
+    return false;
+  }
+
+  function eraseAt(px, py) {
+    if (!S) return false;
+    var wd = S.mw || 0, ht = S.mh || 0;
+    if (!wd || !ht) return false;
+    var ctx = D.canvas.getContext('2d');
+    var k = annScale(wd, ht);
+    for (var i = S.items.length - 1; i >= 0; i--) {
+      if (hitsItem(ctx, S.items[i], px, py, wd, ht, k)) {
+        var gone = S.items[i];
+        snapshot();
+        S.items.splice(i, 1);
+        save(); updateUndo(); paint(); renderMemo();
+        tip((gone.type === 'marker' ? '번호 ' + gone.n + '을(를) ' : gone.type === 'label' ? '글자를 ' : '그린 획을 ') +
+          '지웠습니다 — 되돌리기로 살릴 수 있습니다');
+        return true;
+      }
+    }
+    return false;
+  }
+
   function addMarker(x, y) {
     var n = 1;
     S.items.forEach(function (it) { if (it.type === 'marker' && it.n >= n) n = it.n + 1; });
+    snapshot();
     S.items.push({ type: 'marker', n: n, x: x, y: y, text: '' });
     save(); updateUndo(); paint();
     S.memoOpen = true;
@@ -616,6 +713,7 @@
     D.editor.hidden = true; D.editorInput.value = '';
     S.pending = null;
     if (!v) return;
+    snapshot();
     S.items.push({ type: 'label', x: p.x, y: p.y, text: v.slice(0, 40), color: S.color });
     save(); updateUndo(); paint();
   }
@@ -647,6 +745,10 @@
     ].forEach(function (t) {
       h += '<button type="button" data-tool="' + t[0] + '" title="' + t[1] + '">' + t[2] + '<span>' + t[1] + '</span></button>';
     });
+    /* 지우개 — 색과 무관한 도구라 색 견본 앞에 따로 둔다 */
+    h += '<span class="cfs-sep" aria-hidden="true"></span>';
+    h += '<button type="button" data-tool="eraser" title="지우개 — 지울 것을 누르거나 끌어서 지나가면 그 획만 지웁니다">' +
+      ICON.eraser + '<span>지우개</span></button>';
     h += '<span class="cfs-sep" aria-hidden="true"></span><span class="cfs-colors" role="group" aria-label="색">';
     COLORS.forEach(function (c) {
       h += '<button type="button" class="cfs-color" data-color="' + c.val + '" title="' + c.name + '" aria-label="' + c.name + '"><i style="background:' + c.val + '"></i></button>';
@@ -664,8 +766,10 @@
     Array.prototype.forEach.call(D.subbar.querySelectorAll('[data-tool]'), function (b) {
       b.classList.toggle('on', b.getAttribute('data-tool') === t);
     });
-    var names = { pen: '자유 펜', highlight: '형광펜', line: '추세선', hline: '수평선', number: '번호 마커', text: '글자' };
-    if (t) tip(names[t] + ' — 차트를 누르거나 끌어서 그리세요');
+    var names = { pen: '자유 펜', highlight: '형광펜', line: '추세선', hline: '수평선', number: '번호 마커', text: '글자',
+      eraser: '지우개 — 지울 획을 누르거나 끌어서 지나가세요(한 번에 하나, 되돌리기로 복구)' };
+    if (D && D.canvas) D.canvas.classList.toggle('cfs-erase', t === 'eraser');
+    if (t) tip(names[t]);
   }
   function setColor(c) {
     if (!S) return;
@@ -702,20 +806,33 @@
     if (a === 'save') { exportPng(); return; }
   }
 
+  /* 되돌리기 이력 — 무엇이든 바뀌기 **직전 상태**를 한 벌씩 쌓는다.
+     항목 수로 판단하면 마지막 하나를 지운 뒤(또는 전체 지우기 뒤) 되돌릴 수 없게 된다 —
+     지운 것을 되살리려면 이력이 필요하다. 40단계까지 남긴다. */
+  function snapshot() {
+    if (!S) return;
+    S.history = S.history || [];
+    try { S.history.push(JSON.stringify(S.items)); } catch (e) { return; }
+    if (S.history.length > 40) S.history.shift();
+  }
   function updateUndo() {
     if (!D) return;
-    D.undo.disabled = !S || !S.items.length;
+    var can = !!(S && S.history && S.history.length);
+    D.undo.disabled = !can;
+    D.undo.setAttribute('aria-label', can ? '되돌리기 (한 단계, ' + S.history.length + '단계 남음)' : '되돌릴 것이 없습니다');
+    D.undo.setAttribute('title', can ? '되돌리기 · Ctrl/⌘+Z (' + S.history.length + '단계)' : '되돌릴 것이 없습니다');
   }
   function undo() {
-    if (!S || !S.items.length) return;
-    S.items.pop();
+    if (!S || !S.history || !S.history.length) return;
+    var prev = S.history.pop();
+    try { S.items = JSON.parse(prev) || []; } catch (e) { return; }
     save(); updateUndo(); paint(); renderMemo();
-    tip('한 단계 되돌렸습니다');
+    tip('한 단계 되돌렸습니다' + (S.history.length ? ' — ' + S.history.length + '단계 더 되돌릴 수 있습니다' : ' (처음 상태입니다)'));
   }
   var clearTimer = null;
   function askClear(btn) {
     if (btn.classList.contains('armed')) {
-      S.items = []; save(); updateUndo(); paint(); renderMemo();
+      snapshot(); S.items = []; save(); updateUndo(); paint(); renderMemo();
       btn.classList.remove('armed'); btn.innerHTML = ICON.trash + '<span>전체 지우기</span>';
       clearTimeout(clearTimer); tip('그린 내용을 모두 지웠습니다');
       return;

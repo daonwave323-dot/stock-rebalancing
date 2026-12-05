@@ -258,3 +258,23 @@ body.cfs-lock{overflow:hidden}
 }
 .cfs-tip.on{opacity:1; transform:translateX(-50%) translateY(0)}
 .cfs-tip[hidden]{display:none}
+
+/* ---------------------------------------------------------------- 지우개·되돌리기 (2026-12-05)
+   서브바의 지우개는 색과 무관한 도구라 색 견본 앞에 따로 서고, 켜면 붉은 테로 구분한다. */
+.cfs-subrow button[data-tool="eraser"].on{
+  background:rgba(226,128,143,.18); border-color:rgba(226,128,143,.6); color:#f6dfe3;
+}
+.cfs-canvas.cfs-erase{cursor:cell}
+
+/* 되돌리기 — 좁은 화면은 동그란 아이콘(44px), 넓은 화면은 이름까지 붙인 알약 단추 */
+.cfs-undo{width:46px; height:46px}
+@media (min-width:900px){
+  .cfs-undo{width:auto; min-width:46px; padding:0 15px 0 12px; border-radius:999px; gap:7px;
+    display:inline-flex; align-items:center; justify-content:center}
+  .cfs-undo::after{content:'되돌리기'; font:800 12.5px/1 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; letter-spacing:-.2px}
+  .cfs-undo:disabled::after{content:'되돌릴 것 없음'}
+}
+@media (max-width:560px){
+  .cfs-undo{width:44px; height:44px}
+  .cfs-subrow button[data-tool="eraser"]{height:40px}
+}
