@@ -1,6 +1,9 @@
 /* 차트 전체화면 + 그리기 — 차트 상자마다 '전체화면' 단추를 붙이고,
    전체화면에서는 차트 위에 펜·형광펜·추세선·수평선·번호 마커·글자를 그린다.
    그린 내용은 차트 식별자별로 localStorage 에 남고, PNG 로 내보낼 수 있다.
+   입력은 PointerEvent 하나로 받는다 — 마우스·손가락·스타일러스(애플펜슬·S펜)가 같은 길로 들어오고,
+   펜은 필압으로 굵기가 변하며 펜을 쓰는 동안 손바닥 터치는 무시한다(팜 리젝션). S펜 옆 버튼·지우개 끝은
+   누른 자리의 획을 바로 지운다. 애플펜슬 더블탭·스쿼즈 같은 iPadOS 제스처는 웹에 노출되지 않는다.
    하단 바는 트레이딩뷰(IMG_1295)처럼 왼쪽 종목·기간 알약 + 가운데 도구 알약 + 오른쪽 되돌리기로 둔다. */
 (function (w) {
   'use strict';
@@ -405,27 +408,38 @@
       }
       ctx.strokeStyle = it.color;
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      if (it.type === 'stroke') {
-        if (it.tool === 'highlight') {
-          ctx.globalCompositeOperation = 'screen';
-          ctx.globalAlpha = 0.5;
-          ctx.lineWidth = 16 * k;
-        } else {
-          ctx.lineWidth = 2.5 * k;
+      var hi = it.tool === 'highlight';
+      if (hi) {
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.5;
+      }
+      var baseW = it.type === 'stroke' ? (hi ? 16 : 2.5) * k : 2.2 * k;
+      /* 필압 — 점 사이를 구간마다 굵기를 달리해 이어 긋는다(펜 끝의 강약이 선에 남는다).
+         필압 자료가 없는 예전 그림은 예전처럼 한 번에 긋는다. */
+      var pw = (it.type === 'stroke' && it.pw && it.pw.length >= 2) ? it.pw : null;
+      if (pw) {
+        for (var si = 1; si < it.pts.length; si++) {
+          var pr = Number(pw[si] == null ? pw[si - 1] : pw[si]);
+          if (!isFinite(pr) || pr <= 0) pr = 0.5;
+          ctx.lineWidth = baseW * (hi ? (0.7 + 0.6 * pr) : (0.45 + 1.05 * pr));
+          ctx.beginPath();
+          ctx.moveTo(it.pts[si - 1][0] * wd, it.pts[si - 1][1] * ht);
+          ctx.lineTo(it.pts[si][0] * wd, it.pts[si][1] * ht);
+          ctx.stroke();
         }
       } else {
-        ctx.lineWidth = 2.2 * k;
-        if (it.preview) ctx.setLineDash([6 * k, 4 * k]);
+        ctx.lineWidth = baseW;
+        if (it.type !== 'stroke' && it.preview) ctx.setLineDash([6 * k, 4 * k]);
+        ctx.beginPath();
+        it.pts.forEach(function (p, i) {
+          var x = p[0] * wd, y = p[1] * ht;
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        });
+        if (it.type === 'line' && it.pts.length === 1) {
+          ctx.lineTo(it.pts[0][0] * wd, it.pts[0][1] * ht);
+        }
+        ctx.stroke();
       }
-      ctx.beginPath();
-      it.pts.forEach(function (p, i) {
-        var x = p[0] * wd, y = p[1] * ht;
-        if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      });
-      if (it.type === 'line' && it.pts.length === 1) {
-        ctx.lineTo(it.pts[0][0] * wd, it.pts[0][1] * ht);
-      }
-      ctx.stroke();
     } else if (it.type === 'marker') {
       var mx = it.x * wd, my = it.y * ht, sz = 24 * k;
       ctx.fillStyle = '#1e6fe8';
@@ -510,6 +524,41 @@
     return t + '…';
   }
 
+  /* ---------------------------------------------------------------- 스타일러스(애플펜슬·S펜) (2026-12-05)
+     PointerEvent 로만 다룬다 — 마우스·손가락·펜이 모두 같은 길로 들어온다.
+       · pen.pointerType === 'pen'  → 필압(ev.pressure)까지 받아 굵기에 반영
+       · 펜을 쓰는 동안(그리고 손을 뗀 뒤 0.6초) 손바닥·손가락 터치는 무시한다(팜 리젝션)
+       · S펜 옆 버튼/지우개 끝(buttons 32, button 5, 펜의 buttons 2) → 그 획만 지우개로 동작
+     애플펜슬 더블탭·스퀴즈 같은 iPadOS 제스처는 웹에 노출되지 않아 다루지 않는다. */
+  var PEN = { active: false, last: 0, id: null };
+
+  function penDown(ev) {
+    if (ev.pointerType !== 'pen') return;
+    PEN.active = true; PEN.last = Date.now(); PEN.id = ev.pointerId;
+  }
+  function penUp(ev) {
+    if (ev.pointerType !== 'pen') return;
+    PEN.active = false; PEN.last = Date.now(); PEN.id = null;
+  }
+  /* 손바닥·다른 손가락 — 펜을 쓰는 중이거나 방금 뗐으면 그리지 않는다 */
+  function palmTouch(ev) {
+    return ev.pointerType === 'touch' && (PEN.active || (Date.now() - PEN.last) < 600);
+  }
+  /* 펜 굵기 — 압력이 없으면 0.5(보통)로 본다. 0 은 '없음'이라 0.5 로 올린다. */
+  function pressOf(ev) {
+    var p = ev.pointerType === 'pen' ? Number(ev.pressure) : 0.5;
+    if (!isFinite(p) || p <= 0) p = 0.5;
+    return Math.max(0.08, Math.min(1, p));
+  }
+  /* S펜 옆 버튼·지우개 끝 */
+  function penErasePressed(ev) {
+    if (ev.pointerType !== 'pen') return false;
+    if (typeof ev.buttons === 'number' && (ev.buttons & 32) === 32) return true;
+    if (ev.button === 5) return true;
+    if (ev.buttons === 2) return true;
+    return false;
+  }
+
   function paint() {
     if (!S) return;
     var c = D.canvas, ctx = c.getContext('2d');
@@ -533,7 +582,17 @@
 
   function onDown(ev) {
     if (!S || S.hidden) return;
+    if (ev.pointerType === 'pen') penDown(ev);
+    if (palmTouch(ev)) { ev.preventDefault(); return; }   /* 펜 쓰는 중 손바닥 */
     ev.preventDefault();
+    if (penErasePressed(ev)) {
+      /* S펜 옆 버튼/지우개 끝 — 도구를 바꾸지 않고 이 동작만 지우개로 */
+      S.erasing = true;
+      try { D.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      var pp = pos(ev);
+      eraseAt(pp[0] * (S.mw || 0), pp[1] * (S.mh || 0));
+      return;
+    }
     if (!S.tool) {
       toggleSub(true);
       tip('먼저 그리기 도구를 고르세요 — 펜·형광펜·추세선·수평선·번호·글자');
@@ -556,13 +615,14 @@
       openTextEditor(p1[0], p1[1]);
       return;
     }
-    D.canvas.setPointerCapture(ev.pointerId);
+    try { D.canvas.setPointerCapture(ev.pointerId); } catch (e) {}
     var p = pos(ev);
     S.drawing = {
       type: S.tool === 'line' ? 'line' : (S.tool === 'hline' ? 'hline' : 'stroke'),
       tool: S.tool,
       color: S.color,
       pts: (S.tool === 'hline') ? [[0, p[1]]] : [p],
+      pw: [pressOf(ev)],          /* 필압 — 펜이면 실제 압력, 아니면 0.5 */
       preview: true
     };
     S.live = S.drawing;
@@ -571,6 +631,8 @@
 
   function onMove(ev) {
     if (!S) return;
+    if (ev.pointerType === 'pen') { PEN.active = true; PEN.last = Date.now(); }
+    if (palmTouch(ev)) { ev.preventDefault(); return; }
     if (S.erasing) {                      // 지우개 — 끌고 지나가면 그 자리의 획도 지운다
       ev.preventDefault();
       var pr = pos(ev);
@@ -585,15 +647,20 @@
       d.pts = [[0, p[1]]];
     } else if (d.type === 'line') {
       d.pts = [d.pts[0], p];
+      if (d.pw) d.pw = [d.pw[0] || 0.5, pressOf(ev)];
     } else {
       var last = d.pts[d.pts.length - 1];
-      if (Math.abs(last[0] - p[0]) * (S.mw || 0) + Math.abs(last[1] - p[1]) * (S.mh || 0) > 1.2) d.pts.push(p);
+      if (Math.abs(last[0] - p[0]) * (S.mw || 0) + Math.abs(last[1] - p[1]) * (S.mh || 0) > 1.2) {
+        d.pts.push(p);
+        if (d.pw) d.pw.push(pressOf(ev));
+      }
     }
     paint();
   }
 
   function onUp(ev) {
     if (!S) return;
+    if (ev.pointerType === 'pen') penUp(ev);
     if (S.erasing) {
       S.erasing = false;
       try { D.canvas.releasePointerCapture(ev.pointerId); } catch (e) {}

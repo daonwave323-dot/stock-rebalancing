@@ -25,6 +25,7 @@
 body.cfs-lock{overflow:hidden}
 .cfs{
   position:fixed; inset:0; z-index:95;
+  overscroll-behavior:contain;
   width:100vw; height:100vh; height:100dvh;
   display:flex; flex-direction:column;
   background:
@@ -63,7 +64,13 @@ body.cfs-lock{overflow:hidden}
 }
 .cfs-media{position:relative; flex:0 0 auto; line-height:0; max-width:100%; max-height:100%}
 .cfs-media > svg,.cfs-media > canvas{display:block; max-width:100%; max-height:100%}
-.cfs-canvas{position:absolute; z-index:3; touch-action:none; cursor:crosshair; border-radius:2px}
+.cfs-canvas{
+  position:absolute; z-index:3; cursor:crosshair; border-radius:2px;
+  /* 스타일러스·손가락으로 그릴 때 화면 스크롤·확대·길게 누르기 메뉴가 끼어들지 않게 (2026-12-05) */
+  touch-action:none; -ms-touch-action:none;
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;
+}
 .cfs-canvas.cfs-hidden{opacity:0; pointer-events:none}
 .cfs-empty{color:var(--dim); font-size:13px; padding:40px 16px}
 
