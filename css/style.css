@@ -431,6 +431,8 @@ button.pu-cell:active{transform:none}
 button.pu-cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .pu-note{margin:12px 0 0;font-size:11.5px;line-height:1.55;color:var(--dim)}
 .pu-note b{color:var(--tx2);font-weight:700}
+/* 빈 카드(기록 0건·통과 매수 0건) — 눌린 자국 20칸만 놓인 상태. 한 줄만 조금 밝게 두어 고장으로 보이지 않게. */
+.pu-blank-l{color:var(--tx2);font-weight:700}
 @media (max-width:900px){
   .pu-grid{gap:8px 5px}
   .pu-cell{max-width:52px;height:30px}

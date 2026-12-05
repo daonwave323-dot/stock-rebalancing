@@ -270,7 +270,9 @@
    * · 칸 수는 매매일지에서 매번 다시 센다. 별도 카운터를 저장하지 않는다.
    * · '매수'이면서 원칙 체크를 모두 통과한 기록만 한 칸. 매도·원칙 미통과 기록은 세지 않는다.
    *   (principles.pass 는 checked === total && total > 0 일 때만 true 다)
-   * · 기록이 하나도 없으면 카드를 그리지 않는다 — 공개 방문자에게 빈 카드가 남지 않게.
+   * · 기록이 없어도 카드는 늘 그린다(2026-12-06 무아 님 — "거래가 없으면 왜 안 보이겠어?").
+   *   빈 상태 = 20칸 모두 눌린 자국, 남은 기회 20/20. 로그인·비로그인 구분 없이 같은 화면.
+   * · 20칸이 다 차면 그대로 잠긴다(0/20·호박색). 칸을 되돌리는 버튼·초기화는 두지 않는다.
    * · 기록을 지우거나 고치면 저장된 값이 없으니 다음에 이 화면을 그릴 때 그대로 줄어든다.
    * · 매매 금액·수량·종목명은 적지 않는다. 칸과 남은 기회만 보인다.
    */
@@ -295,7 +297,6 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(5).replace('-', '.') : '';
   }
   function punchHtml() {
-    if (!journal().length) return '';
     var buys = punchBuys(), used = buys.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
     /* 원칙 id → 이름. 기록당 체크한 원칙 이름을 팝업에 그대로 적는다(지운 원칙은 빠진다). */
     var prName = {};
@@ -315,7 +316,7 @@
         cells += '<span class="pu-cell" aria-hidden="true"></span>';
       }
     }
-    return '<article class="panel punch-card' + (full ? ' full' : '') + '">' +
+    return '<article class="panel punch-card' + (full ? ' full' : '') + (used ? '' : ' pu-blank') + '">' +
       '<div class="punch-card-h">' +
         '<div class="pu-ttl"><h2>LIFE PUNCH CARD</h2>' +
           '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
@@ -323,8 +324,9 @@
         '<span class="spacer"></span><span class="note">워런 버핏의 펀치카드</span></div>' +
       '<div class="pu-grid" role="group" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '/' + PUNCH_MAX + '">' + cells + '</div>' +
       '<p class="pu-note">' + (full
-        ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>.'
-        : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
+        ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>. 카드는 이대로 잠깁니다. 새 매수 기록을 남겨도 칸은 늘지 않습니다.'
+        : (used ? '' : '<span class="pu-blank-l">아직 뚫린 칸이 없습니다.</span> ') +
+          '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
       '</article>';
   }
   /* 펀치카드 팝업 — 뚫린 칸의 판단 내역(매수일·체크한 원칙·기록 열기).
@@ -3985,7 +3987,9 @@
           (applied.row.qty > 0 && applied.row.avg > 0 ? ' (평단 ' + (applied.market === 'kr' ? F.int(applied.row.avg) + '원' : '$' + F.fixed(applied.row.avg, 2)) + ')' : '')
         : '';
       if (!rec.principles.pass) {
-        toast('저장했습니다' + holdTxt + ' — 원칙 ' + ids.length + '/' + pr.length + '만 체크되어 미통과로 남았습니다.');
+        /* 매수를 저장할 때만 펀치카드 안내를 한 번 덮붙인다 — 저장은 막지 않고, 이 핸들러가 한 번만 불린다. */
+        toast('저장했습니다' + holdTxt + ' — 원칙 ' + ids.length + '/' + pr.length + '만 체크되어 미통과로 남았습니다.' +
+          (rec.side === '매수' ? ' 이 매수는 원칙 미통과라 펀치카드에 남지 않습니다.' : ''));
       } else {
         toast(editRec ? '기록을 고쳤습니다.' : '기록을 남겼습니다' + holdTxt + '.');
       }
