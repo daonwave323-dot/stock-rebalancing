@@ -14,6 +14,10 @@
   var journalFocus = null;     /* 일지에서 방금 누른 매매 — 줄을 강조한다 */
   var verifyTradeFocus = null; /* 검증 섹션에서 강조할 매매(일지 ↔ 검증 연결) */
   var journalOnlyBad = false;  /* 원칙 위반 매매만 보기 */
+  var journalMarket = 'us';    /* 기록 탭 '거래 추가'의 시장 탭 — 미국(달러)/국내(원). 저장 시 기록의 market 이 된다 */
+  /* 담기 단계의 임시 목록 — 화면 상태로만 둔다(새 저장 키 없음). 판단 저장을 누르기 전에는 아무것도 저장되지 않는다. */
+  var journalCart = [];
+  var journalCartFor = null;   /* 이 목록이 어느 판단(수정 중 id)의 것인지 — null 이면 새 판단 */
   var verifyOnlyBad = false;
 
   /* 지금 화면에 붙어 있는 #view 노드 — 라우터가 화면을 다시 그리면 노드가 바뀌므로
@@ -70,6 +74,15 @@
   var JOURNAL_KEY = 'journal';
   var VERIFY_KEY = 'verify';
   var PRIN_KEY = 'principles';
+
+  /* 개인 화면 잠금(2026-12-06 무아 님) — 로그인한 본인에게만 개인 데이터를 그린다.
+     로그인 서버(auth-config)가 비어 있으면 로그인 자체가 불가능하므로 예전처럼 연다.
+     저장값은 건드리지 않는다 — 로그아웃해도 지우지 않고 화면에서만 거둔다. */
+  function authConfigured() { return !!(w.Auth && w.Auth.configured && w.Auth.configured()); }
+  function signedIn() { return !authConfigured() || !!(w.Auth && w.Auth.signedIn && w.Auth.signedIn()); }
+  function loginGateHtml(msg) {
+    return (w.Auth && w.Auth.gate) ? w.Auth.gate(msg) : '<p class="note">로그인이 필요합니다.</p>';
+  }
 
   /* ------------------------------------------------------------ 저장소 */
   function holdings() { return S.get(HOLD_KEY, []); }
@@ -268,7 +281,8 @@
    * 기록 탭 맨 위(2026-12-05 무아 님 — 기록을 쓰면서 판단하는 그 자리).
    * 제목은 무아 님이 준 문구 그대로 LIFE PUNCH CARD · LIMITED MAJOR DECISIONS IN LIFE.
    * · 칸 수는 매매일지에서 매번 다시 센다. 별도 카운터를 저장하지 않는다.
-   * · '매수'이면서 원칙 체크를 모두 통과한 기록만 한 칸. 매도·원칙 미통과 기록은 세지 않는다.
+   * · 한 칸 = 한 종목(하나의 판단). 원칙을 모두 통과한 매수로 처음 담은 종목이 1칸을 갖고,
+   *   같은 종목을 며칠에 걸쳐 나눠 사도 같은 칸에 머문다. 매도·미통과만 있는 종목은 세지 않는다.
    *   (principles.pass 는 checked === total && total > 0 일 때만 true 다)
    * · 기록이 없어도 카드는 늘 그린다(2026-12-06 무아 님 — "거래가 없으면 왜 안 보이겠어?").
    *   빈 상태 = 20칸 모두 눌린 자국, 남은 기회 20/20. 로그인·비로그인 구분 없이 같은 화면.
@@ -277,19 +291,34 @@
    * · 매매 금액·수량·종목명은 적지 않는다. 칸과 남은 기회만 보인다.
    */
   var PUNCH_MAX = 20;
-  /* 펀치 하나하나가 어느 기록인가 — 매수한 순서(날짜 오래된 것부터, 같은 날은 적은 순서)대로.
-     그래서 N번 칸을 누르면 N번째 원칙 통과 매수 기록으로 간다. 기록을 지우거나 고치면 다시 매겨진다. */
-  function punchBuys() {
-    var out = [];
+  /* 펀치카드는 **한 칸 = 한 판단** 이다(2026-12-06 무아 님 확정).
+     기록 탭 '거래 추가'에서 한 번 저장한 것이 판단 한 건 — 그 판단에 종목이 몇 개 들었든 한 칸이다.
+     같은 판단으로 저장된 기록들은 grp(판단 묶음 ID) 하나를 같이 갖고, 칸은 그 묶음을 한 번만 센다.
+     grp 가 없는 예전 기록은 각각 1판단으로 본다(자동 이관 없음).
+     원칙을 모두 통과한 '매수' 판단만 칸을 갖고, 매도·미통과 판단은 세지 않는다.
+     칸 날짜는 그 판단의 거래일, 번호는 판단 순서(오래된 순). 새 저장 키는 두지 않고 grp 필드만 쓴다. */
+  function punchGroups() {
+    var byKey = {}, order = [];
     journal().forEach(function (r, i) {
-      if (r && r.side === '매수' && r.principles && r.principles.pass === true) out.push({ r: r, i: i });
+      if (!r || r.side !== '매수' || !r.principles || r.principles.pass !== true) return;
+      /* 판단 묶음이 있으면 그 묶음으로, 없으면 기록 하나가 판단 하나 */
+      var k = r.grp ? ('G:' + r.grp) : ('R:' + String(r.id || ('i' + i)));
+      var nm = String(r.name || r.sym || '').trim();
+      if (!byKey[k]) {
+        byKey[k] = { r: r, i: i, n: 1, syms: nm ? [nm] : [] };
+        order.push(k);
+      } else {
+        byKey[k].n++;
+        if (nm && byKey[k].syms.indexOf(nm) < 0) byKey[k].syms.push(nm);
+      }
     });
-    out.sort(function (a, b) {
+    var groups = order.map(function (k) { return byKey[k]; });
+    groups.sort(function (a, b) {
       var da = String(a.r.date || ''), db = String(b.r.date || '');
       if (da !== db) return da < db ? -1 : 1;
       return a.i - b.i;
     });
-    return out.map(function (x) { return x.r; }).slice(0, PUNCH_MAX);
+    return groups.slice(0, PUNCH_MAX);
   }
   /* 기록의 매수일 — 칸에 그대로 쓴다(MM.DD). 새로 저장하지 않고 그날 기록의 날짜를 읽기만 한다. */
   function punchDay(r) {
@@ -297,20 +326,22 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(5).replace('-', '.') : '';
   }
   function punchHtml() {
-    var buys = punchBuys(), used = buys.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
+    var groups = punchGroups(), used = groups.length, left = PUNCH_MAX - used, full = used >= PUNCH_MAX;
     /* 원칙 id → 이름. 기록당 체크한 원칙 이름을 팝업에 그대로 적는다(지운 원칙은 빠진다). */
     var prName = {};
     principles().forEach(function (p) { prName[p.id] = p.text; });
     var cells = '';
     for (var i = 0; i < PUNCH_MAX; i++) {
       if (i < used) {
-        var buy = buys[i], d = String(buy.date || ''), dd = punchDay(buy),
+        var g = groups[i], buy = g.r, d = String(buy.date || ''), dd = punchDay(buy),
           ids = (buy.principles && buy.principles.checkedList) || [],
           names = ids.map(function (pid) { return prName[pid]; }).filter(Boolean);
         cells += '<button class="pu-cell on" type="button" data-pu-jid="' + esc(String(buy.id || '')) + '"' +
           ' data-pu-day="' + esc(d ? F.day(d) : '') + '"' +
           ' data-pu-pr="' + esc(names.join('|')) + '"' +
-          ' aria-label="' + esc((d ? F.day(d) + ' ' : '') + '매수 기록 · 칸 ' + (i + 1)) + '">' +
+          ' data-pu-syms="' + esc(g.syms.join('|')) + '"' +
+          ' data-pu-n="' + g.syms.length + '"' +
+          ' aria-label="' + esc((d ? F.day(d) + ' ' : '') + '매수 판단 · 칸 ' + (i + 1) + (g.syms.length > 1 ? ' · ' + g.syms.length + '종목' : '')) + '">' +
           '<i>' + (i + 1) + '</i>' + (dd ? '<em>' + dd + '</em>' : '') + '</button>';
       } else {
         cells += '<span class="pu-cell" aria-hidden="true"></span>';
@@ -326,7 +357,7 @@
       '<p class="pu-note">' + (full
         ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>. 카드는 이대로 잠깁니다. 새 매수 기록을 남겨도 칸은 늘지 않습니다.'
         : (used ? '' : '<span class="pu-blank-l">아직 뚫린 칸이 없습니다.</span> ') +
-          '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
+          '원칙을 통과한 <b>매수 판단</b> 한 번이 한 칸입니다. 한 판단에 담은 종목은 몇 개든 한 칸이고, 매도·미통과는 세지 않습니다.') + '</p>' +
       '</article>';
   }
   /* 펀치카드 팝업 — 뚫린 칸의 판단 내역(매수일·체크한 원칙·기록 열기).
@@ -346,27 +377,39 @@
     function hide() { tip.hidden = true; cur = null; }
 
     function place(cell) {
-      var cw = card.clientWidth;
+      var cw = card.clientWidth, ch = card.clientHeight;
       var cr = card.getBoundingClientRect(), r = cell.getBoundingClientRect();
       var tw = tip.offsetWidth, th = tip.offsetHeight;
-      var left = (r.left - cr.left) + r.width / 2 - tw / 2;
+      var cTop = r.top - cr.top, cBottom = r.bottom - cr.top, cLeft = r.left - cr.left, cRight = r.right - cr.left;
+      var left = cLeft + r.width / 2 - tw / 2;
       left = Math.max(8, Math.min(left, cw - tw - 8));
-      var top = (r.top - cr.top) - th - 8, up = top >= 4;
-      if (!up) top = (r.bottom - cr.top) + 8;
-      /* 위아래 어느 쪽도 카드 안에 다 들어가지 않으면 카드 안으로 밀어 넣는다(카드 밖으로 넘치지 않게). */
-      var ch = card.clientHeight;
-      if (top + th > ch - 4) { top = Math.max(4, ch - th - 4); up = top + th <= r.top - cr.top; }
+      var top = cTop - th - 8, up = true;
+      if (top < 4) { top = cBottom + 8; up = false; }
+      /* 위·아래 어느 쪽이든 칸을 가리거나 카드 밖으로 나가면 칸 옆에 세운다 —
+         팝업이 방금 올린 칸을 덮어 클릭을 막는 일을 없앤다(2026-12-06). */
+      var covers = (top < cBottom - 1) && (top + th > cTop + 1);
+      if (covers || top + th > ch - 4) {
+        var right = cRight + 10;
+        if (right + tw <= cw - 4) left = right;
+        else left = Math.max(8, cLeft - tw - 10);
+        top = Math.max(4, Math.min(cTop + r.height / 2 - th / 2, ch - th - 4));
+        tip.setAttribute('data-side', 'side');
+      } else {
+        tip.setAttribute('data-side', up ? 'up' : 'down');
+      }
       tip.style.left = Math.round(left) + 'px';
       tip.style.top = Math.round(top) + 'px';
-      tip.setAttribute('data-side', up ? 'up' : 'down');
     }
 
     function fill(cell) {
       var day = cell.getAttribute('data-pu-day') || '';
       var id = cell.getAttribute('data-pu-jid') || '';
       var prs = String(cell.getAttribute('data-pu-pr') || '').split('|').filter(Boolean);
+      var syms = String(cell.getAttribute('data-pu-syms') || '').split('|').filter(Boolean);
       tip.innerHTML =
-        '<div class="pu-tip-d"><b>' + esc(day || '날짜 없음') + '</b> 매수 · 원칙 통과</div>' +
+        '<div class="pu-tip-d"><b>' + esc(day || '날짜 없음') + '</b> 매수 · 원칙 통과' +
+          (syms.length > 1 ? ' · ' + syms.length + '종목' : '') + '</div>' +
+        (syms.length ? '<div class="pu-tip-s">' + syms.map(function (s) { return esc(s); }).join(' · ') + '</div>' : '') +
         (prs.length
           ? '<ul class="pu-tip-pr">' + prs.map(function (t) { return '<li>✓ ' + esc(t) + '</li>'; }).join('') + '</ul>'
           : '<div class="pu-tip-empty">체크한 원칙 이름이 남아 있지 않습니다.</div>') +
@@ -390,6 +433,16 @@
       var prev = view.querySelector('tr.focus');
       if (prev) prev.classList.remove('focus');
       row.classList.add('focus');
+      /* 판단 묶음 줄이면 담은 종목을 펼쳐서 보여 준다 */
+      var unitKey = row.getAttribute('data-junit');
+      if (unitKey) {
+        els('tr[data-jsub="' + unitKey + '"]', view).forEach(function (x) { x.removeAttribute('hidden'); });
+        var ex = view.querySelector('[data-jexpand="' + unitKey + '"]');
+        if (ex) ex.textContent = '접기 ▴';
+      }
+      /* 같은 판단으로 저장한 줄을 함께 표시한다 */
+      var g = row.getAttribute('data-jgrp');
+      if (g) els('tr[data-jgrp="' + g + '"]', view).forEach(function (x) { x.classList.add('focus'); });
       row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
 
@@ -563,10 +616,11 @@
   V.home = function (view) {
     var t = Data.scores.targets, now = Data.now();
     var closest = Data.closestCase();
-    var ver = verifyRows();
-    var pf = portfolioState();
+    var locked = !signedIn();          /* 로그아웃 — 개인 수치·판단·할 일은 그리지 않는다 */
+    var ver = locked ? [] : verifyRows();
+    var pf = locked ? null : portfolioState();
     var asOf = Data.asOf();
-    var badCount = journal().filter(function (r) { return r.principles && r.principles.pass === false; }).length;
+    var badCount = locked ? 0 : journal().filter(function (r) { return r.principles && r.principles.pass === false; }).length;
 
     /* 기준 — 정규장(확정 종가) / 프리마켓(실시간 추정). 원본 MarketScreen 의 두 탭과 같은 구분이고,
        고른 기준은 홈·매수 지표가 함께 쓴다(Basis 한 곳에 저장). */
@@ -637,7 +691,9 @@
 
     /* ② 내 자리 — 시장 자리 + 내 계좌 (미국장은 환율로 원화 환산) */
     var myPos;
-    if (!pf) {
+    if (locked) {
+      myPos = loginGateHtml('로그인하면 내 계좌·최근 판단·오늘 할 일이 보입니다.');
+    } else if (!pf) {
       myPos = '<p class="big-line dim">보유를 먼저 넣어 주세요</p>' +
         '<p class="sub-line">리밸런싱의 미국장(달러)·국장(원) 탭에 티커·수량·평균단가를 넣으면 비중과 밴드 이탈을 여기서 계산합니다. ' +
         '<a href="#/rebalance">보유 넣기 →</a></p>';
@@ -661,7 +717,9 @@
     /* ③ 최근 판단 */
     var recent = ver.slice(0, 3);
     var verHtml;
-    if (!recent.length) {
+    if (locked) {
+      verHtml = '<p class="sub-line dim">로그인하면 최근 판단이 보입니다.</p>';
+    } else if (!recent.length) {
       verHtml = '<p class="sub-line dim">아직 남긴 판단이 없습니다. <a href="#/journal/verify">첫 판단 남기기 →</a></p>';
     } else {
       verHtml = '<ul class="list">' + recent.map(function (v) {
@@ -673,7 +731,9 @@
 
     /* ④ 오늘 할 일 */
     var todo;
-    if (!pf) {
+    if (locked) {
+      todo = '<p class="sub-line dim">로그인하면 오늘 할 일이 보입니다.</p>';
+    } else if (!pf) {
       todo = '<p class="big-line dim">보유를 먼저 넣어 주세요</p><p class="sub-line">넣는 순간 오늘 손댈 종목을 한 줄로 알려 드립니다. <a href="#/rebalance">보유 넣기 →</a></p>';
     } else if (!pf.totalValue) {
       todo = '<p class="big-line dim">현재가·수량이 비어 있습니다</p><p class="sub-line">리밸런싱 표에서 현재가와 수량을 채워 주세요. <a href="#/rebalance">표 열기 →</a></p>';
@@ -954,6 +1014,12 @@
   /* ------------------------------------------------ 홈: 내 종목 시세 }/>
   /* 보유 + 관심 종목 가격을 고른 기준으로 보여 준다. 색은 앱 규칙(국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강). */
   function priceStrip(basis, t) {
+    /* 로그아웃 — 보유·관심 종목(개인 목록)은 그리지 않는다 */
+    if (!signedIn()) {
+      return '<section class="panel tight" style="margin-bottom:12px">' +
+        '<div class="panel-h"><h2>내 종목 시세</h2></div>' +
+        '<p class="note" style="margin:0">로그인하면 보유·관심 종목 가격이 보입니다.</p></section>';
+    }
     var syms = [];
     function add(s, mkt) {
       s = String(s || '').trim().toUpperCase();
@@ -1975,6 +2041,7 @@
   /* ------------------------------------------------------------ 리밸런싱 화면 (구조: 앱 RebalanceScreen ①요약·②상세) */
 
   V.rebalance = function (view) {
+    if (!signedIn()) return V.loginGate(view, 'rebalance');   /* 로그아웃 — 내 계획·집행 기록을 그리지 않는다 */
     var market = rebMarket();
     var cur = MKT_CUR[market];
     var unit = MKT_UNIT[market];
@@ -3752,7 +3819,23 @@
   /* 다른 화면(증시 보유·관심종목)에서 기록 화면으로 넘길 때 값을 채워 두는 입구. */
   V.prefillJournal = function (p) { journalPrefill = p || null; };
 
+  /* ------------------------------------------------ 개인 화면 잠금(로그아웃)
+   * 기록·리밸런싱은 로그인한 본인에게만 그린다(2026-12-06 무아 님).
+   * 데이터 대신 한 줄 안내와 구글·카카오·네이버 버튼만 두고, 저장값은 지우지 않는다. */
+  V.loginGate = function (view, kind) {
+    var isReb = kind === 'rebalance';
+    var title = isReb ? '리밸런싱' : '기록';
+    var msg = isReb
+      ? '로그인하면 내 리밸런싱 계획과 집행 기록이 보입니다.'
+      : '로그인하면 내 매매일지와 펀치카드가 보입니다.';
+    view.innerHTML =
+      '<section class="hero"><div class="crumb"><a href="#/">홈</a> / ' + title + '</div>' +
+        '<h1>' + title + '</h1></section>' +
+      '<section class="panel">' + loginGateHtml(msg) + '</section>';
+  };
+
   V.journal = function (view, sub) {
+    if (!signedIn()) return V.loginGate(view, 'journal');   /* 로그아웃 — 매매일지·펀치카드를 그리지 않는다 */
     var verifyOpen = sub === 'verify';
     var all = journal();
     var list = all.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
@@ -3765,12 +3848,57 @@
     };
     var shown = journalOnlyBad ? list.filter(function (r) { return r.principles && r.principles.pass === false; }) : list;
     var editRec = journalEditId ? all.filter(function (r) { return r.id === journalEditId; })[0] : null;
+    if (editRec) journalMarket = (editRec.market === 'kr' || editRec.market === '국내') ? 'kr' : 'us';
+    /* 수정할 때는 그 판단(같은 grp)의 기록을 장바구니(journalCart)에 담아 둔다 — 묶음이 깨지지 않게.
+       grp 가 없던 옛 기록은 그 한 건만. 다른 화면에 다녀와도 담아 둔 줄이 남도록 화면 상태로만 들고 있는다. */
+    if (editRec) {
+      if (journalCartFor !== editRec.id) {
+        var seed = all.filter(function (r) { return editRec.grp ? r.grp === editRec.grp : r.id === editRec.id; });
+        journalCart = seed.map(function (r) {
+          return { sym: r.sym || '', name: r.name || '', market: (r.market === 'kr' || r.market === '국내') ? 'kr' : 'us',
+            qty: r.qty, price: r.price };
+        });
+        journalCartFor = editRec.id;
+      }
+    } else if (journalCartFor !== null) {
+      /* 수정을 끝내고 새 판단으로 돌아오면 장바구니를 비운다(수정 취소 포함) */
+      journalCart = [];
+      journalCartFor = null;
+    }
     /* 관심 종목에서 '거래 기록 추가'로 넘어온 값 — 한 번 쓰고 지운다. */
     var pf = journalPrefill;
     journalPrefill = null;
     var pr = principles();
     var checkedCount = pr.length;
 
+    /* 관심 종목에서 넘어온 값은 입력칸 후보로만 둔다 — 담기 전에는 저장되지 않는다 */
+    var cartSeed = pf ? { sym: pf.sym || '', name: pf.name || '', market: pf.market === 'kr' ? 'kr' : 'us', qty: '', price: '' } : null;
+
+    /* 금액 표기 — 지금 시장 탭의 통화로. 미국은 $소수 둘째 자리, 국내는 원 정수. */
+    function jMoney(v) {
+      if (v === '' || v === null || v === undefined || isNaN(v)) return '';
+      return journalMarket === 'kr' ? F.int(v) + '원' : '$' + F.fixed(v, 2);
+    }
+    function cartLineHtml(it, idx) {
+      var cur = it.market === 'kr' ? 'kr' : 'us';
+      var amt = (it.qty && it.price) ? (cur === 'kr' ? F.int(it.qty * it.price) + '원' : '$' + F.fixed(it.qty * it.price, 2)) : '—';
+      var pxTxt = (it.price === '' || it.price === null || it.price === undefined) ? '—'
+        : (cur === 'kr' ? F.int(it.price) + '원' : '$' + F.fixed(it.price, 2));
+      return '<div class="jcart-line" data-jcart="' + idx + '">' +
+        '<span class="badge ' + (cur === 'kr' ? 'amber' : 'blue') + '">' + (cur === 'kr' ? '국내' : '미국') + '</span>' +
+        '<b class="jc-nm">' + esc(it.name || it.sym) + '</b>' +
+        '<span class="jc-sym mono">' + esc(it.sym) + '</span>' +
+        '<span class="jc-qty">' + F.int(it.qty) + '주</span>' +
+        '<span class="jc-px">' + pxTxt + '</span>' +
+        '<span class="jc-amt">' + amt + '</span>' +
+        '<button class="linkbtn" type="button" data-jcart-edit="' + idx + '">고치기</button>' +
+        '<button class="linkbtn del" type="button" data-jcart-del="' + idx + '">지운다</button>' +
+      '</div>';
+    }
+    function cartHtml() {
+      if (!journalCart.length) return '<div class="empty" style="padding:10px 0">아직 담은 종목이 없습니다. 위에 종목·수량·체결가를 넣고 <b>담기</b>를 누르세요.</div>';
+      return journalCart.map(cartLineHtml).join('');
+    }
     var stats = { n: list.length, buy: 0, sell: 0, buyAmt: 0, sellAmt: 0, syms: {} };
     list.forEach(function (r) {
       var amt = (r.qty || 0) * (r.price || 0);
@@ -3779,40 +3907,106 @@
       stats.syms[r.sym] = (stats.syms[r.sym] || 0) + 1;
     });
 
-    var rowsHtml = shown.map(function (r) {
+    /* 목록은 판단 1건 = 1줄. 같은 grp 로 저장한 종목은 한 줄로 묶고, 펼치면 종목이 한 줄씩 보인다. */
+    var units = [], unitByKey = {};
+    shown.forEach(function (r) {
+      var k = r.grp ? ('G:' + r.grp) : ('R:' + r.id);
+      if (!unitByKey[k]) { unitByKey[k] = { key: k, grp: r.grp || null, rows: [] }; units.push(unitByKey[k]); }
+      unitByKey[k].rows.push(r);
+    });
+    function snapCell(r) {
       var snap = r.snap || Data.scoreOn(r.date);
-      var snapHtml = snap
+      return snap
         ? '<b class="mono">' + F.num(snap.ndx) + '</b> / <b class="mono">' + F.num(snap.sox) + '</b>' +
           '<div class="dim small">낙폭 ' + (snap.ndxDd === null || snap.ndxDd === undefined ? '—' : F.pct(snap.ndxDd, 1)) +
           ' / ' + (snap.soxDd === null || snap.soxDd === undefined ? '—' : F.pct(snap.soxDd, 1)) + '</div>' +
           (snap.exact ? '' : '<div class="dim small">' + F.day(snap.date) + ' 값</div>')
         : '<span class="dim">—</span>';
-      var prBadge = r.principles
+    }
+    function prCell(r) {
+      return r.principles
         ? (r.principles.pass ? '<span class="badge good">원칙 통과</span>'
           : '<span class="badge red">미통과 ' + r.principles.checked + '/' + r.principles.total + '</span>')
         : '<span class="badge grey">기록 없음</span>';
+    }
+    function nameCell(r) {
       var nm = r.name || rebNameOf({ sym: r.sym, name: '' });
-      var mktTxt = (r.market === 'kr' || r.market === '국내') ? '국내'
+      return nm ? esc(nm) : '<span class="dim">—</span>';
+    }
+    function mktCell(r) {
+      return (r.market === 'kr' || r.market === '국내') ? '국내'
         : ((r.market === 'us' || r.market === '미국') ? '미국' : (isKrSym(r.sym) ? '국내' : '미국'));
-      return '<tr' + (journalFocus === r.id ? ' class="focus"' : '') + '>' +
+    }
+    function moneyCell(r, v) {
+      return mktCell(r) === '국내' ? F.int(v) + '원' : '$' + F.fixed(v, 2);
+    }
+    function actCell(r, extra) {
+      return '<td class="nowrap"><button class="linkbtn" data-vjump="' + r.id + '" type="button">닮은 날·채점</button>' +
+        '<button class="linkbtn" data-edit="' + r.id + '" type="button">수정</button>' +
+        '<button class="linkbtn del" data-rm="' + r.id + '" type="button">삭제</button>' + (extra || '') + '</td>';
+    }
+    function recRow(r) {
+      var trCls = journalFocus === r.id ? ' class="focus"' : '';
+      return '<tr' + (r.grp ? ' data-jgrp="' + esc(r.grp) + '"' : '') + trCls + '>' +
         '<td class="mono j-date">' + F.day(r.date) + '</td>' +
         '<td class="j-dim">' + (r.broker ? esc(r.broker) : '<span class="dim">—</span>') + '</td>' +
         '<td class="j-dim">' + (r.account ? esc(r.account) : '<span class="dim">—</span>') + '</td>' +
         '<td><span class="badge ' + (r.side === '매수' ? 'blue' : 'amber') + '">' + esc(r.side) + '</span></td>' +
         '<td class="mono">' + esc(r.sym) + '</td>' +
-        '<td class="j-name">' + (nm ? esc(nm) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="j-dim">' + mktTxt + '</td>' +
+        '<td class="j-name">' + nameCell(r) + '</td>' +
+        '<td class="j-dim">' + mktCell(r) + '</td>' +
         '<td class="mono">' + F.int(r.qty) + '</td>' +
         '<td class="mono">' + F.fixed(r.price, 2) + '</td>' +
         '<td class="mono">' + F.int((r.qty || 0) * (r.price || 0)) + '</td>' +
-        '<td>' + snapHtml + '</td>' +
-        '<td>' + prBadge + '</td>' +
+        '<td>' + snapCell(r) + '</td>' +
+        '<td>' + prCell(r) + '</td>' +
         '<td class="wrap">' + (r.memo ? esc(r.memo) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="nowrap"><button class="linkbtn" data-vjump="' + r.id + '" type="button">닮은 날·채점</button>' +
-          '<button class="linkbtn" data-edit="' + r.id + '" type="button">수정</button>' +
-          '<button class="linkbtn del" data-rm="' + r.id + '" type="button">삭제</button></td>' +
+        actCell(r) +
         '</tr>';
-    }).join('');
+    }
+    function unitRow(u) {
+      var head = u.rows[0];
+      if (u.rows.length === 1) return recRow(head);
+      var names = u.rows.map(function (r) { return r.name || r.sym; }).filter(Boolean);
+      var nameTxt = names.join(' · ');
+      var sameCur = u.rows.every(function (r) { return mktCell(r) === mktCell(head); });
+      var total = u.rows.reduce(function (a, r) { return a + (r.qty || 0) * (r.price || 0); }, 0);
+      return '<tr class="junit" data-junit="' + esc(u.key) + '">' +
+        '<td class="mono j-date">' + F.day(head.date) + '</td>' +
+        '<td class="j-dim">' + (head.broker ? esc(head.broker) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="j-dim">' + (head.account ? esc(head.account) : '<span class="dim">—</span>') + '</td>' +
+        '<td><span class="badge ' + (head.side === '매수' ? 'blue' : 'amber') + '">' + esc(head.side) + '</span></td>' +
+        '<td class="mono">' + u.rows.length + '종목</td>' +
+        '<td class="j-name">' + esc(nameTxt.length > 60 ? nameTxt.slice(0, 60) + '…' : nameTxt) + '</td>' +
+        '<td class="j-dim">' + (sameCur ? mktCell(head) : '섞임') + '</td>' +
+        '<td class="mono"><span class="dim">—</span></td>' +
+        '<td class="mono"><span class="dim">—</span></td>' +
+        '<td class="mono">' + (sameCur ? moneyCell(head, total) : '<span class="dim">—</span>') + '</td>' +
+        '<td>' + snapCell(head) + '</td>' +
+        '<td>' + prCell(head) + '</td>' +
+        '<td class="wrap">' + (head.memo ? esc(head.memo) : '<span class="dim">—</span>') + '</td>' +
+        actCell(head, '<button class="linkbtn" type="button" data-jexpand="' + esc(u.key) + '">펼치기 ▾</button>') +
+        '</tr>' +
+        u.rows.map(function (r) {
+          return '<tr class="jsub" data-jsub="' + esc(u.key) + '" hidden>' +
+            '<td class="mono j-date"><span class="dim">↳</span></td>' +
+            '<td class="j-dim">' + (r.broker ? esc(r.broker) : '<span class="dim">—</span>') + '</td>' +
+            '<td class="j-dim">' + (r.account ? esc(r.account) : '<span class="dim">—</span>') + '</td>' +
+            '<td><span class="dim">—</span></td>' +
+            '<td class="mono">' + esc(r.sym) + '</td>' +
+            '<td class="j-name">' + nameCell(r) + '</td>' +
+            '<td class="j-dim">' + mktCell(r) + '</td>' +
+            '<td class="mono">' + F.int(r.qty) + '</td>' +
+            '<td class="mono">' + F.fixed(r.price, 2) + '</td>' +
+            '<td class="mono">' + F.int((r.qty || 0) * (r.price || 0)) + '</td>' +
+            '<td><span class="dim">—</span></td>' +
+            '<td>' + prCell(r) + '</td>' +
+            '<td class="wrap">' + (r.memo ? esc(r.memo) : '<span class="dim">—</span>') + '</td>' +
+            '<td class="nowrap"></td>' +
+            '</tr>';
+        }).join('');
+    }
+    var rowsHtml = units.map(unitRow).join('');
 
     var checks = pr.map(function (p, i) {
       var on = editRec && editRec.principles && editRec.principles.checkedList
@@ -3845,34 +4039,35 @@
 
       '<div class="panel">' +
         '<div class="panel-h"><h2>' + (editRec ? '기록 수정' : '거래 추가') + '</h2>' +
+          '<span class="g-seg j-mkt" role="group" aria-label="시장">' +
+            '<button type="button" data-jmkt="us" class="' + (journalMarket === 'us' ? 'on' : '') + '">미국 ($)</button>' +
+            '<button type="button" data-jmkt="kr" class="' + (journalMarket === 'kr' ? 'on' : '') + '">국내 (원)</button>' +
+          '</span>' +
           (editRec ? '<span class="badge amber">수정 중</span>' : '') +
-          '<span class="note">증권사·계좌·종목명·시장은 비워도 저장됩니다 · 종목코드를 넣으면 이름·시장을 채웁니다</span></div>' +
-        '<form id="jForm" class="form-grid">' +
-          '<div class="field"><label for="jDate">날짜</label><input type="date" id="jDate" value="' + (editRec ? editRec.date : F.today()) + '" required></div>' +
-          '<div class="field"><label for="jBroker">증권사</label>' +
-            '<input id="jBroker" list="jBrokerList" placeholder="예: 미래에셋증권" value="' + (editRec ? esc(editRec.broker || '') : '') + '">' +
-            '<datalist id="jBrokerList">' + brokerOptions() + usedBrokers().map(function (b) { return '<option value="' + esc(b) + '"></option>'; }).join('') + '</datalist></div>' +
-          '<div class="field"><label for="jAccount">계좌</label>' +
-            '<input id="jAccount" list="jAccountList" placeholder="예: 미래에셋 주계좌" value="' + (editRec ? esc(editRec.account || '') : '') + '">' +
-            '<datalist id="jAccountList">' + usedBrokers().map(function (b) { return '<option value="' + esc(b) + '"></option>'; }).join('') + '</datalist></div>' +
-          '<div class="field"><label for="jSide">구분</label><select id="jSide">' +
+          '<span class="note">한 판단에 여러 종목을 담아도 펀치카드는 한 칸입니다</span></div>' +
+        '<form id="jForm" class="form-grid jform">' +
+          '<div class="field j-date"><label for="jDate">날짜</label><input type="date" id="jDate" value="' + (editRec ? editRec.date : F.today()) + '" required></div>' +
+          '<div class="field j-side"><label for="jSide">구분</label><select id="jSide">' +
             ['매수', '매도'].map(function (x) { return '<option' + (editRec && editRec.side === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') +
           '</select></div>' +
-          '<div class="field"><label for="jSym">종목코드</label><input id="jSym" placeholder="005930 · AAPL" value="' + (editRec ? esc(editRec.sym) : (pf ? esc(pf.sym) : '')) + '" required></div>' +
-          '<div class="field"><label for="jName">종목명</label><input id="jName" placeholder="예: 삼성전자" value="' + (editRec ? esc(editRec.name || '') : (pf ? esc(pf.name || '') : '')) + '"></div>' +
-          '<div class="field"><label for="jMarket">시장</label><select id="jMarket">' +
-            '<option value="kr"' + ((editRec && (editRec.market === 'kr' || editRec.market === '국내')) || (!editRec && pf && pf.market === 'kr') ? ' selected' : '') + '>국내</option>' +
-            '<option value="us"' + ((editRec && (editRec.market === 'us' || editRec.market === '미국')) || (!editRec && (!pf || pf.market !== 'kr')) ? ' selected' : '') + '>미국</option>' +
-          '</select></div>' +
-          '<div class="field"><label for="jQty">수량</label><input id="jQty" inputmode="decimal" value="' + (editRec ? editRec.qty : '') + '" required></div>' +
-          '<div class="field"><label for="jPrice">가격 (체결가)</label><input id="jPrice" inputmode="decimal" value="' + (editRec ? editRec.price : '') + '" required></div>' +
-          '<div class="field"><label for="jAmount">금액</label><input id="jAmount" readonly value="' + (editRec ? F.int((editRec.qty || 0) * (editRec.price || 0)) : '') + '"></div>' +
-          '<div class="field"><label>&nbsp;</label><button class="btn primary" type="submit">' + (editRec ? '수정 저장' : '저장') + '</button></div>' +
+          '<div class="field span6"><label>종목 담기 <span class="note">한 줄씩 담고, 마지막에 판단 저장 — 담기만 하고 저장하지 않으면 아무것도 남지 않습니다</span></label>' +
+            '<div class="jentry">' +
+              '<input id="jSym" class="jf-sym" placeholder="종목코드 · 종목명 (예: TQQQ, 삼성전자)" aria-label="종목코드 또는 종목명" autocomplete="off">' +
+              '<input id="jQty" class="jf-qty" inputmode="decimal" placeholder="수량" aria-label="수량">' +
+              '<input id="jPrice" class="jf-price" inputmode="decimal" placeholder="체결가(' + (journalMarket === 'kr' ? '원' : '$') + ')" aria-label="체결가">' +
+              '<button class="btn sm" type="button" id="jAddLine">담기</button>' +
+              '<div class="ac jentry-ac" id="jAc" hidden></div>' +
+            '</div>' +
+            '<div class="jcart" id="jCart">' + cartHtml() + '</div>' +
+          '</div>' +
           '<div class="field span6"><label for="jMemo">한 줄 메모</label><input id="jMemo" placeholder="왜 샀는지 한 줄" value="' + (editRec ? esc(editRec.memo || '') : '') + '"></div>' +
           '<div class="field span6"><label>원칙 체크 (' + pr.length + '개)</label>' +
             '<div class="row" id="prinChecks">' + checks + '</div>' +
-            '<span class="note">체크하지 않아도 저장됩니다. 다만 그 기록은 \'원칙 미통과\'로 남고 목록에서 걸러 볼 수 있습니다.</span>' +
+            '<span class="note">체크하지 않아도 저장됩니다. 다만 그 기록은 \'원칙 미통과\'로 남고 펀치카드에 남지 않습니다.</span>' +
           '</div>' +
+          '<div class="field span6 jsave-row"><button class="btn primary" type="submit" id="jSaveBtn"' + (journalCart.length ? '' : ' disabled') + '>' +
+            (editRec ? '판단 저장 (수정)' : '판단 저장') + '</button>' +
+            '<span class="note" id="jSaveNote">' + (journalCart.length ? journalCart.length + '종목을 한 판단으로 저장합니다.' : '담은 종목이 없으면 저장할 수 없습니다.') + '</span></div>' +
         '</form>' +
         (editRec ? '<div class="row" style="margin-top:8px"><button class="btn ghost sm" type="button" id="jCancel">수정 취소</button></div>' : '') +
       '</div>' +
@@ -3919,85 +4114,183 @@
       return els(view, '[data-prin]').filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-prin'); });
     }
 
-    /* 종목코드 → 종목명·시장 자동 채움, 수량×가격 → 금액 자동 */
-    var jSymEl = el('#jSym', view), jNameEl = el('#jName', view), jMarketEl = el('#jMarket', view);
-    var jAutoName = editRec ? (editRec.name || '') : '';
-    function jFillFromSym() {
-      var s2 = String(jSymEl.value || '').trim().toUpperCase();
-      if (!s2) return;
-      var q = (w.Mkt && Mkt.quote) ? Mkt.quote(s2) : null;
-      var nm = (q && q.name && q.name !== q.sym ? q.name : (q && q.desc) || '') || ((liveSymEntry(s2) || {}).name || '');
-      if (!nm && w.Mkt && !Mkt.ready && Mkt.load && !jFillTried) {
-        jFillTried = true;
-        Mkt.load().then(function () { jFillTried = false; jFillFromSym(); }).catch(function () { jFillTried = false; });
-      }
-      if (nm && (!jNameEl.value || jNameEl.value === jAutoName)) { jNameEl.value = nm; jAutoName = nm; }
-      jMarketEl.value = isKrSym(s2) ? 'kr' : (w.Mkt && Mkt.marketOf && Mkt.marketOf(s2) === 'kr' ? 'kr' : 'us');
+    /* 담기 단계 — 종목·수량·체결가를 넣고 [담기]로 목록에 쌓는다. 저장은 마지막 [판단 저장] 한 번.
+       자동완성은 관심종목 입력칸과 같은 Mkt.search 를 그대로 쓴다(새 자료 없음). 시장 탭에 맞는 후보를 먼저 보여 준다. */
+    var jSymEl = el('#jSym', view), jQtyEl = el('#jQty', view), jPriceEl = el('#jPrice', view);
+    var jAc = el('#jAc', view), jCartBox = el('#jCart', view), jSaveBtn = el('#jSaveBtn', view), jSaveNote = el('#jSaveNote', view);
+    var jPick = null;   /* 자동완성에서 고른 종목 — 고르면 코드·이름이 확정된다 */
+
+    function entryMarket(sym) {
+      return isKrSym(sym) ? 'kr' : (/^[A-Za-z]/.test(sym) ? 'us' : journalMarket);
     }
-    var jFillTried = false;
-    jSymEl.addEventListener('change', jFillFromSym);
-    jSymEl.addEventListener('input', function () {
-      var s2 = String(jSymEl.value || '').trim();
-      if (/^\d{6}$/.test(s2)) jMarketEl.value = 'kr';
-      else if (/^[A-Za-z]/.test(s2)) jMarketEl.value = 'us';
+    function refreshSave() {
+      if (!jSaveBtn) return;
+      jSaveBtn.disabled = !journalCart.length;
+      if (jSaveNote) jSaveNote.textContent = journalCart.length
+        ? journalCart.length + '종목을 한 판단으로 저장합니다.'
+        : '담은 종목이 없으면 저장할 수 없습니다.';
+    }
+    function refreshCart() {
+      if (jCartBox) jCartBox.innerHTML = cartHtml();
+      refreshSave();
+    }
+    function hideAc() { if (jAc) { jAc.hidden = true; jAc.innerHTML = ''; } }
+    function showHits() {
+      if (!jAc || !jSymEl) return;
+      var q = String(jSymEl.value || '').trim();
+      if (!q || !(w.Mkt && Mkt.search)) { hideAc(); return; }
+      var hits = Mkt.search(q, journalMarket, 8);
+      if (!hits.length) hits = Mkt.search(q, null, 8);      /* 다른 시장 종목도 직접 넣을 수 있게 */
+      if (!hits.length) { hideAc(); return; }
+      jAc.innerHTML = hits.map(function (x) {
+        return '<button type="button" data-jpick="' + esc(x.sym) + '" data-jpickname="' + esc(x.name || '') + '">' +
+          '<span class="nm2">' + esc(x.name || x.sym) + '</span>' +
+          '<span class="cd2">' + esc(x.sym) + '</span>' +
+          '<span class="m">' + esc(x.exch || (x.market === 'kr' ? '국내' : '미국')) + '</span></button>';
+      }).join('');
+      jAc.hidden = false;
+    }
+    if (jSymEl) {
+      jSymEl.addEventListener('input', function () { jPick = null; showHits(); });
+      jSymEl.addEventListener('focus', function () { if (jSymEl.value.trim()) showHits(); });
+      jSymEl.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== jSymEl && !(jAc && jAc.contains(document.activeElement))) hideAc(); }, 160); });
+      jSymEl.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideAc(); });
+    }
+    if (jAc) jAc.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-jpick]');
+      if (!b) return;
+      jPick = { sym: b.getAttribute('data-jpick'), name: b.getAttribute('data-jpickname') || b.getAttribute('data-jpick') };
+      jSymEl.value = jPick.sym;
+      hideAc();
+      if (jQtyEl) jQtyEl.focus();
     });
-    function jAmount() {
-      var q2 = numOrNull(el('#jQty', view).value) || 0;
-      var p2 = numOrNull(el('#jPrice', view).value) || 0;
-      el('#jAmount', view).value = q2 * p2 ? F.int(q2 * p2) : '';
+    function autoName() {
+      var s2 = String(jSymEl.value || '').trim().toUpperCase();
+      if (!s2 || jPick || !(w.Mkt && Mkt.quote)) return;
+      var q = Mkt.quote(s2);
+      var nm = (q && q.name && q.name !== q.sym ? q.name : (q && q.desc) || '') || ((liveSymEntry(s2) || {}).name || '');
+      if (nm) jPick = { sym: Mkt.marketOf && Mkt.marketOf(s2) === 'kr' ? s2.replace(/\.(KS|KQ)$/, '') : s2, name: nm };
     }
-    el('#jQty', view).addEventListener('input', jAmount);
-    el('#jPrice', view).addEventListener('input', jAmount);
-    if (jSymEl.value) jFillFromSym();
+    if (jSymEl) jSymEl.addEventListener('change', autoName);
+    if (w.Mkt && !Mkt.ready && Mkt.load) Mkt.load().then(autoName).catch(function () {});
+
+    function addLine() {
+      if (!jSymEl) return;
+      var symRaw = String(jSymEl.value || '').trim();
+      var sym = (jPick && jPick.sym) || symRaw.toUpperCase().replace(/\.(KS|KQ)$/, '');
+      var qty = numOrNull(jQtyEl.value), px = numOrNull(jPriceEl.value);
+      if (!sym) { toast('종목코드나 종목명을 넣어 주세요.'); return; }
+      if (!qty || qty <= 0) { toast('수량을 넣어 주세요.'); return; }
+      if (!px || px <= 0) { toast('체결가를 넣어 주세요.'); return; }
+      var nm = (jPick && jPick.sym === sym && jPick.name) ? jPick.name : '';
+      if (!nm && w.Mkt && Mkt.quote) { var q = Mkt.quote(sym); nm = (q && q.name && q.name !== q.sym ? q.name : '') || ''; }
+      if (!nm && symRaw && !/^\d{6}$/.test(symRaw) && !/^[A-Za-z.]{1,12}$/.test(symRaw)) nm = symRaw;   /* 이름을 직접 적은 경우 */
+      journalCart.push({ sym: sym, name: nm || sym, market: entryMarket(sym), qty: qty, price: px });
+      jSymEl.value = ''; jQtyEl.value = ''; jPriceEl.value = '';
+      jPick = null;
+      refreshCart();
+      jSymEl.focus();
+    }
+    var addBtn = el('#jAddLine', view);
+    if (addBtn) addBtn.addEventListener('click', addLine);
+    [jSymEl, jQtyEl, jPriceEl].forEach(function (x) {
+      if (x) x.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addLine(); } });
+    });
+    if (jCartBox) jCartBox.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-jcart-del]');
+      if (del) { journalCart.splice(Number(del.getAttribute('data-jcart-del')), 1); refreshCart(); return; }
+      var ed = e.target.closest('[data-jcart-edit]');
+      if (ed) {
+        var it = journalCart.splice(Number(ed.getAttribute('data-jcart-edit')), 1)[0];
+        if (it && jSymEl) {
+          jSymEl.value = it.sym; jQtyEl.value = it.qty; jPriceEl.value = it.price;
+          jPick = { sym: it.sym, name: it.name || '' };
+          refreshCart();
+          jQtyEl.focus();
+        }
+      }
+    });
+    /* 시장 탭 — 담을 때의 기본 시장·금액 단위. 이미 담은 줄은 각자의 시장 표기를 그대로 둔다. */
+    els('[data-jmkt]', view).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var want = b.getAttribute('data-jmkt');
+        if (want === journalMarket) return;
+        journalMarket = want;
+        els('[data-jmkt]', view).forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-jmkt') === want); });
+        if (jPriceEl) jPriceEl.setAttribute('placeholder', '체결가(' + (want === 'kr' ? '원' : '$') + ')');
+        refreshCart();
+        toast(want === 'kr' ? '국내 — 원 단위로 적습니다.' : '미국 — 달러 단위로 적습니다.');
+      });
+    });
+    /* 관심 종목에서 넘어온 값은 입력칸 후보로만 둔다 — 담기 전에는 저장되지 않는다 */
+    if (cartSeed && !journalCart.length && jSymEl && !jSymEl.value) {
+      jSymEl.value = cartSeed.sym || '';
+      jPick = cartSeed.sym ? { sym: cartSeed.sym, name: cartSeed.name || '' } : null;
+    }
+    refreshCart();
 
     el('#jForm', view).addEventListener('submit', function (e) {
       e.preventDefault();
+      var wasEdit = !!editRec;
       var date = el('#jDate', view).value;
-      var sym = el('#jSym', view).value.trim().toUpperCase();
-      var qty = numOrNull(el('#jQty', view).value);
-      var price = numOrNull(el('#jPrice', view).value);
-      if (!date || !sym || !qty || !price) { toast('날짜·종목코드·수량·가격을 채워 주세요.'); return; }
+      var side = el('#jSide', view).value;
       var ids = checkedIds();
+      if (!date) { toast('날짜를 넣어 주세요.'); return; }
+      if (!journalCart.length) { toast('담은 종목이 없습니다. 종목을 담은 뒤 판단 저장을 눌러 주세요.'); return; }
+      var lines = journalCart.map(function (r) { return { sym: r.sym, name: r.name, market: r.market, qty: r.qty, price: r.price }; });
       var snapRaw = Data.scoreOn(date);
-      var rec = {
-        id: editRec ? editRec.id : uid(),
-        date: date, sym: sym, side: el('#jSide', view).value,
-        qty: qty, price: price,
-        broker: (el('#jBroker', view) ? el('#jBroker', view).value.trim() : ''),
-        account: (el('#jAccount', view) ? el('#jAccount', view).value.trim() : ''),
-        name: (el('#jName', view) ? el('#jName', view).value.trim() : ''),
-        market: (el('#jMarket', view) ? el('#jMarket', view).value : ''),
-        memo: el('#jMemo', view).value.trim(),
-        snap: snapRaw ? { date: snapRaw.date, ndx: snapRaw.ndx, sox: snapRaw.sox, ndxDd: snapRaw.ndxDd, soxDd: snapRaw.soxDd, exact: snapRaw.exact } : null,
-        principles: { checked: ids.length, total: pr.length, pass: ids.length === pr.length && pr.length > 0, checkedList: ids }
-      };
+      var snap = snapRaw ? { date: snapRaw.date, ndx: snapRaw.ndx, sox: snapRaw.sox, ndxDd: snapRaw.ndxDd, soxDd: snapRaw.soxDd, exact: snapRaw.exact } : null;
+      var prObj = { checked: ids.length, total: pr.length, pass: ids.length === pr.length && pr.length > 0, checkedList: ids.slice() };
+      var memo = el('#jMemo', view).value.trim();
       var arr = journal();
-      if (editRec) {
-        for (var i = 0; i < arr.length; i++) if (arr[i].id === rec.id) arr[i] = rec;
+      var olds = wasEdit
+        ? arr.filter(function (r) { return editRec.grp ? r.grp === editRec.grp : r.id === editRec.id; })
+        : [];
+      /* 증권사·계좌는 폼에서 묻지 않는다(2026-12-06 무아 님). 새 저장은 빈 값, 수정은 기존 값을 그대로 둔다. */
+      var broker = wasEdit && olds[0] ? (olds[0].broker || '') : '';
+      var account = wasEdit && olds[0] ? (olds[0].account || '') : '';
+      /* 판단 묶음 ID — 한 번 저장한 종목들이 같은 grp 를 갖고, 펀치카드는 이 묶음을 한 번만 센다. */
+      var grp = wasEdit && editRec.grp ? editRec.grp : uid();
+      if (wasEdit) {
+        arr = arr.filter(function (r) { return olds.indexOf(r) < 0; });
         journalEditId = null;
-      } else {
-        arr.push(rec);
       }
+      var appliedRows = 0;
+      lines.forEach(function (r, i) {
+        var rec = {
+          id: (olds[i] && olds[i].id) || uid(),
+          grp: grp,
+          date: date, sym: r.sym, side: side,
+          qty: r.qty, price: r.price,
+          broker: broker, account: account,
+          name: r.name, market: r.market,
+          memo: memo, snap: snap,
+          principles: { checked: prObj.checked, total: prObj.total, pass: prObj.pass, checkedList: prObj.checkedList.slice() }
+        };
+        arr.push(rec);
+        /* 새 기록은 보유에도 반영한다(같은 경로: applyTradeToHoldings). 수정은 이미 반영된 기록이라 건드리지 않는다. */
+        if (!wasEdit && applyTradeToHoldings({ sym: r.sym, side: side, qty: r.qty, price: r.price, market: r.market, name: r.name })) appliedRows++;
+      });
       S.set(JOURNAL_KEY, arr);
-      /* 새 기록은 보유에도 반영한다(같은 경로: applyTradeToHoldings). 수정은 이미 반영된 기록이라 건드리지 않는다. */
-      var applied = editRec ? null : applyTradeToHoldings({ sym: sym, side: rec.side, qty: qty, price: price, market: rec.market, name: rec.name });
+      journalCart = [];
+      journalCartFor = null;
       V.journal(liveView());
-      var holdTxt = applied
-        ? ' · ' + (applied.market === 'kr' ? '국장' : '미국장') + ' 보유 ' + F.int(applied.row.qty) + '주' +
-          (applied.row.qty > 0 && applied.row.avg > 0 ? ' (평단 ' + (applied.market === 'kr' ? F.int(applied.row.avg) + '원' : '$' + F.fixed(applied.row.avg, 2)) + ')' : '')
-        : '';
-      if (!rec.principles.pass) {
+      var holdTxt = appliedRows ? ' · 보유 ' + appliedRows + '종목 갱신' : '';
+      var manyTxt = lines.length > 1 ? ' (' + lines.length + '종목)' : '';
+      if (!prObj.pass) {
         /* 매수를 저장할 때만 펀치카드 안내를 한 번 덮붙인다 — 저장은 막지 않고, 이 핸들러가 한 번만 불린다. */
-        toast('저장했습니다' + holdTxt + ' — 원칙 ' + ids.length + '/' + pr.length + '만 체크되어 미통과로 남았습니다.' +
-          (rec.side === '매수' ? ' 이 매수는 원칙 미통과라 펀치카드에 남지 않습니다.' : ''));
+        toast('판단을 저장했습니다' + manyTxt + holdTxt + ' — 원칙 ' + ids.length + '/' + pr.length + '만 체크되어 미통과로 남았습니다.' +
+          (side === '매수' ? ' 이 매수는 원칙 미통과라 펀치카드에 남지 않습니다.' : ''));
       } else {
-        toast(editRec ? '기록을 고쳤습니다.' : '기록을 남겼습니다' + holdTxt + '.');
+        toast((wasEdit ? '판단을 고쳤습니다' : '판단을 저장했습니다') + manyTxt + holdTxt + '.');
       }
     });
 
     if (editRec) {
       el('#jCancel', view).addEventListener('click', function () {
         journalEditId = null;
+        journalCart = [];            /* 수정 취소 — 담아 둔 줄도 비운다(저장값은 그대로) */
+        journalCartFor = null;
         V.journal(liveView());
       });
     }
@@ -4005,6 +4298,16 @@
     el('#badFilter', view).addEventListener('click', function () {
       journalOnlyBad = !journalOnlyBad;
       V.journal(liveView(), 'journal');
+    });
+
+    /* 판단 줄 펼치기 — 담은 종목을 한 줄씩 */
+    on(view, 'click', '[data-jexpand]', function (e, t) {
+      var key = t.getAttribute('data-jexpand');
+      var subs = els('tr[data-jsub="' + key + '"]', view);
+      if (!subs.length) return;
+      var open = subs[0].hasAttribute('hidden');
+      subs.forEach(function (tr) { if (open) tr.removeAttribute('hidden'); else tr.setAttribute('hidden', ''); });
+      t.textContent = open ? '접기 ▴' : '펼치기 ▾';
     });
 
     /* 검증 기록 접기/펴기 — 펼 때 처음 계산한다(무거운 산점도) */
@@ -4075,11 +4378,21 @@
 
     on(view, 'click', '[data-rm]', function (e, t) {
       var id = t.getAttribute('data-rm');
-      confirmBox({ title: '이 기록을 지울까요?', body: '지운 기록은 되돌릴 수 없습니다.', ok: '지운다' }, function () {
-        S.set(JOURNAL_KEY, journal().filter(function (r) { return r.id !== id; }));
-        if (journalEditId === id) journalEditId = null;
+      var all2 = journal();
+      var rec = all2.filter(function (r) { return r.id === id; })[0];
+      var grp = rec && rec.grp;
+      var sibs = grp ? all2.filter(function (r) { return r.grp === grp; }) : (rec ? [rec] : []);
+      var n = sibs.length || 1;
+      confirmBox({
+        title: n > 1 ? '이 판단(' + n + '건)을 지울까요?' : '이 기록을 지울까요?',
+        body: (n > 1 ? '같은 판단으로 저장한 ' + n + '건이 함께 지워지고 펀치카드 칸도 줄어듭니다. ' : '') + '지운 기록은 되돌릴 수 없습니다.',
+        ok: '지운다'
+      }, function () {
+        var ids = sibs.length ? sibs.map(function (r) { return r.id; }) : [id];
+        S.set(JOURNAL_KEY, journal().filter(function (r) { return ids.indexOf(r.id) < 0; }));
+        if (journalEditId && ids.indexOf(journalEditId) >= 0) journalEditId = null;
         V.journal(liveView());
-        toast('기록을 지웠습니다.');
+        toast(n > 1 ? '판단 ' + n + '건을 지웠습니다.' : '기록을 지웠습니다.');
       });
     });
 

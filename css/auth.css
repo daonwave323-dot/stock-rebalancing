@@ -107,3 +107,15 @@
 @media (max-height:620px){
   .am-wrap{align-items:flex-start;padding-top:10px}
 }
+
+/* 개인 화면 잠금(로그아웃) — 기록·리밸런싱 자리에 데이터 대신 한 줄 안내와 로그인 버튼만(2026-12-06).
+   버튼 모양은 로그인 창(.am-sns)과 같은 것을 그대로 쓴다. */
+.auth-gate{padding:6px 2px}
+.auth-gate .ag-lead{margin:0 0 14px;font-size:14px;color:var(--tx2);line-height:1.6;letter-spacing:-.2px}
+.auth-gate .ag-btns{flex-direction:row;flex-wrap:wrap;margin:0 0 12px}
+.auth-gate .ag-btns .am-sns{flex:1 1 180px;min-width:156px;width:auto}
+.auth-gate .ag-note{margin:0;font-size:11.5px;color:var(--dim);line-height:1.6}
+@media (max-width:560px){
+  .auth-gate .ag-btns{flex-direction:column}
+  .auth-gate .ag-btns .am-sns{flex:1 1 auto;width:100%;min-width:0}
+}

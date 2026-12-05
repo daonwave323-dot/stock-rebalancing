@@ -468,3 +468,43 @@ button.pu-cell:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .pu-tip-empty{margin-top:6px;color:var(--dim)}
 .pu-tip-open{margin-top:6px;padding:0;background:none;border:0;color:var(--blue);font:inherit;font-size:11.5px;cursor:pointer}
 .pu-tip-open:hover{text-decoration:underline}
+
+/* 펀치카드 팝업 — 담은 종목 이름 줄 */
+.pu-tip-s{margin-top:3px;color:var(--tx2);font-size:10.5px;line-height:1.45;word-break:break-word}
+
+/* 기록 탭 '거래 추가' 2단계 — ① 담기 ② 판단 저장 (2026-12-06 무아 님)
+   첫 줄 날짜|구분, 담기 줄(종목·수량·체결가 + 담기), 담은 목록(장바구니), 원칙 체크, 판단 저장.
+   증권사·계좌 칸은 없앴다(기존 값은 그대로 둔다). */
+.jform .j-date{grid-column:span 2;min-width:0}
+.jform .j-date input{width:100%;min-width:0}
+.jform .j-side{grid-column:span 1;min-width:0}
+.jentry{display:flex;gap:6px;align-items:center;position:relative;flex-wrap:nowrap;margin-top:2px}
+.jentry #jSym{flex:1 1 auto;min-width:0}
+.jentry #jQty{flex:0 0 92px}
+.jentry #jPrice{flex:0 0 120px}
+.jentry #jAddLine{flex:0 0 auto}
+.jentry input{width:100%;min-width:0;background:var(--sunken);border:1px solid var(--line2);border-radius:9px;color:var(--tx);padding:7px 9px;font:inherit;font-size:13px}
+.jentry input:focus{outline:2px solid #4a6b96;outline-offset:0}
+.jentry .jentry-ac{left:0;right:auto;width:min(420px,100%)}
+.jcart{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.jcart-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border-radius:9px;
+  background:var(--raise);border:1px solid var(--line);font-size:12px}
+.jcart-line .jc-nm{font-weight:700;min-width:0}
+.jcart-line .jc-sym{color:var(--dim);font-size:11px}
+.jcart-line .jc-qty,.jcart-line .jc-px,.jcart-line .jc-amt{font-variant-numeric:tabular-nums;color:var(--tx2);font-size:11.5px}
+.jcart-line .jc-amt{margin-left:auto;font-weight:700;color:var(--tx)}
+.jsave-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.jsave-row .btn[disabled]{opacity:.45;cursor:default}
+@media (max-width:680px){
+  .jform .j-date{grid-column:span 1}
+  .jentry{flex-wrap:wrap}
+  .jentry #jSym{flex:1 1 100%}
+  .jentry #jQty,.jentry #jPrice{flex:1 1 0}
+  .jentry #jAddLine{flex:0 0 auto}
+}
+
+/* 기록 목록 — 판단 1건 = 1줄, 펼치면 담은 종목이 한 줄씩 */
+.jtbl tr.jsub>td{background:rgba(255,255,255,.02);color:var(--tx2)}
+.jtbl tr.jsub[hidden]{display:none}
+/* 팝업이 칸 위·아래로 들어가지 못할 때는 칸 옆에 선다 — 화살표는 숨긴다 */
+.pu-tip[data-side="side"]::after{display:none}

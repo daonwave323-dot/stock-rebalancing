@@ -21,6 +21,21 @@
   var client = null, clientP = null, session = null, user = null;
   var modal = null, lastFocus = null, busy = false, timer = null;
   var lastSyncAt = 0;
+  /* 첫 세션 확인(boot)이 끝났는지 — 이 값이 true 가 되기 전에는 로그인 여부를 단정하지 않는다.
+     개인 화면(기록·리밸런싱)은 이 확인이 끝난 뒤에만 그리고, 바뀌 때 auth:change 로 다시 그린다(2026-12-06). */
+  var booted = false, bootResolve = null;
+  var bootP = new Promise(function (res) { bootResolve = res; });
+
+  /* 로그인·로그아웃·동기화로 개인 화면이 달라졌음을 화면 쪽(app.js)에 알린다. */
+  function notifyChange() {
+    try { document.dispatchEvent(new w.Event('auth:change')); } catch (e) {}
+  }
+  function finishBoot() {
+    if (booted) return;
+    booted = true;
+    if (bootResolve) { bootResolve(true); bootResolve = null; }
+    notifyChange();
+  }
 
   function say(msg) { if (typeof w.toast === 'function') w.toast(msg); }
   function esc(s) { return typeof w.esc === 'function' ? w.esc(s) : String(s == null ? '' : s); }
@@ -125,7 +140,8 @@
         paintButton();
         if (modal) paintModal();
         if (!was && session) onSignedIn();
-        if (was && !session) stopTimer();
+        if (was && !session) { stopTimer(); notifyChange(); }
+        if (was !== !!session) notifyChange();
       });
       return client;
     });
@@ -193,9 +209,11 @@
 
   function onSignedIn() {
     say(displayName() + ' 님으로 로그인했습니다.');
+    notifyChange();                       /* 개인 화면을 바로 그린다 — 아래에서 기록을 맞추면 한 번 더 */
     if (cfg().autoSync) {
       both().then(function (r) {
         if (r && (r.down || r.up)) say('기록을 맞췄습니다 — 내려받기 ' + r.down + '건, 올리기 ' + r.up + '건.');
+        notifyChange();
       }, function () {});
     }
     startTimer();
@@ -438,6 +456,24 @@
       '<div class="am-slot"></div>';
   }
 
+  /* 개인 화면 잠금 안내 — 로그아웃 상태의 기록·리밸런싱 자리에 데이터 대신 한 줄과 로그인 버튼만.
+     2026-12-06 무아 님 — "공개 사이트에서 개인 기록은 로그인한 본인에게만". */
+  function gateHtml(msg) {
+    return '<div class="auth-gate">' +
+      '<p class="ag-lead">' + esc(msg) + '</p>' +
+      (ready() ? '' : '<p class="ag-note">로그인 서버가 아직 연결되지 않았습니다.</p>') +
+      '<div class="am-btns ag-btns">' +
+        '<button class="am-sns google" type="button" data-ag-provider="google">' + ICON.google +
+          '<span>Google로 계속하기</span></button>' +
+        '<button class="am-sns kakao" type="button" data-ag-provider="kakao">' + ICON.kakao +
+          '<span>카카오로 계속하기</span></button>' +
+        '<button class="am-sns naver" type="button" data-ag-provider="naver">' + ICON.naver +
+          '<span>네이버로 계속하기</span></button>' +
+      '</div>' +
+      '<p class="ag-note">로그인하지 않아도 홈·증시·매수 지표·글은 그대로 볼 수 있습니다.</p>' +
+      '</div>';
+  }
+
   function noticeHtml(kind, provider, detail) {
     var provName = { google: '구글', kakao: '카카오', naver: '네이버' }[provider] || '';
     if (kind === 'idle') {
@@ -574,7 +610,7 @@
   }
 
   function signOut() {
-    if (!client) { session = null; user = null; paintButton(); paintModal(); return; }
+    if (!client) { session = null; user = null; paintButton(); paintModal(); notifyChange(); return; }
     busy = true;
     client.auth.signOut().then(function () {
       busy = false;
@@ -584,6 +620,7 @@
       if (modal) paintModal();
       else closeModal();
       say('로그아웃했습니다. 기록은 이 브라우저에 그대로 있습니다.');
+      notifyChange();                     /* 개인 화면을 거두고 로그인 안내로 바꾼다 */
     }, function (e) {
       busy = false;
       showNotice('error', '', friendlyError(e));
@@ -595,7 +632,14 @@
   function boot() {
     mountButton();
     watchHeader();
-    if (!ready()) return;
+    /* 개인 화면 잠금 안내의 로그인 버튼 — 화면이 다시 그려져도 한 번 붙은 위임으로 계속 산다. */
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-ag-provider]') : null;
+      if (!b) return;
+      e.preventDefault();
+      startLogin(b.getAttribute('data-ag-provider'));
+    });
+    if (!ready()) { finishBoot(); return; }
     initClient().then(function (cl) {
       return cl.auth.getSession();
     }).then(function (r) {
@@ -606,7 +650,8 @@
         startTimer();
         if (modal) paintModal();
       }
-    }).catch(function () { /* 설정이 잘못돼도 사이트는 그대로 돈다 */ });
+      finishBoot();
+    }).catch(function () { finishBoot(); /* 설정이 잘못돼도 사이트는 그대로 돈다 */ });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
@@ -624,6 +669,11 @@
     user: function () { return user; },
     session: function () { return session; },
     configured: ready,
+    /* 개인 화면을 그려도 되는가 — 처음 세션 확인 전에는 false(확인 중으로 둔다). */
+    signedIn: function () { return !!session; },
+    booted: function () { return booted; },
+    whenReady: function () { return bootP; },
+    gate: gateHtml,
     status: function () {
       return {
         configured: ready(),

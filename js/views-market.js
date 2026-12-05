@@ -11,6 +11,13 @@
 
   var V = w.Views = w.Views || {};
 
+  /* 개인 데이터 잠금(2026-12-06 무아 님) — 로그인 서버가 없으면 예전처럼 연다.
+     증시 탭의 보유·관심 종목 표와 종목 상세의 보유·최근 거래는 로그인한 본인에게만 그린다. */
+  function personalOn() {
+    return !(w.Auth && w.Auth.configured && w.Auth.configured()) || !!(w.Auth && w.Auth.signedIn && w.Auth.signedIn());
+  }
+  function gateHtmlM(msg) { return (w.Auth && w.Auth.gate) ? w.Auth.gate(msg) : '<p class="note">로그인이 필요합니다.</p>'; }
+
   var st = {
     market: 'us', basis: 'regular', mapScope: 'all',
     sort: 'cap', sortDir: 'desc', range: '3m',
@@ -342,88 +349,94 @@
 
     var PERIODS = [['w1', '1주'], ['w2', '2주'], ['m1', '1개월'], ['m3', '3개월'], ['m6', '6개월'], ['y1', '1년']];
 
-    h += '<section class="panel hw-panel">' +
-      '<div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +
-      '<div class="note" style="margin-top:2px">구분(보유/관심)·종목코드만 적으면 이름·시장·통화가 자동으로 채워집니다. 국내는 6자리, 미국은 티커입니다.</div>' +
-      '<div class="hw-tool">' +
-        '<button class="btn sm" type="button" id="hwAdd">+ 종목 추가</button>' +
-        '<label class="hw-viewl">보기 <select id="hwViewSel">' +
-          [['all', '전체'], ['held', '보유'], ['watch', '관심']].map(function (o) {
-            return '<option value="' + o[0] + '"' + (hwView === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-          }).join('') + '</select></label>' +
-          '<span class="hw-count">' + (hwView === 'all' ? (heldRows.length + watch.length) : (hwView === 'held' ? heldRows.length : watch.length)) + '종목</span>' +
-      '</div>' +
-      '<div class="note" style="margin-top:2px">' + esc(Mkt.liveText()) + '</div>' +
-      '<div class="wadd" id="hwAddBox"' + (st.query ? '' : ' hidden') + '><input id="wq" type="text" inputmode="search" autocomplete="off" ' +
-        'placeholder="티커 또는 이름 (예: ' + (market === 'kr' ? '005930, 삼성전자' : 'AAPL, 엔비디아') + ')" value="' + esc(st.query) + '">' +
-        '<div class="ac" id="wac" hidden></div></div>';
-    if (st.note) h += '<div class="note ' + (st.probe && st.probe.ok ? 'ok' : 'warn') + '">' + esc(st.note) + '</div>';
-    h += '<div class="note hw-tip">→ 표가 넓습니다. 오른쪽으로 넘기면 52주·기간 수익률까지 모두 보입니다.</div>';
-
-    function hwRow(o) {
-      var sym = o.sym;
-      var q = Mkt.quote(sym);
-      var lk = Mkt.look(sym, basis);
-      var price = lk ? lk.price : null;
-      var c = lk ? lk.chg : null;
-      var held = heldMap[keyOf(sym)];
-      var cur = (q && q.cur) || (market === 'kr' ? 'KRW' : 'USD');
-      var raw = (q && q.raw) || null;
-      var hi = raw && raw.high52, lo = raw && raw.low52;
-      var qty = held ? (Number(held.qty) || 0) : null;
-      var avg = held ? (Number(held.avg) || 0) : 0;
-      var val = (held && price) ? price * qty : null;
-      var wgt = (val !== null && heldValue > 0) ? val / heldValue * 100 : null;
-      var nm = dispName({ sym: sym, market: market, name: (q && (q.name || q.desc)) || o.name || '' });
-      var periodCells = PERIODS.map(function (pp) {
-        var v = periodReturn(sym, pp[0]);
-        return '<td class="mono">' + (v === null ? '<span class="dim">—</span>' : F.pct(v, 1)) + '</td>';
-      }).join('');
-      return '<tr class="row hw-tr" data-stock="' + esc(sym) + '">' +
-        '<td class="hw-kind"><span class="badge ' + (held ? 'blue' : 'grey') + '">' + (held ? '보유' : '관심') + '</span></td>' +
-        '<td class="hw-code mono">' + esc(sym) + '</td>' +
-        '<td class="nm hw-name">' + nameSpans(nm, sym, 0) + '</td>' +
-        '<td class="hw-edit">' +
-          '<button class="btn sm ghost" type="button" data-hw-edit="' + esc(sym) + '">수정</button>' +
-          (held
-            ? '<button class="btn sm ghost" type="button" data-hw-rmhold="' + esc(sym) + '">삭제</button>'
-            : '<button class="btn sm ghost" type="button" data-hw-del="' + esc(sym) + '">삭제</button>') +
-        '</td>' +
-        '<td class="mono">' + px(price, cur) +
-          (market === 'kr' ? '<span class="hw-note">시간외 포함</span>' : '') +
-          (held && held.priceSrc === 'manual' ? '<span class="hw-note">직접입력</span>' : '') + '</td>' +
-        '<td class="mono">' + chg(c, market) + '</td>' +
-        '<td class="mono">' + (hi && price ? F.pct((price / hi - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="mono">' + (lo && price ? F.pct((price / lo - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="hw-sparkcell">' + (spark1y(sym) || '<span class="dim">—</span>') + '</td>' +
-        '<td class="mono">' + (hi ? px(hi, cur) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="mono">' + (lo ? px(lo, cur) : '<span class="dim">—</span>') + '</td>' +
-        periodCells +
-        '<td class="mono hw-ours">' + (qty === null ? '<span class="dim">—</span>' : F.int(qty) + '주') + '</td>' +
-        '<td class="mono hw-ours">' + (held && avg > 0 ? px(avg, cur) : '<span class="dim">—</span>') + '</td>' +
-        '<td class="mono hw-ours">' + (val === null ? '<span class="dim">—</span>' : px(val, cur)) + '</td>' +
-        '<td class="mono hw-ours">' + (wgt === null ? '<span class="dim">—</span>' : F.num(wgt, 1) + '%') + '</td>' +
-        '</tr>';
-    }
-    var rowsOut = [];
-    if (hwView !== 'watch') heldRows.forEach(function (r) { rowsOut.push(hwRow({ sym: r.sym, name: r.name })); });
-    if (hwView !== 'held') watch.filter(function (x) { return !heldMap[keyOf(x.sym)]; }).forEach(function (x) { rowsOut.push(hwRow(x)); });
-    if (rowsOut.length) {
-      h += '<div class="tbl-wrap hw-wrap"><table class="mkt fixed hw-tbl"><thead><tr>' +
-        '<th class="hw-kind">구분</th><th>종목코드</th><th class="nm hw-name">종목명</th><th class="hw-edit">수정·삭제</th>' +
-        '<th>현재가</th><th>전일대비</th><th>고점대비 하락</th><th>저점대비 상승</th><th>1년차트</th>' +
-        '<th>52주 최고가</th><th>52주 최저가</th>' +
-        PERIODS.map(function (pp) { return '<th>' + pp[1] + '</th>'; }).join('') +
-        '<th class="hw-ours">수량</th><th class="hw-ours">평단</th><th class="hw-ours">평가금액</th><th class="hw-ours">비중</th>' +
-        '</tr></thead><tbody>' + rowsOut.join('') + '</tbody></table></div>';
-      h += '<div class="note">행을 누르면 종목 상세가 열립니다. 기간 수익률은 1주·1개월·1년은 스냅샷 값, 나머지는 봉 자료로 계산하며 자료가 없는 칸은 —입니다. ' +
-        '1년차트는 칸 안의 최근 1년 종가(봉 자료가 없으면 —)입니다. 오른쪽 네 칸(수량·평단·평가금액·비중)은 보유 종목만 채웁니다.</div>';
+    /* 로그아웃 — 보유·관심 종목(개인 목록·수치)은 그리지 않고 로그인 안내만(2026-12-06 무아 님) */
+    if (!personalOn()) {
+      h += '<section class="panel hw-panel"><div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +
+        '<div class="auth-gate">' + gateHtmlM('로그인하면 내 보유·관심 종목과 수치가 보입니다.') + '</div></section>';
     } else {
-      h += '<div class="empty" style="padding:14px 0">' + (watch.length || heldRows.length ? '이 보기에 해당하는 종목이 없습니다.' :
-        '아직 담은 종목이 없습니다. <b>+ 종목 추가</b>로 티커나 이름을 넣어 보세요.') + '</div>';
+      h += '<section class="panel hw-panel">' +
+        '<div class="card-h"><h3 style="margin:0;font-size:15px">보유 및 관심 종목</h3></div>' +
+        '<div class="note" style="margin-top:2px">구분(보유/관심)·종목코드만 적으면 이름·시장·통화가 자동으로 채워집니다. 국내는 6자리, 미국은 티커입니다.</div>' +
+        '<div class="hw-tool">' +
+          '<button class="btn sm" type="button" id="hwAdd">+ 종목 추가</button>' +
+          '<label class="hw-viewl">보기 <select id="hwViewSel">' +
+            [['all', '전체'], ['held', '보유'], ['watch', '관심']].map(function (o) {
+              return '<option value="' + o[0] + '"' + (hwView === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select></label>' +
+            '<span class="hw-count">' + (hwView === 'all' ? (heldRows.length + watch.length) : (hwView === 'held' ? heldRows.length : watch.length)) + '종목</span>' +
+        '</div>' +
+        '<div class="note" style="margin-top:2px">' + esc(Mkt.liveText()) + '</div>' +
+        '<div class="wadd" id="hwAddBox"' + (st.query ? '' : ' hidden') + '><input id="wq" type="text" inputmode="search" autocomplete="off" ' +
+          'placeholder="티커 또는 이름 (예: ' + (market === 'kr' ? '005930, 삼성전자' : 'AAPL, 엔비디아') + ')" value="' + esc(st.query) + '">' +
+          '<div class="ac" id="wac" hidden></div></div>';
+      if (st.note) h += '<div class="note ' + (st.probe && st.probe.ok ? 'ok' : 'warn') + '">' + esc(st.note) + '</div>';
+      h += '<div class="note hw-tip">→ 표가 넓습니다. 오른쪽으로 넘기면 52주·기간 수익률까지 모두 보입니다.</div>';
+
+      function hwRow(o) {
+        var sym = o.sym;
+        var q = Mkt.quote(sym);
+        var lk = Mkt.look(sym, basis);
+        var price = lk ? lk.price : null;
+        var c = lk ? lk.chg : null;
+        var held = heldMap[keyOf(sym)];
+        var cur = (q && q.cur) || (market === 'kr' ? 'KRW' : 'USD');
+        var raw = (q && q.raw) || null;
+        var hi = raw && raw.high52, lo = raw && raw.low52;
+        var qty = held ? (Number(held.qty) || 0) : null;
+        var avg = held ? (Number(held.avg) || 0) : 0;
+        var val = (held && price) ? price * qty : null;
+        var wgt = (val !== null && heldValue > 0) ? val / heldValue * 100 : null;
+        var nm = dispName({ sym: sym, market: market, name: (q && (q.name || q.desc)) || o.name || '' });
+        var periodCells = PERIODS.map(function (pp) {
+          var v = periodReturn(sym, pp[0]);
+          return '<td class="mono">' + (v === null ? '<span class="dim">—</span>' : F.pct(v, 1)) + '</td>';
+        }).join('');
+        return '<tr class="row hw-tr" data-stock="' + esc(sym) + '">' +
+          '<td class="hw-kind"><span class="badge ' + (held ? 'blue' : 'grey') + '">' + (held ? '보유' : '관심') + '</span></td>' +
+          '<td class="hw-code mono">' + esc(sym) + '</td>' +
+          '<td class="nm hw-name">' + nameSpans(nm, sym, 0) + '</td>' +
+          '<td class="hw-edit">' +
+            '<button class="btn sm ghost" type="button" data-hw-edit="' + esc(sym) + '">수정</button>' +
+            (held
+              ? '<button class="btn sm ghost" type="button" data-hw-rmhold="' + esc(sym) + '">삭제</button>'
+              : '<button class="btn sm ghost" type="button" data-hw-del="' + esc(sym) + '">삭제</button>') +
+          '</td>' +
+          '<td class="mono">' + px(price, cur) +
+            (market === 'kr' ? '<span class="hw-note">시간외 포함</span>' : '') +
+            (held && held.priceSrc === 'manual' ? '<span class="hw-note">직접입력</span>' : '') + '</td>' +
+          '<td class="mono">' + chg(c, market) + '</td>' +
+          '<td class="mono">' + (hi && price ? F.pct((price / hi - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
+          '<td class="mono">' + (lo && price ? F.pct((price / lo - 1) * 100, 1) : '<span class="dim">—</span>') + '</td>' +
+          '<td class="hw-sparkcell">' + (spark1y(sym) || '<span class="dim">—</span>') + '</td>' +
+          '<td class="mono">' + (hi ? px(hi, cur) : '<span class="dim">—</span>') + '</td>' +
+          '<td class="mono">' + (lo ? px(lo, cur) : '<span class="dim">—</span>') + '</td>' +
+          periodCells +
+          '<td class="mono hw-ours">' + (qty === null ? '<span class="dim">—</span>' : F.int(qty) + '주') + '</td>' +
+          '<td class="mono hw-ours">' + (held && avg > 0 ? px(avg, cur) : '<span class="dim">—</span>') + '</td>' +
+          '<td class="mono hw-ours">' + (val === null ? '<span class="dim">—</span>' : px(val, cur)) + '</td>' +
+          '<td class="mono hw-ours">' + (wgt === null ? '<span class="dim">—</span>' : F.num(wgt, 1) + '%') + '</td>' +
+          '</tr>';
+      }
+      var rowsOut = [];
+      if (hwView !== 'watch') heldRows.forEach(function (r) { rowsOut.push(hwRow({ sym: r.sym, name: r.name })); });
+      if (hwView !== 'held') watch.filter(function (x) { return !heldMap[keyOf(x.sym)]; }).forEach(function (x) { rowsOut.push(hwRow(x)); });
+      if (rowsOut.length) {
+        h += '<div class="tbl-wrap hw-wrap"><table class="mkt fixed hw-tbl"><thead><tr>' +
+          '<th class="hw-kind">구분</th><th>종목코드</th><th class="nm hw-name">종목명</th><th class="hw-edit">수정·삭제</th>' +
+          '<th>현재가</th><th>전일대비</th><th>고점대비 하락</th><th>저점대비 상승</th><th>1년차트</th>' +
+          '<th>52주 최고가</th><th>52주 최저가</th>' +
+          PERIODS.map(function (pp) { return '<th>' + pp[1] + '</th>'; }).join('') +
+          '<th class="hw-ours">수량</th><th class="hw-ours">평단</th><th class="hw-ours">평가금액</th><th class="hw-ours">비중</th>' +
+          '</tr></thead><tbody>' + rowsOut.join('') + '</tbody></table></div>';
+        h += '<div class="note">행을 누르면 종목 상세가 열립니다. 기간 수익률은 1주·1개월·1년은 스냅샷 값, 나머지는 봉 자료로 계산하며 자료가 없는 칸은 —입니다. ' +
+          '1년차트는 칸 안의 최근 1년 종가(봉 자료가 없으면 —)입니다. 오른쪽 네 칸(수량·평단·평가금액·비중)은 보유 종목만 채웁니다.</div>';
+      } else {
+        h += '<div class="empty" style="padding:14px 0">' + (watch.length || heldRows.length ? '이 보기에 해당하는 종목이 없습니다.' :
+          '아직 담은 종목이 없습니다. <b>+ 종목 추가</b>로 티커나 이름을 넣어 보세요.') + '</div>';
+      }
+      h += '<div class="note">가격은 ' + (basis === 'after' ? '프리마켓 기준(장외 체결이 없으면 —)' : '정규장 기준') + '입니다. ' + esc(Mkt.liveText()) + '</div>';
+      h += '</section>';
     }
-    h += '<div class="note">가격은 ' + (basis === 'after' ? '프리마켓 기준(장외 체결이 없으면 —)' : '정규장 기준') + '입니다. ' + esc(Mkt.liveText()) + '</div>';
-    h += '</section>';
 
     /* ③ 마켓맵 */
     h += '<section class="panel"><div class="card-h"><h2>마켓맵</h2><span class="right">' +
@@ -1581,6 +1594,7 @@
 
     /* 보유·최근 거래 — 관심종목 표에서 이 상세로 들어왔을 때 바로 보이게(없으면 그리지 않는다) */
     (function () {
+      if (!personalOn()) return;          /* 로그아웃 — 보유·최근 거래를 그리지 않는다 */
       var mk = (market === 'kr') ? 'kr' : 'us';
       var hlist2 = S.get('holdings.' + mk, []);
       if (Object.prototype.toString.call(hlist2) !== '[object Array]') hlist2 = [];

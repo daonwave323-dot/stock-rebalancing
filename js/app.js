@@ -56,6 +56,13 @@
 
   var lastPath = null;
 
+  /* 개인 데이터가 들어가는 화면(기록·리밸런싱) — 로그인한 본인에게만 그린다(2026-12-06 무아 님).
+     로그인 서버(auth-config)가 비어 있으면 로그인 자체가 불가능하므로 예전처럼 연다. */
+  var GATED = { journal: 1, rebalance: 1 };
+  function authConfigured() { return !!(w.Auth && w.Auth.configured && w.Auth.configured()); }
+  function signedIn() { return !authConfigured() || !!(w.Auth && w.Auth.signedIn && w.Auth.signedIn()); }
+  function authPending() { return !!(w.Auth && w.Auth.booted && !w.Auth.booted()); }
+
   function render(scroll) {
     var parsed = parse();
     var parts = parsed.parts;
@@ -82,6 +89,21 @@
     }
 
     try {
+      if (GATED[parts[0]]) {
+        if (authPending()) {
+          /* 처음 세션 확인이 끝나기 전 — 로그인한 사람에게 로그인 안내가 잠깐 비치지 않게 */
+          host.innerHTML = '<div class="empty" style="padding:50px 10px">로그인 상태를 확인하는 중…</div>';
+          if (scroll && lastPath !== parsed.path) window.scrollTo(0, 0);
+          lastPath = parsed.path;
+          return;
+        }
+        if (!signedIn()) {
+          Views.loginGate(host, parts[0]);
+          if (scroll && lastPath !== parsed.path) window.scrollTo(0, 0);
+          lastPath = parsed.path;
+          return;
+        }
+      }
       if (parts.length === 0) Views.home(host);
       else if (parts[0] === 'score') Views.score(host, parts[1]);
       else if (parts[0] === 'market') {
@@ -159,6 +181,11 @@
       return Promise.all(pre).then(function () {
         route();
         w.addEventListener('hashchange', route);
+        /* 로그인·로그아웃·동기화로 개인 화면 조건이 바뀌면 지금 화면을 다시 그린다 */
+        document.addEventListener('auth:change', function () {
+          if (!Data.ready || editingInView()) return;
+          render(false);
+        });
       });
     }).catch(function (e) {
       document.getElementById('view').innerHTML =
