@@ -1223,6 +1223,9 @@ def yahoo_key(key, info=None):
         return "^KS11"
     if key == "KOSDAQ":
         return "^KQ11"
+    # BRK.A·BRK.B 처럼 클래스가 붙은 미국 티커는 야후가 점 대신 붙임표(BRK-A)를 쓴다.
+    if re.fullmatch(r"[A-Z]{1,5}\.[A-Z]", key or ""):
+        return key.replace(".", "-")
     if re.fullmatch(r"\d{6}", key or ""):
         board = ((info or {}).get("board") or (info or {}).get("exch") or "")
         if "KOSDAQ" in board:
@@ -1314,7 +1317,7 @@ def refresh_candles(root, out_path):
                 try:
                     js = fx.chart(sym, rng="5y", interval="1d")
                     bars = ohlc_rows(js)
-                    if len(bars) >= 60:
+                    if len(bars) >= 5:      # 새로 상장한 종목(예: ANT 11-19 상장)도 봉을 담는다
                         break
                     bars = []
                 except Exception as e:  # noqa: BLE001
@@ -1346,6 +1349,162 @@ def refresh_candles(root, out_path):
           idx_b // 1024, "KB  ·  실패", len(failed),
           ("(" + ", ".join(failed[:8]) + ")") if failed else "")
     return 0
+
+
+
+# ---------------------------------------------------------------- 하루 한 번 자료 갱신 (2026-12-05)
+# 5분 워크플로는 data/live.json 만 커밋하므로, 무거운 스냅샷(market·candles·calendar·scores)은
+# 이 스크립트가 **마지막 확정 거래일이 바뀐 첫 실행**에서 한 번만 다시 만들고, 깃허브 액션에서 돌 때는
+# 스스로 커밋·푸시한다(워크플로 파일은 앱 권한상 고칠 수 없어 tools 안에서 끝낸다).
+# 실패해도 live.json 은 이미 쓰였고, 다음 실행에서 다시 시도한다.
+DAILY_BUDGET = 260          # 스냅샷에 쓸 시간(초). 남은 시간은 다음 실행으로 넘긴다.
+
+def _run(root, args, limit, errors):
+    import subprocess
+    t0 = time.time()
+    try:
+        r = subprocess.run([sys.executable] + args, cwd=root, timeout=limit,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        out = (r.stdout or b"").decode("utf-8", "replace").strip().splitlines()
+        print("  " + (out[-1] if out else " ".join(args[-1:])), flush=True)
+        if r.returncode != 0:
+            errors.append("자료 갱신 " + os.path.basename(args[0]) + ": 코드 " + str(r.returncode))
+        return r.returncode == 0
+    except Exception as e:  # noqa: BLE001
+        errors.append("자료 갱신 " + os.path.basename(args[0]) + ": " + str(e)[:120])
+        return False
+    finally:
+        print("  (%.0f초)" % (time.time() - t0), flush=True)
+
+
+def extend_score_history(root, daily, now_et, errors):
+    """점수 이력(scores.json)에 빠진 거래일을 앱과 같은 식으로 채운다.
+
+    먼저 마지막 저장일 값을 같은 식으로 다시 계산해 **맞을 때만** 진행한다(아니면 손대지 않는다).
+    """
+    path = os.path.join(root, "data", "scores.json")
+    try:
+        sc = read_json(path)
+        hist = sc["history"]["daily"]
+        if not hist or "TQQQ" not in daily:
+            return 0
+        vix = daily.get("^VIX") or []
+        last_saved = hist[-1][0]
+        last_bar = daily["TQQQ"][-1][0]
+        # 대조 — 저장된 마지막 값
+        d0 = datetime.fromisoformat(last_saved).date()
+        probe = datetime(d0.year, d0.month, d0.day, 20, 0, tzinfo=ET)
+        a, _ = scores_for("TQQQ", daily["TQQQ"], probe, "ndx", vix, None, None)
+        b, _ = scores_for("SOXL", daily["SOXL"], probe, "sox", vix, None, None)
+        if abs(a["score"] - hist[-1][1]) > 0.15 or abs(b["score"] - hist[-1][2]) > 0.15:
+            print("  점수 이력: 계산값이 저장값과 달라 건너뜁니다", flush=True)
+            return 0
+        days = [x[0].isoformat() for x in daily["TQQQ"] if last_saved < x[0].isoformat() < last_bar.isoformat()]
+        added = 0
+        for ds in days:
+            d = datetime.fromisoformat(ds).date()
+            now_d = datetime(d.year, d.month, d.day, 20, 0, tzinfo=ET)
+            ca, _ = scores_for("TQQQ", daily["TQQQ"], now_d, "ndx", vix, None, None)
+            cb, _ = scores_for("SOXL", daily["SOXL"], now_d, "sox", vix, None, None)
+            if not any(r[0] == ds for r in hist):
+                hist.append([ds, ca["score"], cb["score"], ca["dd"], cb["dd"]])
+                added += 1
+        hist.sort(key=lambda r: r[0])
+        wk = sc["history"]["weekly"]
+        for i, ds in enumerate(days):
+            d = datetime.fromisoformat(ds).date()
+            nxt = datetime.fromisoformat(days[i + 1]).date() if i + 1 < len(days) else None
+            if nxt and nxt.isocalendar()[:2] == d.isocalendar()[:2]:
+                continue
+            if any(r[0] == ds for r in wk):
+                continue
+            now_d = datetime(d.year, d.month, d.day, 20, 0, tzinfo=ET)
+            ca, _ = scores_for("TQQQ", daily["TQQQ"], now_d, "ndx", vix, None, None)
+            cb, _ = scores_for("SOXL", daily["SOXL"], now_d, "sox", vix, None, None)
+            wk.append([ds, ca["score"], cb["score"]])
+        wk.sort(key=lambda r: r[0])
+        # targets·as_of 도 마지막 확정 봉으로
+        dl = last_bar
+        now_l = datetime(dl.year, dl.month, dl.day, 20, 0, tzinfo=ET)
+        for key, sym in (("ndx", "TQQQ"), ("sox", "SOXL")):
+            conf, _ = scores_for(sym, daily[sym], now_l, key, vix, None, None)
+            t = sc["targets"][key]
+            t["score"] = conf["score"]
+            t["as_of"] = conf["asOf"]
+            t["dd"] = conf["dd"]
+            t["rows"] = conf["rows"]
+            t["verdict"] = conf["verdict"]
+            if isinstance(t.get("detail"), dict):
+                t["detail"]["close"] = conf["close"]
+                t["detail"]["peak"] = conf["peak"]
+                t["detail"]["ma200"] = conf["ma200"]
+                if conf.get("vix"):
+                    t["detail"]["vix"] = conf["vix"]["last"]
+                    t["detail"]["ma50_vix"] = conf["vix"]["ma50"]
+                    t["detail"]["vix_samples"] = conf["vix"]["samples"]
+        sc["as_of"] = last_bar.isoformat()
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(sc, f, ensure_ascii=False, separators=(",", ":"))
+        print("  점수 이력: %d일 추가 (as_of %s)" % (added, sc["as_of"]), flush=True)
+        return added
+    except Exception as e:  # noqa: BLE001
+        errors.append("점수 이력: " + str(e)[:120])
+        return 0
+
+
+def publish_data(root, paths, label, errors):
+    """깃허브 액션에서 돌 때만 — 바뀐 자료 파일을 커밋·푸시한다(워크플로 파일은 건드리지 않는다)."""
+    import subprocess
+    if not os.environ.get("GITHUB_ACTIONS"):
+        return False
+    def git(*args):
+        return subprocess.run(["git", "-C", root] + list(args), stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=180)
+    try:
+        git("add", *paths)
+        st = git("diff", "--cached", "--quiet")
+        if st.returncode == 0:
+            return False
+        git("-c", "user.name=live-update-bot", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+            "commit", "-m", label)
+        git("pull", "--rebase", "--autostash", "origin", "main")
+        p = git("push", "origin", "HEAD:main")
+        print("  자료 커밋·푸시:", "ok" if p.returncode == 0 else (p.stdout or b"").decode()[:120], flush=True)
+        return p.returncode == 0
+    except Exception as e:  # noqa: BLE001
+        errors.append("자료 커밋: " + str(e)[:120])
+        return False
+
+
+def maybe_daily_snapshot(root, now_et, symbols_out, daily, errors):
+    """마지막 확정 거래일이 바뀌었으면 무거운 자료를 한 번 다시 만든다."""
+    tq = symbols_out.get("TQQQ") or {}
+    sess = tq.get("regularCloseDate")
+    if not sess:
+        return
+    t0 = time.time()
+    changed = []
+    mk = read_json(os.path.join(root, "data", "market.json"))
+    if (mk.get("asOf") or "") < sess:
+        print("  daily: market.json " + str(mk.get("asOf")) + " → " + sess, flush=True)
+        if _run(root, ["tools/make_market_snapshot.py", "--no-candles"], 180, errors):
+            changed.append("data/market.json")
+    ci = read_json(os.path.join(root, "data", "candles-index.json"))
+    if (ci.get("asOf") or "") < sess and time.time() - t0 < DAILY_BUDGET - 60:
+        print("  daily: candles " + str(ci.get("asOf")) + " → " + sess, flush=True)
+        if _run(root, ["tools/live_update.py", "--candles"], 260, errors):
+            changed += ["data/candles.json", "data/candles-index.json"]
+    cal = read_json(os.path.join(root, "data", "calendar.json"))
+    today_kr = datetime.now(tz=KST).date().isoformat()
+    if (cal.get("asOf") or "") < today_kr and time.time() - t0 < DAILY_BUDGET - 40:
+        if _run(root, ["tools/make_calendar.py"], 150, errors):
+            changed.append("data/calendar.json")
+    if extend_score_history(root, daily, now_et, errors):
+        changed.append("data/scores.json")
+    if changed:
+        publish_data(root, changed + ["data/watchlist.json", "data/names-kr.json"],
+                     "자료 갱신 " + sess + " (" + ", ".join(os.path.basename(p) for p in changed) + ")", errors)
+        print("  daily: " + ", ".join(os.path.basename(p) for p in changed), flush=True)
 
 
 def main(argv=None):
@@ -1759,6 +1918,11 @@ def main(argv=None):
                 print("candles.json 지수 봉 갱신(^NDX·^VIX)")
         except Exception as e:  # noqa: BLE001
             errors.append("candles: " + str(e)[:120])
+
+    try:
+        maybe_daily_snapshot(root, now_et, symbols_out, daily, errors)
+    except Exception as e:  # noqa: BLE001 — 자료 갱신 실패가 실시간 파일을 막지 않는다
+        errors.append("daily snapshot: " + str(e)[:120])
 
     tq = symbols_out.get("TQQQ", {})
     print("live.json: %d심볼 (국장 %d) · %s · TQQQ %s(%s) 점수 %s / 실시간 %s · 지수 %d/%d · partial %d · calls %d"
