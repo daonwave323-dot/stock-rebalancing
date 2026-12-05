@@ -257,3 +257,32 @@ table.jtbl{min-width:1080px;table-layout:auto}
 .reb-foot .note{margin:0;flex:1 1 200px}
 .reb-sum-row td{border-top:2px solid var(--line2);font-weight:700;background:#222836}
 .reb-sum-row td.reb-c-name{background:#222836}
+
+/* ------------------------------------------------------------ 펀치카드 · 평생 20번의 기회
+   리밸런싱 탭 맨 위(2026-12-05 무아 님 — 매수·매도 집행이 실제로 일어나는 화면).
+   데스크탑·태블릿은 10×2, 좁은 화면(560px 이하)은 4×5 로 접힌다.
+   색은 기존 변수와 badge.good 톤만 쓴다(새 색을 정의하지 않는다). */
+.reb-punch{padding-bottom:14px}
+.reb-punch .reb-punch-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.reb-punch .reb-punch-h h2{margin:0;font-size:16px;letter-spacing:-.2px}
+.reb-punch .reb-punch-h .note{margin:0;font-size:11.5px}
+.pu-grid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.pu-cell{display:flex;align-items:center;justify-content:center;height:32px;border-radius:9px;
+  background:var(--sunken);border:1px dashed var(--line2);color:var(--dim2);
+  font-size:11px;font-variant-numeric:tabular-nums;overflow:hidden}
+.pu-cell i{font-style:normal;line-height:1}
+.pu-cell.on{background:#153329;border:1px solid #2d5b4b;color:#8ce8c7;font-size:14px;font-weight:700}
+.reb-punch.full .pu-cell.on{background:#3a2f16;border-color:#6b5526;color:#f0c66a}
+.pu-note{margin:10px 0 0;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.pu-note b{color:var(--tx2);font-weight:700}
+@media (max-width:900px){
+  .pu-grid{gap:6px}
+  .pu-cell{height:30px;border-radius:8px}
+}
+@media (max-width:560px){
+  .reb-punch .reb-punch-h{gap:6px;margin-bottom:10px}
+  .reb-punch .reb-punch-h .note{display:none}
+  .pu-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .pu-cell{height:34px;font-size:11.5px}
+  .pu-note{font-size:11px;margin-top:8px}
+}
