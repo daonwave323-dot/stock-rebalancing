@@ -321,7 +321,7 @@
           '<span class="pu-sub">LIMITED MAJOR DECISIONS IN LIFE</span></div>' +
         '<span class="badge ' + (full ? 'red' : 'good') + '">남은 기회 ' + left + '/' + PUNCH_MAX + '</span>' +
         '<span class="spacer"></span><span class="note">워런 버핏의 펀치카드</span></div>' +
-      '<div class="pu-grid" role="group" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '">' + cells + '</div>' +
+      '<div class="pu-grid" role="group" aria-label="20칸 중 ' + used + '칸 사용, 남은 기회 ' + left + '/' + PUNCH_MAX + '">' + cells + '</div>' +
       '<p class="pu-note">' + (full
         ? '20칸을 모두 썼습니다 — 남은 기회 <b>0/' + PUNCH_MAX + '</b>.'
         : '매매일지에서 원칙을 모두 통과한 <b>매수</b>만 한 칸입니다. 매도와 원칙 미통과 기록은 세지 않습니다. 뚫린 칸을 누르면 그 매수 기록으로 갑니다.') + '</p>' +
