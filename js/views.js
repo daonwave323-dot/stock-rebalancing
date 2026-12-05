@@ -351,6 +351,9 @@
       left = Math.max(8, Math.min(left, cw - tw - 8));
       var top = (r.top - cr.top) - th - 8, up = top >= 4;
       if (!up) top = (r.bottom - cr.top) + 8;
+      /* 위아래 어느 쪽도 카드 안에 다 들어가지 않으면 카드 안으로 밀어 넣는다(카드 밖으로 넘치지 않게). */
+      var ch = card.clientHeight;
+      if (top + th > ch - 4) { top = Math.max(4, ch - th - 4); up = top + th <= r.top - cr.top; }
       tip.style.left = Math.round(left) + 'px';
       tip.style.top = Math.round(top) + 'px';
       tip.setAttribute('data-side', up ? 'up' : 'down');
