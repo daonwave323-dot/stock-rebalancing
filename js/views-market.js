@@ -180,16 +180,22 @@
   }
 
   /* ------------------------------------------------------------ 공통 머리
-     home 이 참이면 미국/국내 전환 탭을 붙인다. compact 이면 그 탭도 접고 한 줄만 남긴다 —
-     증시 홈은 '주요 지수' 카드가 시장 전환(미국|한국)을 맡으므로 같은 토글이 두 번 나오지 않게 한다. */
-  function topBar(home, compact) {
+     compact(증시 홈)는 두 줄 탭 — ① 미국|국내 ② 정규장|프리마켓(+ 오른쪽 시세 출처).
+     시장 전환은 여기 한 곳에만 둔다 — '주요 지수' 카드 안의 같은 토글은 2026-12-06에 뺐다. */
+  function topBar(compact) {
     var defs = st.market === 'kr'
       ? '[정규장] = 정규장(09:00~15:30 KST) 값. 정규장 밖에는 직전 종가.\n[프리마켓] = 정규장 밖 모든 세션(장전 시간외·시간외 단일가)의 최근 체결.'
       : '[정규장] = 정규장(09:30~16:00 ET) 값. 정규장 밖에는 직전 종가.\n[프리마켓] = 정규장 밖 모든 세션(프리·애프터·데이마켓)의 최근 체결.';
     var h = '<div class="mkt-top' + (compact ? ' is-compact' : '') + '">';
     if (compact) {
-      /* 아래 표·마켓맵·순위가 보는 값 — 지수 카드의 '정규장 기준'과는 따로다(카드 안에서 고른다). */
-      h += '<div class="mkt-tabs mini" style="margin-top:0">' +
+      /* ① 시장 — 지수 카드·관심종목 표·마켓맵·순위가 모두 이 값을 본다. */
+      h += '<div class="mkt-tabs">' +
+        '<button class="tab' + (st.market === 'us' ? ' on' : '') + '" data-mkt="us" type="button" aria-pressed="' +
+        (st.market === 'us') + '">미국</button>' +
+        '<button class="tab' + (st.market === 'kr' ? ' on' : '') + '" data-mkt="kr" type="button" aria-pressed="' +
+        (st.market === 'kr') + '">국내</button></div>';
+      /* ② 보는 값 — 지수 카드의 '정규장 기준'과는 따로다(카드 안에서 고른다). */
+      h += '<div class="mkt-tabs mini" style="margin-top:6px">' +
         '<button class="tab' + (st.basis === 'regular' ? ' on' : '') + '" data-basis="close" type="button" aria-pressed="' +
         (st.basis === 'regular') + '">정규장</button>' +
         '<button class="tab' + (st.basis === 'after' ? ' on' : '') + '" data-basis="live" type="button" aria-pressed="' +
@@ -202,15 +208,7 @@
       h += '</div>';
       return h;
     }
-    if (!compact) {
-      h += '<div class="mkt-tabs">';
-      if (home) {
-        h += '<button class="tab' + (st.market === 'us' ? ' on' : '') + '" data-mkt="us" type="button">미국</button>';
-        h += '<button class="tab' + (st.market === 'kr' ? ' on' : '') + '" data-mkt="kr" type="button">국내</button>';
-      }
-      h += '</div>';
-    }
-    h += '<div class="mkt-tabs mini"' + (compact ? ' style="margin-top:0"' : ' style="margin-top:6px"') + '>';
+    h += '<div class="mkt-tabs mini" style="margin-top:0">';
     h += '<button class="tab' + (st.basis === 'regular' ? ' on' : '') + '" data-basis="close" type="button" aria-pressed="' +
       (st.basis === 'regular') + '">정규장</button>';
     h += '<button class="tab' + (st.basis === 'after' ? ' on' : '') + '" data-basis="live" type="button" aria-pressed="' +
@@ -220,7 +218,7 @@
     h += '<div class="basis-line">보는 값 — ' + (st.basis === 'after'
       ? '프리마켓(실시간 추정) · 홈·매수 지표와 같은 기준'
       : '정규장(확정 종가) · 홈·매수 지표와 같은 기준') + '</div>';
-    if (!compact) h += '<div class="defs">' + esc(defs) + '</div>';
+    h += '<div class="defs">' + esc(defs) + '</div>';
     h += '</div>';
     return h;
   }
@@ -267,7 +265,7 @@
     var rows = Mkt.rows(market, basis);
     var watch = Mkt.watch(market);
 
-    var h = topBar(false, true);
+    var h = topBar(true);
 
     /* ① 주요 지수 — 미국/한국 전환 카드 3장 + '전체 보기 >' (2026-12-05 개편, 위 idxPanel) */
     h += idxPanel(market);
@@ -683,13 +681,14 @@
       '카드를 누르면 차트가 열립니다.';
   }
 
-  /* 접힌 카드 — 제목 줄(새로고침·미국|한국) + 정규장 기준 + 3장 + 전체 보기 */
+  /* 접힌 카드 — 제목 줄(새로고침) + 정규장 기준 + 3장 + 전체 보기.
+     시장 전환(미국|국내)은 증시 홈 머리 두 줄 탭이 맡는다(2026-12-06) — 카드 안에는 두지 않는다. */
   function idxPanel(market) {
     var b = Mkt.indexBoard(market);
     var list = b.list || [];
     var h = '<section class="panel idx-panel" id="idxPanel">' +
       '<div class="card-h"><h2>주요 지수</h2><span class="right">' +
-        idxRefreshHtml('') + idxSegHtml(market) + '</span></div>';
+        idxRefreshHtml('') + '</span></div>';
     h += '<div class="idx-ctl">' + idxRegHtml(market) +
       '<span class="idx-upd" id="idxUpd">' + esc(idxUpdatedText()) + '</span></div>';
     if (!list.length) {
