@@ -10,6 +10,8 @@
   var analogFocus = null;      /* 다른 화면에서 '닮은 날'로 넘어올 때 기준 낙폭 */
   var analogFocusNote = '';
   var journalEditId = null;    /* 매매일지 수정 중인 기록 */
+  var journalUnlock = false;   /* 이번 수정에서만 예측 잠금을 푼 상태 */
+  var journalHistId = null;    /* 이력 패널을 열어 본 기록 */
   var homeLoadingGauge = false; /* 홈이 프리마켓 값 때문에 매수 지표 자료를 받는 중인지 */
   var journalFocus = null;     /* 일지에서 방금 누른 매매 — 줄을 강조한다 */
   var verifyTradeFocus = null; /* 검증 섹션에서 강조할 매매(일지 ↔ 검증 연결) */
@@ -488,6 +490,80 @@
   function verifyList() { return S.get(VERIFY_KEY, []); }
 
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* 지운 기록은 행에서만 빠지고 '흔적'으로 따로 남긴다(원래 값·삭제 시각). */
+  var JTRASH_KEY = 'journal.trash';
+  function journalTrash() {
+    var v = S.get(JTRASH_KEY, []);
+    return Object.prototype.toString.call(v) === '[object Array]' ? v : [];
+  }
+
+  var EVIDENCES = ['공시·실적', '뉴스', '루머(카더라)', '내 추측'];
+  var EV_CLS = { '공시·실적': 'good', '뉴스': 'blue', '루머(카더라)': 'amber', '내 추측': 'purple' };
+  function evOf(r) { return (r && r.evidence && EVIDENCES.indexOf(r.evidence) >= 0) ? r.evidence : ''; }
+  function evBadge(r) {
+    var e = evOf(r);
+    if (!e) return '<span class="badge grey j-ev-b">미지정</span>';
+    return '<span class="badge ' + (EV_CLS[e] || 'grey') + ' j-ev-b">' + esc(e) + '</span>';
+  }
+
+  /* 예측 — 저장할 때 등록 시각·채점 규칙과 함께 잠근다. 풀면 그 사실이 이력에 남는다. */
+  var FORE_RULE = {
+    horizon: 30, basis: 'NDX',
+    text: '30거래일 뒤 ^NDX 수익률 — 매수는 +면 적중, 매도는 −면 적중, 관망은 |수익률| 3% 안이면 적중'
+  };
+  function foreOf(r) { return (r && r.fore && r.fore.call) ? r.fore : null; }
+  function foreText(f) { return f ? (f.call + (f.note ? ' · ' + f.note : '')) : ''; }
+  function foreResult(r) {
+    var f = foreOf(r);
+    if (!f) return null;
+    var n = (f.rule && f.rule.horizon) || 30;
+    var fr = Data.indexForward(r.date, n);
+    var ret = fr ? fr.ret : null;
+    return { f: f, ret: ret, grade: gradeOf(f.call, ret), horizon: n, to: fr ? fr.to : null };
+  }
+
+  /* 기록 저장 시점의 시장 스냅샷 — 점수·지수 종가·환율을 data/*.json에서 읽어 박아 둔다(이후 고치지 않는다).
+     없는 값은 null로 둔다 — 화면에서는 '기록 없음'으로 적고 지어내지 않는다. */
+  function marketSnapshot() {
+    var L = liveDocNow();
+    var sc = (w.Data && Data.scores) ? Data.scores : null;
+    var tNdx = sc && sc.targets ? sc.targets.ndx : null;
+    var tSox = sc && sc.targets ? sc.targets.sox : null;
+    var ndxLive = (L && L.symbols && L.symbols['^NDX']) ? L.symbols['^NDX'] : null;
+    var ndxClose = null;
+    if (ndxLive) ndxClose = (ndxLive.regularClose !== null && ndxLive.regularClose !== undefined) ? ndxLive.regularClose : ndxLive.last;
+    var k = (L && L.kr && L.kr.indexes && L.kr.indexes.KOSPI) ? L.kr.indexes.KOSPI : null;
+    var f = fxNow();
+    function num(x) { return (x === null || x === undefined || isNaN(x)) ? null : Number(x); }
+    return {
+      at: new Date().toISOString(),
+      scoreAsOf: (sc && sc.as_of) || null,
+      tqqqScore: num(tNdx ? tNdx.score : null),
+      soxlScore: num(tSox ? tSox.score : null),
+      ndxClose: num(ndxClose),
+      ndxAsOf: ndxLive ? (ndxLive.regularCloseDate || ndxLive.lastTime || null) : null,
+      kospi: num(k ? k.last : null),
+      kospiAsOf: k ? (k.regularCloseKst || k.lastTimeKst || null) : null,
+      fx: f ? num(f.usdkrw) : null,
+      fxSrc: f ? (f.manual ? '직접 입력' : (f.src || 'data/live.json')) : null,
+      fxAt: f ? (f.at || null) : null
+    };
+  }
+  /* 스냅샷 한 줄 — 없는 항목은 빼고, 하나도 없으면 '기록 없음' */
+  function fmt2(v) {
+    return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function snapMarketText(sm, long) {
+    if (!sm) return '기록 없음';
+    var out = [];
+    if (sm.tqqqScore !== null && sm.tqqqScore !== undefined) out.push('TQQQ ' + F.num(sm.tqqqScore) + (long && sm.scoreAsOf ? '(' + F.day(sm.scoreAsOf) + ')' : ''));
+    if (sm.soxlScore !== null && sm.soxlScore !== undefined) out.push('SOXL ' + F.num(sm.soxlScore) + (long && sm.scoreAsOf ? '(' + F.day(sm.scoreAsOf) + ')' : ''));
+    if (sm.ndxClose !== null && sm.ndxClose !== undefined) out.push('NDX ' + fmt2(sm.ndxClose) + (long && sm.ndxAsOf ? '(' + F.day(sm.ndxAsOf) + ')' : ''));
+    if (sm.kospi !== null && sm.kospi !== undefined) out.push('KOSPI ' + fmt2(sm.kospi) + (long && sm.kospiAsOf ? '(' + esc(sm.kospiAsOf) + ')' : ''));
+    if (sm.fx !== null && sm.fx !== undefined) out.push('환율 ' + F.int(sm.fx) + '원');
+    return out.length ? out.join(' · ') : '기록 없음';
+  }
 
   var GRADE_TEXT = { ok: '○ 적중', no: '✕ 빗나감', wait: '대기 중' };
   /* 증권사 선택지 — 기록 입력의 '선택' 칸에만 쓰는 후보 목록(별도 관리 화면은 두지 않는다).
@@ -1854,6 +1930,240 @@
     };
   }
 
+  /* ------------------------------------------------------------ 목표와 가장 벌어진 종목 (한 줄) */
+  /* 행에 현재가가 비어 있으면 5분 시세에서 읽어만 온다(저장하지 않는다).
+     다른 시장 탭을 열기 전에도 두 표를 같이 견줄 수 있게. */
+  function rebPricePeek(m, rows) {
+    return (rows || []).map(function (r) {
+      var c = {};
+      for (var k in r) c[k] = r[k];
+      if (rebIsCash(c.sym, c.name)) return c;
+      if (r.priceSrc === 'manual') return c;
+      if (Number(c.price) > 0) return c;
+      var sym = String(c.sym || '').trim().toUpperCase();
+      if (!sym) return c;
+      if (m === 'kr') {
+        var li = krLiveInfo(sym.replace(/\.(KS|KQ)$/, ''));
+        if (li && li.price > 0) c.price = Math.round(li.price);
+      } else {
+        var e = liveSymEntry(sym);
+        var px = e ? ((e.sessionPrice !== null && e.sessionPrice !== undefined) ? e.sessionPrice : e.last) : null;
+        if (px > 0) c.price = Math.round(px * 100) / 100;
+      }
+      return c;
+    });
+  }
+
+  /* 미국장·국장 두 표를 합쳐 drift 절댓값이 가장 큰 종목 하나. 있는 값만 쓴다 —
+     보유가 없거나 현재가가 비어 계산이 안 되면 값을 지어내지 않고 안내 문장으로 바꾼다. */
+  function rebDriftLine(curMkt, curRows, curSt) {
+    var all = [], outAll = 0, held = false, maxAbs = 0;
+    ['us', 'kr'].forEach(function (m) {
+      var rows = (m === curMkt) ? curRows : mktHoldings(m);
+      var st = (m === curMkt) ? curSt : mktSettings(m);
+      var p = rebPlan(rebPricePeek(m, rows), { total: st.total, band: st.band });
+      p.rows.forEach(function (x) {
+        if (x.cash) return;
+        if (x.qty > 0) held = true;
+        if (!(x.price > 0)) return;          /* 현재가가 없으면 비중을 셀 수 없다 */
+        if (x.isOut) outAll++;
+        maxAbs = Math.max(maxAbs, Math.abs(x.drift));
+        all.push({ m: m, name: rebNameOf(x) || x.sym, w: x.weight, t: x.target,
+          drift: x.drift, diff: Math.abs(x.diffValue), out: x.isOut });
+      });
+    });
+    if (!held) return '<span class="dim">보유를 넣으면 표시됩니다</span>';
+    if (!all.length) return '<span class="dim">현재가를 넣으면 표시됩니다</span>';
+    var worst = all[0];
+    all.forEach(function (x) {
+      var ax = Math.abs(x.drift), wx = Math.abs(worst.drift);
+      if (ax > wx + 1e-9 || (Math.abs(ax - wx) <= 1e-9 && x.diff > worst.diff)) worst = x;
+    });
+    if (outAll === 0) {
+      return '<span class="ok">모든 종목이 밴드 안입니다</span> <span class="dim">— 최대 차이 ' +
+        F.num(maxAbs, 1) + '%p</span>';
+    }
+    var extra = outAll - (worst.out ? 1 : 0);
+    return '<span class="k">목표와 가장 벌어진 종목</span><span class="dim"> — </span>' +
+      '<span class="mkt">' + esc(MKT_LABEL[worst.m]) + '</span>' +
+      '<b>' + esc(worst.name) + '</b> ' +
+      '현재 <span class="v">' + F.num(worst.w, 1) + '%</span>' +
+      ' · 목표 <span class="v">' + F.num(worst.t, 1) + '%</span>' +
+      ' · <span class="v ' + (worst.drift > 0 ? 'over' : 'under') + '">' + F.signed(worst.drift, 1) + '%p</span>' +
+      (extra > 0 ? ' <span class="dim">· 외 ' + extra + '종목</span>' : '');
+  }
+
+  /* ------------------------------------------------------------ 포트폴리오 카드 (1080×1080 PNG) */
+  /* 지금 보고 있는 시장의 표(계산된 plan)를 그대로 그린다. 비중은 그 시장의 총 투자금 기준이라
+     미국장·국장을 섞으면 목표 %가 뜻을 잃는다 — 카드에는 어느 시장인지 적는다. */
+  function rebPortfolioCard(market, rows, st) {
+    var plan = rebPlan(rows, { total: st.total, band: st.band });
+    var cur = MKT_CUR[market];
+    var list = plan.rows.filter(function (x) { return !x.cash && x.price > 0 && x.value > 0; });
+    if (!list.length || !(plan.base > 0)) { toast('보유와 현재가를 먼저 넣어 주세요'); return; }
+    list.sort(function (a, b) { return b.weight - a.weight; });
+    var top = list.slice(0, 5);
+
+    var W = 1080, H = 1080;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    var KR = '"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif';
+    var MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,"Noto Sans Mono CJK KR",monospace';
+    var INK = '#e8ecf4', T2 = '#b3bdcb', DIM = '#949fb1', DIM2 = '#818da0';
+    var BUY = '#8fb8ea', SELL = '#e8a3ad', FLAT = '#5b6a82';
+
+    function txt(s, x, y, font, color, align) {
+      c.font = font; c.fillStyle = color; c.textAlign = align || 'left';
+      c.fillText(s, x, y);
+    }
+    function fit(s, maxW, font) {
+      c.font = font;
+      if (c.measureText(s).width <= maxW) return s;
+      var o = String(s);
+      while (o.length > 1 && c.measureText(o + '…').width > maxW) o = o.slice(0, -1);
+      return o + '…';
+    }
+    function bar(x, y, wd, ht, r) { c.beginPath(); c.moveTo(x + r, y); c.lineTo(x + wd - r, y);
+      c.quadraticCurveTo(x + wd, y, x + wd, y + r); c.lineTo(x + wd, y + ht - r);
+      c.quadraticCurveTo(x + wd, y + ht, x + wd - r, y + ht); c.lineTo(x + r, y + ht);
+      c.quadraticCurveTo(x, y + ht, x, y + ht - r); c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+      c.closePath(); }
+
+    var g = c.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#2b3342'); g.addColorStop(0.55, '#1b202a'); g.addColorStop(1, '#212a37');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#3a4351'; c.lineWidth = 2; c.strokeRect(28, 28, W - 56, H - 56);
+
+    txt('내 포트폴리오', 72, 120, '700 54px ' + KR, INK);
+    txt('스톡 리밸런싱 · ' + MKT_LABEL[market] + ' · ' + (cur === 'USD' ? '달러' : '원'), 74, 160, '500 20px ' + KR, DIM);
+    txt(F.day(F.today()), 1008, 116, '600 26px ' + MONO, T2, 'right');
+    txt('기준일', 1008, 146, '400 15px ' + KR, DIM2, 'right');
+
+    c.strokeStyle = '#3a4351'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(72, 188); c.lineTo(1008, 188); c.stroke();
+
+    txt('현재 비중 상위 ' + top.length + '종목', 72, 232, '600 19px ' + KR, DIM);
+    txt('총 투자금 ' + rebMoney(plan.base, cur) + ' · 현금 ' + F.num(plan.cashPct, 1) + '%', 1008, 232, '400 17px ' + KR, DIM2, 'right');
+
+    var scale = 10;
+    top.forEach(function (x) { scale = Math.max(scale, x.weight, x.target); });
+    scale = Math.max(10, Math.ceil(scale * 1.08 / 5) * 5);
+
+    /* 줄은 제목 260 ~ 구분선 848 사이에 고르게 — 종목이 5개보다 적어도 아래가 비지 않게 */
+    var AREA_T = 260, AREA_H = 588;
+    var ROW = Math.min(132, AREA_H / top.length);
+    var y0 = AREA_T + Math.max(0, (AREA_H - top.length * ROW) / 2);
+    var BX = 318, BW = 420, BH = 18;
+    top.forEach(function (x, i) {
+      var y = y0 + i * ROW + 30;
+      txt(fit(x.name, 232, '700 26px ' + KR), 72, y + 6, '700 26px ' + KR, INK);
+      txt(x.sym, 72, y + 34, '400 16px ' + MONO, DIM2);
+
+      var by = y - 4;
+      c.fillStyle = '#1b2130'; bar(BX, by, BW, BH, 9); c.fill();
+      var tone = x.drift > 0.05 ? SELL : (x.drift < -0.05 ? BUY : FLAT);
+      var fw = Math.max(4, Math.min(BW, x.weight / scale * BW));
+      c.fillStyle = tone; bar(BX, by, fw, BH, Math.min(9, fw / 2)); c.fill();
+      var tx = BX + Math.min(1, Math.max(0, x.target / scale)) * BW;
+      c.fillStyle = INK; c.fillRect(tx - 2, by - 7, 4, BH + 14);
+
+      txt(F.signed(x.drift, 1) + '%p', BX + BW + 18, y + 12, '600 20px ' + MONO, tone);
+
+      var vT = F.fixed(x.weight, 1) + '%';
+      txt(vT, 1008, y + 10, '700 26px ' + MONO, INK, 'right');
+      c.font = '700 26px ' + MONO;
+      txt('현재', 1008 - c.measureText(vT).width - 8, y + 8, '400 15px ' + KR, DIM2, 'right');
+      var tT = F.fixed(x.target, 1) + '%';
+      txt(tT, 1008, y + 44, '500 21px ' + MONO, T2, 'right');
+      c.font = '500 21px ' + MONO;
+      txt('목표', 1008 - c.measureText(tT).width - 8, y + 42, '400 14px ' + KR, DIM2, 'right');
+    });
+
+    var yDiv = 848;
+    c.strokeStyle = '#3a4351'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(72, yDiv); c.lineTo(1008, yDiv); c.stroke();
+
+    /* 이탈 종목 수 또는 한 줄 요약 */
+    var sy = 884;
+    var worstName = '', worstDrift = 0, worstAbs = 0;
+    plan.rows.forEach(function (x) {
+      if (x.cash || !(x.price > 0)) return;
+      if (Math.abs(x.drift) > worstAbs) { worstAbs = Math.abs(x.drift); worstName = rebNameOf(x) || x.sym; worstDrift = x.drift; }
+    });
+    var s1 = '밴드 ±' + F.num(plan.band) + '%p · ' + (plan.out ? '이탈 ' + plan.out + '종목' : '모든 종목이 밴드 안');
+    txt(s1, 72, sy, '600 21px ' + KR, plan.out ? SELL : '#8ce8c7');
+    c.font = '600 21px ' + KR;
+    var s2 = plan.out
+      ? (worstName ? '· 가장 벌어진 ' + worstName + ' ' + F.signed(worstDrift, 1) + '%p' : '')
+      : (worstAbs > 0 ? '· 최대 차이 ' + F.num(worstAbs, 1) + '%p' : '');
+    if (s2) txt(s2, 72 + c.measureText(s1).width + 12, sy, '400 19px ' + KR, DIM);
+
+    /* 막대 색 뜻 — 매수 필요 / 매도 필요, 눈금 = 목표 */
+    var lg = [{ c: '#8fb8ea', t: '매수 필요' }, { c: '#e8a3ad', t: '매도 필요' }];
+    c.font = '400 15px ' + KR;
+    var lw = lg.map(function (it) { return 12 + 6 + c.measureText(it.t).width; });
+    var lx = 1008 - (lw[0] + 22 + lw[1] + 22 + 78);
+    lg.forEach(function (it, i) {
+      c.fillStyle = it.c; c.beginPath(); c.arc(lx + 6, sy - 6, 6, 0, Math.PI * 2); c.fill();
+      txt(it.t, lx + 18, sy, '400 15px ' + KR, DIM2);
+      lx += lw[i] + 22;
+    });
+    c.fillStyle = INK; c.fillRect(lx, sy - 15, 3, 16);
+    txt('목표', lx + 11, sy, '400 15px ' + KR, DIM2);
+
+    /* 예측 → 실제 — 이 시장 기록 중 가장 최근에 남긴 예측 하나. 없으면 줄을 그리지 않는다. */
+    var fl = (function () {
+      var cands = journal().filter(function (r) {
+        if (!foreOf(r)) return false;
+        var mk = (r.market === 'kr' || r.market === '국내' || isKrSym(r.sym)) ? 'kr' : 'us';
+        return mk === market;
+      }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+      if (!cands.length) return null;
+      return { r: cands[0], fr: foreResult(cands[0]) };
+    })();
+    if (fl) {
+      var fy2 = 926;
+      txt('예측 → 실제', 72, fy2, '600 15px ' + KR, DIM2);
+      c.font = '600 15px ' + KR;
+      var fx2 = 72 + c.measureText('예측 → 실제').width + 14;
+      var fS = F.day(fl.r.date) + ' ' + fl.r.sym + ' ' + fl.fr.f.call;
+      txt(fS, fx2, fy2, '500 18px ' + KR, T2);
+      c.font = '500 18px ' + KR;
+      var rx2 = fx2 + c.measureText(fS).width + 12;
+      var rS = fl.fr.grade === 'wait' ? '→ 30거래일 대기 중' : '→ ' + F.pct(fl.fr.ret, 1) + ' (30거래일)';
+      var tone2 = fl.fr.grade === 'wait' ? DIM : (fl.fr.grade === 'ok' ? '#8ce8c7' : SELL);
+      txt(rS, rx2, fy2, '500 18px ' + MONO, tone2);
+      if (fl.fr.grade !== 'wait') {
+        c.font = '500 18px ' + MONO;
+        txt(fl.fr.grade === 'ok' ? '· 적중' : '· 빗나감', rx2 + c.measureText(rS).width + 10, fy2, '600 17px ' + KR, tone2);
+      }
+    }
+
+    /* 맨 아래 — 카페 주소 */
+    var fy = 964;
+    txt('주식 작업소 · ', 72, fy, '500 21px ' + KR, T2);
+    c.font = '500 21px ' + KR;
+    txt('cafe.naver.com/stockrebalancing', 72 + c.measureText('주식 작업소 · ').width, fy, '600 21px ' + MONO, BUY);
+
+    var L = liveDocNow();
+    var qs = (L && L.updatedAtKst) ? '시세 ' + L.updatedAtKst + ' KST · ' : '';
+    txt(qs + '정보 제공·복기 목적, 매수·매도 추천이 아닙니다.', 72, 996, '400 15px ' + KR, '#7c8798');
+
+    var fname = '내포트폴리오-' + MKT_LABEL[market] + '-' + F.today() + '.png';
+    try {
+      var a = document.createElement('a');
+      a.href = cv.toDataURL('image/png');
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      toast('포트폴리오 카드를 저장했습니다 — ' + fname);
+    } catch (e) {
+      toast('카드를 만들지 못했습니다(브라우저 제한).');
+    }
+  }
+
   /* ------------------------------------------------------------ 표기 */
   function rebMoney(v, cur, short) {
     if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
@@ -2232,6 +2542,7 @@
           '<button class="tab' + (market === 'us' ? ' on' : '') + '" data-rebmkt="us" type="button" role="tab" aria-selected="' + (market === 'us') + '">미국장 · 달러($)</button>' +
           '<button class="tab' + (market === 'kr' ? ' on' : '') + '" data-rebmkt="kr" type="button" role="tab" aria-selected="' + (market === 'kr') + '">국장 · 원화(원)</button>' +
         '</div>' +
+        '<div class="reb-drift" id="rebDrift">' + rebDriftLine(market, rows, st) + '</div>' +
 
         '<div class="reb-sum" id="rebSumCard" role="button" tabindex="0" aria-expanded="' + (!collapsed) + '" aria-controls="rebSumBody">' +
           '<div class="reb-sum-h"><b>리밸런싱 요약</b><span class="reb-sum-tg" id="rebSumTg">' + (collapsed ? '▾' : '▴') + '</span></div>' +
@@ -2260,6 +2571,8 @@
           '<button class="btn ghost" type="button" id="fileBtn">잔고 파일 가져오기</button>' +
           '<input type="file" id="fileImp" accept=".csv,.txt,.xlsx" hidden>' +
           '<button class="btn ghost" type="button" id="exampleRows">예시로 채우기</button>' +
+          '<button class="btn ghost" type="button" id="rebCard">포트폴리오 카드로 저장</button>' +
+          '<button class="btn ghost" type="button" id="rebOrders">주문 목록 복사</button>' +
           '<button class="btn ghost" type="button" id="resetPf">처음 값으로</button>' +
           (function () {
             var tags = [];
@@ -2271,6 +2584,7 @@
               '</select></label>';
           })() +
         '</div>' +
+        '<div id="rebOrderWrap"></div>' +
         '<div class="reb-bandrow"><span>허용 밴드 ±</span><input id="pfBand" inputmode="decimal" value="' + (st.band === undefined ? 5 : st.band) + '" aria-label="허용 밴드 %p"><span>%p</span>' +
           '<span class="note">목표에서 이만큼 벗어나면 조정 대상 · 밴드 안이면 유지</span></div>' +
         '<div class="tbl-wrap reb-tblwrap">' +
@@ -2357,6 +2671,9 @@
 
     function paint() {
       plan = rebPlan(rows, { total: st.total, band: st.band });
+
+      var drift = el('#rebDrift', view);
+      if (drift) drift.innerHTML = rebDriftLine(market, rows, st);
 
       el('#rebTotal', view).textContent = '총 투자금 ' + (plan.base > 0 ? money(plan.base) : '—');
       el('#rebBandTxt', view).textContent = '· 밴드 ±' + F.num(plan.band) + '%p';
@@ -3249,6 +3566,56 @@
       });
     }
 
+    /* ------------------------------------------------ 포트폴리오 카드 */
+    el('#rebCard', view).addEventListener('click', function () {
+      rebPortfolioCard(market, rows, st);
+    });
+
+    /* ------------------------------------------------ 주문 목록 (매도 줄부터) */
+    function orderText() {
+      var p = plan || rebPlan(rows, { total: st.total, band: st.band });
+      var sells = [], buys = [];
+      p.rows.forEach(function (x) {
+        if (x.cash) return;
+        if (!(x.price > 0) || x.shares === null || x.shares === undefined || !x.shares) return;
+        var ln = (x.shares < 0 ? '[매도] ' : '[매수] ') + (x.sym || nameOf(x)) + ' ' + F.int(Math.abs(x.shares)) + '주 · 시장가';
+        (x.shares < 0 ? sells : buys).push({ ln: ln, amt: Math.abs(x.adjust || 0) });
+      });
+      if (!sells.length && !buys.length) return null;
+      sells.sort(function (a, b) { return b.amt - a.amt; });
+      buys.sort(function (a, b) { return b.amt - a.amt; });
+      var f = fxNow();
+      var head = F.day(F.today()) + ' · ' + MKT_LABEL[market] + ' · 총액 ' + rebMoney(p.base, cur) +
+        (f ? ' · 환율 ' + F.int(f.usdkrw) + '원' : ' · 환율 값 없음');
+      return head + '\n\n' + sells.concat(buys).map(function (x) { return x.ln; }).join('\n');
+    }
+    el('#rebOrders', view).addEventListener('click', function () {
+      var txt = orderText();
+      var wrap = el('#rebOrderWrap', view);
+      if (!txt) {
+        if (wrap) wrap.innerHTML = '';
+        toast('조정할 종목이 없습니다');
+        return;
+      }
+      if (wrap) {
+        wrap.innerHTML = '<div class="reb-order"><div class="reb-order-h">주문 목록 — 매도 줄부터 옮겨 적기 좋게 정리했습니다</div>' +
+          '<pre id="rebOrderText">' + esc(txt) + '</pre></div>';
+      }
+      function done() { toast('주문 목록 ' + txt.split('\n').filter(function (l) { return l.indexOf('[') === 0; }).length + '줄을 복사했습니다.'); }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(done).catch(function () { legacyCopy(txt); done(); });
+        } else { legacyCopy(txt); done(); }
+      } catch (e) { legacyCopy(txt); done(); }
+    });
+    function legacyCopy(txt) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.top = '-1000px';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
+      } catch (e) {}
+    }
+
     /* ------------------------------------------------ 예시·초기화 */
     el('#exampleRows', view).addEventListener('click', function () {
       if (market === 'kr') {
@@ -3865,7 +4232,11 @@
       journalCart = [];
       journalCartFor = null;
     }
-    /* 관심 종목에서 '거래 기록 추가'로 넘어온 값 — 한 번 쓰고 지운다. */
+    /* 예측·이력 (2026-12-07) — 저장한 판단의 예측은 잠기고, 고치거나 지운 흔적은 남긴다. */
+    var histRec = journalHistId ? all.filter(function (r) { return r.id === journalHistId; })[0] : null;
+    var trash = journalTrash();
+    var editFore = editRec ? foreOf(editRec) : null;
+    var foreLocked = !!(editFore && editFore.locked && !journalUnlock);    /* 관심 종목에서 '거래 기록 추가'로 넘어온 값 — 한 번 쓰고 지운다. */
     var pf = journalPrefill;
     journalPrefill = null;
     var pr = principles();
@@ -3919,6 +4290,9 @@
       else { stats.sell++; stats.sellAmt += amt; }
       stats.syms[r.sym] = (stats.syms[r.sym] || 0) + 1;
     });
+    var evCount = { '미지정': 0 };
+    EVIDENCES.forEach(function (e) { evCount[e] = 0; });
+    list.forEach(function (r) { evCount[evOf(r) || '미지정']++; });
 
     /* 목록은 판단 1건 = 1줄. 같은 grp 로 저장한 종목은 한 줄로 묶고, 펼치면 종목이 한 줄씩 보인다. */
     var units = [], unitByKey = {};
@@ -3927,28 +4301,48 @@
       if (!unitByKey[k]) { unitByKey[k] = { key: k, grp: r.grp || null, rows: [] }; units.push(unitByKey[k]); }
       unitByKey[k].rows.push(r);
     });
+    /* 저장 시점 스냅샷 한 줄 — 없는 값은 지어내지 않고 빼고 적는다 */
+    function snapMarketLine(r) {
+      return r.snapMarket
+        ? '<div class="j-snap" title="저장 시점 값 — 이후 고치지 않습니다">저장 시점 ' + esc(snapMarketText(r.snapMarket, false)) + '</div>'
+        : '';
+    }
     function snapCell(r) {
       var snap = r.snap || Data.scoreOn(r.date);
-      return snap
+      return (snap
         ? '<b class="mono">' + F.num(snap.ndx) + '</b> / <b class="mono">' + F.num(snap.sox) + '</b>' +
           '<div class="dim small">낙폭 ' + (snap.ndxDd === null || snap.ndxDd === undefined ? '—' : F.pct(snap.ndxDd, 1)) +
           ' / ' + (snap.soxDd === null || snap.soxDd === undefined ? '—' : F.pct(snap.soxDd, 1)) + '</div>' +
           (snap.exact ? '' : '<div class="dim small">' + F.day(snap.date) + ' 값</div>')
-        : '<span class="dim">—</span>';
+        : '<span class="dim">기록 없음</span>') + snapMarketLine(r);
     }
     function prCell(r) {
-      return r.principles
-        ? (r.principles.pass ? '<span class="badge good">원칙 통과</span>'
+      return r.principles        ? (r.principles.pass ? '<span class="badge good">원칙 통과</span>'
           : '<span class="badge red">미통과 ' + r.principles.checked + '/' + r.principles.total + '</span>')
         : '<span class="badge grey">기록 없음</span>';
+    }
+    /* 예측·이력 한 줄 — 예측이 있거나 고친/지운 흔적이 있으면 목록에 붙인다 */
+    function foreLine(r) {
+      var recFore = foreOf(r);
+      var recFr = recFore ? foreResult(r) : null;
+      var histN = (r.history && r.history.length) || 0;
+      if (!recFore && !histN) return '';
+      return '<div class="j-fore">' +
+        (recFore
+          ? '<b>예측</b> ' + esc(foreText(recFore)) + '<span class="j-lock">잠김</span>' +
+            (recFr ? (recFr.grade === 'wait'
+              ? '<span class="badge grey">대기</span>'
+              : '<span class="badge ' + (recFr.grade === 'ok' ? 'good' : 'red') + '">' + GRADE_TEXT[recFr.grade] + '</span>' +
+                (recFr.ret === null ? '' : ' <span class="mono j-dim">' + F.pct(recFr.ret, 1) + '</span>')) : '')
+          : '<b>이력</b> ') +
+        '<button class="linkbtn j-tr-link" type="button" data-hist="' + r.id + '">이력' + (histN ? ' ' + histN : '') + ' 보기</button></div>';
     }
     function nameCell(r) {
       var nm = r.name || rebNameOf({ sym: r.sym, name: '' });
       return nm ? esc(nm) : '<span class="dim">—</span>';
     }
     function mktCell(r) {
-      return (r.market === 'kr' || r.market === '국내') ? '국내'
-        : ((r.market === 'us' || r.market === '미국') ? '미국' : (isKrSym(r.sym) ? '국내' : '미국'));
+      return (r.market === 'kr' || r.market === '국내') ? '국내'        : ((r.market === 'us' || r.market === '미국') ? '미국' : (isKrSym(r.sym) ? '국내' : '미국'));
     }
     function moneyCell(r, v) {
       return mktCell(r) === '국내' ? F.int(v) + '원' : '$' + F.fixed(v, 2);
@@ -3973,9 +4367,8 @@
         '<td class="mono">' + F.int((r.qty || 0) * (r.price || 0)) + '</td>' +
         '<td>' + snapCell(r) + '</td>' +
         '<td>' + prCell(r) + '</td>' +
-        '<td class="wrap">' + (r.memo ? esc(r.memo) : '<span class="dim">—</span>') + '</td>' +
-        actCell(r) +
-        '</tr>';
+        '<td class="wrap">' + evBadge(r) + (r.memo ? ' ' + esc(r.memo) : '<span class="dim">—</span>') + foreLine(r) + '</td>' +
+        actCell(r) +        '</tr>';
     }
     function unitRow(u) {
       var head = u.rows[0];
@@ -3997,7 +4390,7 @@
         '<td class="mono">' + (sameCur ? moneyCell(head, total) : '<span class="dim">—</span>') + '</td>' +
         '<td>' + snapCell(head) + '</td>' +
         '<td>' + prCell(head) + '</td>' +
-        '<td class="wrap">' + (head.memo ? esc(head.memo) : '<span class="dim">—</span>') + '</td>' +
+        '<td class="wrap">' + evBadge(head) + (head.memo ? ' ' + esc(head.memo) : '<span class="dim">—</span>') + foreLine(head) + '</td>' +
         actCell(head, '<button class="linkbtn" type="button" data-jexpand="' + esc(u.key) + '">펼치기 ▾</button>') +
         '</tr>' +
         u.rows.map(function (r) {
@@ -4020,6 +4413,60 @@
         }).join('');
     }
     var rowsHtml = units.map(unitRow).join('');
+
+    /* 이력·흔적 — 고친 값과 시각, 지운 기록의 원래 값 */
+    function traceFields(fields) {
+      return (fields || []).map(function (f) {
+        var b = (f.before === '' || f.before === null || f.before === undefined) ? '—' : f.before;
+        var a = (f.after === '' || f.after === null || f.after === undefined) ? '—' : f.after;
+        return '<div class="j-tr-f"><b>' + esc(f.k) + '</b> <span>' + esc(b) + '</span> → <span class="j-tr-a">' + esc(a) + '</span></div>';
+      }).join('');
+    }
+    var histHtml = '';
+    if (histRec) {
+      var hf = foreOf(histRec), hfr = hf ? foreResult(histRec) : null;
+      var trail = (histRec.history || []).map(function (h) {
+        return '<li><b>' + esc(h.kind) + ' ' + stampOf(h.at) + '</b>' +
+          (h.kind === '잠금해제' ? ' <span class="j-dim">— 예측 잠금을 풀었습니다</span>' : '') +
+          traceFields(h.fields) + '</li>';
+      }).join('');
+      histHtml = '<div class="panel" id="jHistPanel">' +
+        '<div class="panel-h"><h2>기록 이력</h2>' +
+          '<span class="note">' + F.day(histRec.date) + ' · ' + esc(histRec.sym) + ' ' + esc(histRec.side) + '</span>' +
+          '<span class="spacer"></span><button class="btn sm ghost" type="button" id="jHistClose">닫기</button></div>' +
+        '<ul class="j-trace">' +
+          '<li><b>등록 ' + stampOf(histRec.createdAt || (hf && hf.at) || '') + '</b> — 원래 값: ' + F.day(histRec.date) + ' · ' +
+            esc(histRec.sym) + ' ' + esc(histRec.side) + ' ' + F.int(histRec.qty) + '주 · ' + F.fixed(histRec.price, 2) +
+            ' · 근거 ' + esc(evOf(histRec) || '미지정') + '</li>' +
+          (histRec.snapMarket
+            ? '<li><b>저장 시점 스냅샷 ' + stampOf(histRec.snapMarket.at) + '</b> — ' + esc(snapMarketText(histRec.snapMarket, true)) +
+              ' <span class="j-dim">(이후 고치지 않음)</span></li>'
+            : '<li><b>저장 시점 스냅샷</b> — <span class="j-dim">기록 없음</span></li>') +
+          (hf ? '<li><b>예측 잠금 ' + stampOf(hf.at) + '</b> — ' + esc(foreText(hf)) +
+            (hfr ? (hfr.grade === 'wait' ? ' <span class="badge grey">대기</span>'
+              : ' <span class="badge ' + (hfr.grade === 'ok' ? 'good' : 'red') + '">' + GRADE_TEXT[hfr.grade] + '</span>' +
+                (hfr.ret === null ? '' : ' <span class="mono">' + F.pct(hfr.ret, 1) + '</span>') +
+                (hfr.to ? ' <span class="j-dim">' + F.day(hfr.to) + ' 종가까지</span>' : '')) : '') + '</li>' : '') +
+          (trail || '<li class="j-dim">아직 고치거나 지운 적이 없습니다.</li>') +
+        '</ul>' +
+        '<p class="note">예측은 저장할 때 잠깁니다. 잠금을 풀거나 값을 고치면 그 사실과 원래 값이 위에 차례로 쌓입니다 — 나중에 고쳐 적중을 손볼 수 없습니다.</p>' +
+      '</div>';
+    }
+    var trashHtml = trash.length
+      ? '<div class="panel">' +
+          '<div class="panel-h"><h2>지운 기록 흔적</h2>' +
+            '<span class="note">' + trash.length + '건 — 지운 기록도 원래 값과 삭제 시각이 남습니다</span></div>' +
+          '<ul class="j-trace">' + trash.slice().reverse().map(function (t) {
+            var r = t.rec || {};
+            var tf = foreOf(r);
+            return '<li><b>삭제 ' + stampOf(t.at) + '</b> — ' + F.day(r.date) + ' · ' + esc(r.sym) + ' ' + esc(r.side) +
+              ' ' + F.int(r.qty) + '주 · ' + F.fixed(r.price, 2) +
+              (r.memo ? ' · ' + esc(r.memo) : '') +
+              (tf ? ' <span class="j-dim">(예측 ' + esc(foreText(tf)) + ')</span>' : '') + '</li>';
+          }).join('') + '</ul>' +
+          '<p class="note">목록·합계에서는 빠지지만 이 흔적은 남아 있습니다. 지운 기록은 복원하지 않습니다.</p>' +
+        '</div>'
+      : '';
 
     var checks = pr.map(function (p, i) {
       var on = editRec && editRec.principles && editRec.principles.checkedList
@@ -4048,6 +4495,15 @@
           '<span class="spacer"></span>' +
           '<a class="btn sm ghost" href="#/rebalance">리밸런싱에서 보기 →</a>' +
         '</div>' +
+        '<div class="j-strip-in j-evrow">' +
+          '<span class="dim">근거 등급</span>' +
+          EVIDENCES.map(function (e) {
+            return '<span><span class="badge ' + EV_CLS[e] + '">' + esc(e) + '</span> <b>' + evCount[e] + '</b></span>';
+          }).join('') +
+          '<span class="dim"><span class="badge grey">미지정</span> <b>' + evCount['미지정'] + '</b></span>' +
+          '<span class="spacer"></span>' +
+          '<span class="note" style="margin:0">등급별 적중률은 예측 채점이 쌓이면 이 자리에 표시합니다 — 지금은 건수만.</span>' +
+        '</div>' +
       '</div>' +
 
       '<div class="panel">' +
@@ -4072,6 +4528,31 @@
             '<div class="jcart" id="jCart">' + cartHtml() + '</div>' +
           '</div>' +
           '<div class="field span6"><label for="jMemo">한 줄 메모</label><input id="jMemo" placeholder="왜 샀는지 한 줄" value="' + (editRec ? esc(editRec.memo || '') : '') + '"></div>' +
+          '<div class="field span6"><label for="jForeCall">예측 (한 줄) ' +
+            (editFore
+              ? (foreLocked ? '<span class="badge amber">잠김</span>' : '<span class="badge blue">잠금 해제됨</span>')
+              : '<span class="badge grey">저장하면 잠김</span>') + '</label>' +
+            '<div class="row j-fore-in">' +
+              '<select id="jForeCall"' + (foreLocked ? ' disabled' : '') + '>' +
+                '<option value=""' + (!editFore ? ' selected' : '') + '>예측 안 함</option>' +
+                CALLS.map(function (x) { return '<option' + (editFore && editFore.call === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') +
+              '</select>' +
+              '<input id="jForeNote" placeholder="근거 한 줄 — 예: 30거래일 안에 반등" value="' + (editFore ? esc(editFore.note || '') : '') + '"' + (foreLocked ? ' disabled' : '') + '>' +
+              (foreLocked ? '<button class="btn sm ghost" type="button" id="jForeUnlock">잠금 해제하고 고치기</button>' : '') +
+            '</div>' +
+            '<span class="note">' + (editFore
+              ? '등록 ' + stampOf(editFore.at) + ' · 잠김 — 고치려면 잠금을 풀어야 하고, 풀었다는 사실과 바뀐 내용이 이력에 남습니다.'
+              : '저장하면 등록 시각과 채점 규칙이 함께 잠깁니다 — ' + FORE_RULE.text) + '</span>' +
+          '</div>' +
+          '<div class="field span6"><label for="jEvidence">근거 등급</label>' +
+            '<div class="row j-ev-in">' +
+              '<select id="jEvidence" aria-label="근거 등급">' +
+                '<option value=""' + (!(editRec && editRec.evidence) ? ' selected' : '') + '>선택 안 함</option>' +
+                EVIDENCES.map(function (x) { return '<option' + (editRec && editRec.evidence === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') +
+              '</select>' +
+              '<span class="note" style="margin:0">고르지 않아도 저장됩니다 — 목록에 배지로 남고, 나중에 등급별 적중률을 이 자리에 냅니다.</span>' +
+            '</div>' +
+          '</div>' +
           '<div class="field span6"><label>원칙 체크 (' + pr.length + '개)</label>' +
             '<div class="row" id="prinChecks">' + checks + '</div>' +
             '<span class="note">체크하지 않아도 저장됩니다. 다만 그 기록은 \'원칙 미통과\'로 남고 펀치카드에 남지 않습니다.</span>' +
@@ -4082,6 +4563,8 @@
         '</form>' +
         (editRec ? '<div class="row" style="margin-top:8px"><button class="btn ghost sm" type="button" id="jCancel">수정 취소</button></div>' : '') +
       '</div>' +
+
+      histHtml +
 
       '<div class="panel">' +
         '<div class="panel-h"><h2>내 원칙</h2><span class="note">저장 전 체크리스트로 씁니다</span>' +
@@ -4107,6 +4590,8 @@
           '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
           : '<div class="empty">' + (journalOnlyBad ? '원칙을 통과하지 못한 매매가 없습니다.' : '아직 기록이 없습니다. 위에서 첫 매매를 남겨 보세요.') + '</div>') +
       '</div>' +
+
+      trashHtml +
 
       '<section class="panel g-sec" id="verifySec">' +
         '<button class="g-sechead" type="button" id="vToggle" aria-expanded="' + (verifyOpen ? 'true' : 'false') + '">' +
@@ -4183,8 +4668,7 @@
       var p = rowParts(row);
       var s2 = String(p.sym.value || '').trim().toUpperCase();
       if (!s2 || row.__jpick || !(w.Mkt && Mkt.quote)) return;
-      var q = Mkt.quote(s2);
-      var nm = (q && q.name && q.name !== q.sym ? q.name : (q && q.desc) || '') || ((liveSymEntry(s2) || {}).name || '');
+      var q = Mkt.quote(s2);      var nm = (q && q.name && q.name !== q.sym ? q.name : (q && q.desc) || '') || ((liveSymEntry(s2) || {}).name || '');
       if (nm) row.__jpick = { sym: Mkt.marketOf && Mkt.marketOf(s2) === 'kr' ? s2.replace(/\.(KS|KQ)$/, '') : s2, name: nm };
     }
     function clearRow(row) {
@@ -4335,6 +4819,22 @@
       var snap = snapRaw ? { date: snapRaw.date, ndx: snapRaw.ndx, sox: snapRaw.sox, ndxDd: snapRaw.ndxDd, soxDd: snapRaw.soxDd, exact: snapRaw.exact } : null;
       var prObj = { checked: ids.length, total: pr.length, pass: ids.length === pr.length && pr.length > 0, checkedList: ids.slice() };
       var memo = el('#jMemo', view).value.trim();
+      /* 예측 — 잠긴 값은 손대지 않고, 풀어서 고쳤으면 이력에 남긴다. 등록 시각은 처음 값 그대로. */
+      var prev = editRec;
+      var prevFore = prev ? foreOf(prev) : null;
+      var prevLocked = !!(prevFore && prevFore.locked && !journalUnlock);
+      var nowIso = new Date().toISOString();
+      var fCall = prevLocked ? prevFore.call : (el('#jForeCall', view) ? el('#jForeCall', view).value : '');
+      var fNote = prevLocked ? (prevFore.note || '') : (el('#jForeNote', view) ? el('#jForeNote', view).value.trim() : '');
+      var fore = fCall ? {
+        call: fCall, note: fNote,
+        at: (prevFore && prevFore.at) || nowIso,
+        rule: (prevFore && prevFore.rule) || FORE_RULE,
+        locked: true,
+        unlockedAt: (prevFore && prevFore.unlockedAt) || (journalUnlock && prevFore ? nowIso : null)
+      } : null;
+      var evidence = el('#jEvidence', view) ? el('#jEvidence', view).value : '';
+      var snapMarket = (prev && prev.snapMarket) || marketSnapshot();
       var arr = journal();
       var olds = wasEdit
         ? arr.filter(function (r) { return editRec.grp ? r.grp === editRec.grp : r.id === editRec.id; })
@@ -4348,6 +4848,7 @@
         arr = arr.filter(function (r) { return olds.indexOf(r) < 0; });
         journalEditId = null;
       }
+      var changed = [];      }
       var appliedRows = 0;
       lines.forEach(function (r, i) {
         var rec = {
@@ -4358,8 +4859,29 @@
           broker: broker, account: account,
           name: r.name, market: r.market,
           memo: memo, snap: snap,
+          /* 예측·근거·스냅샷·이력 — 한 판단(grp)의 모든 줄에 같은 값을 남긴다. */
+          createdAt: (olds[i] && olds[i].createdAt) || nowIso,
+          evidence: evidence,
+          fore: fore,
+          snapMarket: (olds[i] && olds[i].snapMarket) || snapMarket,
+          history: (olds[i] && olds[i].history) ? olds[i].history.slice() : [],
           principles: { checked: prObj.checked, total: prObj.total, pass: prObj.pass, checkedList: prObj.checkedList.slice() }
         };
+        /* 수정 — 바뀐 칸만 골라 이력에 남긴다(값이 같으면 남기지 않는다) */
+        if (wasEdit && olds[i]) {
+          var prevRow = olds[i], rowChanged = [];
+          if (!prevLocked && fore && (!prevFore || prevFore.call !== fore.call || (prevFore.note || '') !== (fore.note || ''))) {
+            rowChanged.push({ k: '예측', before: foreText(prevFore) || '—', after: foreText(fore) || '—' });
+          }
+          [['날짜', 'date'], ['구분', 'side'], ['종목코드', 'sym'], ['종목명', 'name'], ['수량', 'qty'],
+           ['가격', 'price'], ['메모', 'memo'], ['근거 등급', 'evidence']].forEach(function (p) {
+            var b = prevRow[p[1]], a = rec[p[1]];
+            if (String(b === undefined || b === null ? '' : b) !== String(a === undefined || a === null ? '' : a)) {
+              rowChanged.push({ k: p[0], before: b, after: a });
+            }
+          });
+          if (rowChanged.length) { rec.history.push({ at: nowIso, kind: '수정', fields: rowChanged }); changed = changed.concat(rowChanged); }
+        }
         arr.push(rec);
         /* 새 기록은 보유에도 반영한다(같은 경로: applyTradeToHoldings). 수정은 이미 반영된 기록이라 건드리지 않는다. */
         if (!wasEdit && applyTradeToHoldings({ sym: r.sym, side: side, qty: r.qty, price: r.price, market: r.market, name: r.name })) appliedRows++;
@@ -4370,12 +4892,14 @@
       V.journal(liveView());
       var holdTxt = appliedRows ? ' · 보유 ' + appliedRows + '종목 갱신' : '';
       var manyTxt = lines.length > 1 ? ' (' + lines.length + '종목)' : '';
+      var foreTxt = fore ? ' 예측은 잠겼습니다.' : '';
+      var histTxt = (wasEdit && changed.length) ? ' 바뀐 값은 이력에 남겼습니다.' : '';
       if (!prObj.pass) {
         /* 매수를 저장할 때만 펀치카드 안내를 한 번 덮붙인다 — 저장은 막지 않고, 이 핸들러가 한 번만 불린다. */
         toast('판단을 저장했습니다' + manyTxt + holdTxt + ' — 원칙 ' + ids.length + '/' + pr.length + '만 체크되어 미통과로 남았습니다.' +
-          (side === '매수' ? ' 이 매수는 원칙 미통과라 펀치카드에 남지 않습니다.' : ''));
+          (side === '매수' ? ' 이 매수는 원칙 미통과라 펀치카드에 남지 않습니다.' : '') + foreTxt + histTxt);
       } else {
-        toast((wasEdit ? '판단을 고쳤습니다' : '판단을 저장했습니다') + manyTxt + holdTxt + '.');
+        toast((wasEdit ? '판단을 고쳤습니다' : '판단을 저장했습니다') + manyTxt + holdTxt + '.' + foreTxt + histTxt);
       }
     });
 
@@ -4384,9 +4908,24 @@
         journalEditId = null;
         journalCart = [];            /* 수정 취소 — 담아 둔 줄도 비운다(저장값은 그대로) */
         journalCartFor = null;
-        V.journal(liveView());
+        journalUnlock = false;        V.journal(liveView());
       });
     }
+
+    /* 예측 잠금 해제 — 푼 사실 자체를 이력에 남긴다(그 뒤에 고쳐도 흔적이 남는다) */
+    var fUnlock = el('#jForeUnlock', view);
+    if (fUnlock) fUnlock.addEventListener('click', function () {
+      var arr = journal(), rec = null;
+      for (var i = 0; i < arr.length; i++) if (arr[i].id === journalEditId) rec = arr[i];
+      if (!rec || !rec.fore) return;
+      var at = new Date().toISOString();
+      rec.history = (rec.history || []).concat([{ at: at, kind: '잠금해제' }]);
+      rec.fore = { call: rec.fore.call, note: rec.fore.note, at: rec.fore.at, rule: rec.fore.rule, locked: true, unlockedAt: at };
+      S.set(JOURNAL_KEY, arr);
+      journalUnlock = true;
+      V.journal(liveView());
+      toast('예측 잠금을 풀었습니다 — 이 사실이 이력에 남습니다.');
+    });
 
     el('#badFilter', view).addEventListener('click', function () {
       journalOnlyBad = !journalOnlyBad;
@@ -4465,8 +5004,24 @@
 
     on(view, 'click', '[data-edit]', function (e, t) {
       journalEditId = t.getAttribute('data-edit');
+      journalUnlock = false;
       V.journal(liveView());
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    on(view, 'click', '[data-hist]', function (e, t) {
+      journalHistId = t.getAttribute('data-hist');
+      V.journal(liveView());
+      setTimeout(function () {
+        var p = document.getElementById('jHistPanel');
+        if (p) p.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, 60);
+    });
+
+    var hClose = el('#jHistClose', view);
+    if (hClose) hClose.addEventListener('click', function () {
+      journalHistId = null;
+      V.journal(liveView());
     });
 
     on(view, 'click', '[data-rm]', function (e, t) {
@@ -4478,15 +5033,27 @@
       var n = sibs.length || 1;
       confirmBox({
         title: n > 1 ? '이 판단(' + n + '건)을 지울까요?' : '이 기록을 지울까요?',
-        body: (n > 1 ? '같은 판단으로 저장한 ' + n + '건이 함께 지워지고 펀치카드 칸도 줄어듭니다. ' : '') + '지운 기록은 되돌릴 수 없습니다.',
+        body: (n > 1 ? '같은 판단으로 저장한 ' + n + '건이 함께 지워지고 펀치카드 칸도 줄어듭니다. ' : '') +
+          '목록에서는 빠지지만 원래 값과 삭제 시각은 \'지운 기록 흔적\'에 남습니다.',
         ok: '지운다'
       }, function () {
         var ids = sibs.length ? sibs.map(function (r) { return r.id; }) : [id];
+        /* 지운 판단은 통째로 흔적에 남긴다 — 복원하지는 않는다. */
+        var gone = sibs.length ? sibs : (rec ? [rec] : []);
+        if (gone.length) {
+          var tr = journalTrash(), at = new Date().toISOString();
+          gone.forEach(function (r2) {
+            var keep = {};
+            for (var k in r2) keep[k] = r2[k];
+            tr.push({ at: at, rec: keep });
+          });
+          S.set(JTRASH_KEY, tr);
+        }
         S.set(JOURNAL_KEY, journal().filter(function (r) { return ids.indexOf(r.id) < 0; }));
         if (journalEditId && ids.indexOf(journalEditId) >= 0) journalEditId = null;
+        if (journalHistId && ids.indexOf(journalHistId) >= 0) journalHistId = null;
         V.journal(liveView());
-        toast(n > 1 ? '판단 ' + n + '건을 지웠습니다.' : '기록을 지웠습니다.');
-      });
+        toast(n > 1 ? '판단 ' + n + '건을 지웠습니다 — 원래 값과 시각은 흔적에 남았습니다.' : '기록을 지웠습니다 — 원래 값과 시각은 흔적에 남았습니다.');      });
     });
 
     /* 펀치카드 팝업·이동 — 판단 내역 팝업과 그 기록으로의 이동을 한 벌로 묶는다. */

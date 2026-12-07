@@ -672,6 +672,205 @@
 
   /* ------------------------------------------------------------ 화면 */
 
+  /* ---------------------------------------------------------------- 분할 매수 계획 · 집행 체크 (2026-12-07)
+     특이점 점수 구간별로 몇 %씩 들어갈지 본인이 정하고, 지금 어느 단계인지 보여 준다.
+     원칙: 90점 돌파 3거래일 관망 후 분할 매수 · 85점 1차 경보 · 80~85 소음.
+     구간·비중은 저장하기 전까지 비어 있다(화면에는 '예' 값만 보인다).
+     집행을 체크하면 그날 날짜·점수·비중이 이 기기에 남는다. 값은 지어내지 않는다 — 모르면 비우고 적는다. */
+  var PLAN_KEY = 'buyplan';
+  var PLAN_EX = [{ start: 90, pct: 25 }, { start: 93, pct: 25 }, { start: 96, pct: 50 }];
+  var PLAN_N = 3;
+
+  function planOf(t) {
+    var all = S.get(PLAN_KEY, null);
+    var p = (all && all[t]) ? all[t] : null;
+    return (p && p.stages && p.stages.length === PLAN_N) ? p : null;
+  }
+  function planSave(t, p) {
+    var all = S.get(PLAN_KEY, null);
+    if (!all || typeof all !== 'object') all = {};
+    all[t] = p;
+    S.set(PLAN_KEY, all);
+  }
+  function planWhen(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  /* 90점 이상이 이어진 마지막 연속 거래일 — 일별 점수 자료 끝까지(자료 날짜를 함께 돌려준다) */
+  function planStreak(t) {
+    var h = (w.Data && Data.scores && Data.scores.history) ? Data.scores.history.daily : null;
+    if (!h || !h.length) return null;
+    var col = (t === 'sox') ? 2 : 1, n = 0, from = null;
+    for (var i = h.length - 1; i >= 0; i--) {
+      var s = h[i][col];
+      if (s === null || s === undefined) break;
+      if (Number(s) >= BUY) { n++; from = h[i][0]; } else break;
+    }
+    return { days: n, from: from, asOf: h[h.length - 1][0] };
+  }
+  function planBand(score) {
+    if (score >= BUY) return { label: '90점 돌파', cls: 'good' };
+    if (score >= 85) return { label: '1차 경보', cls: 'amber' };
+    if (score >= 80) return { label: '소음(80~85)', cls: 'grey' };
+    return { label: '대기', cls: 'grey' };
+  }
+
+  function planPanelHtml(t, score) {
+    var p = planOf(t);
+    var stages = p ? p.stages : [{ start: null, pct: null }, { start: null, pct: null }, { start: null, pct: null }];
+    var band = planBand(Number(score));
+    var nowIdx = -1;
+    if (p) {
+      for (var i = 0; i < stages.length; i++) {
+        var lo = Number(stages[i].start);
+        var hi = (i + 1 < stages.length) ? Number(stages[i + 1].start) : Infinity;
+        if (isFinite(lo) && score >= lo && score < hi) { nowIdx = i; break; }
+      }
+    }
+    var streak = planStreak(t);
+    var total = 0;
+    stages.forEach(function (s2) { if (s2.pct !== null && s2.pct !== undefined) total += Number(s2.pct) || 0; });
+    function val(x) { return (x === null || x === undefined) ? '' : String(x); }
+
+    var rows = stages.map(function (s2, i) {
+      var hiTxt = '이상';
+      var done = p ? (p.done || []).filter(function (d) { return d.stage === i; })[0] : null;
+      return '<tr' + (i === nowIdx ? ' class="plan-now"' : '') + '>' +
+        '<td class="plan-stage">' + (i + 1) + '차' + (i === nowIdx ? ' <span class="badge good">지금</span>' : '') + '</td>' +
+        '<td><input class="plan-in" type="number" inputmode="decimal" data-plan-start="' + i + '" value="' + esc(val(s2.start)) +
+          '" placeholder="예 ' + PLAN_EX[i].start + '" aria-label="' + (i + 1) + '차 점수 구간 시작"> <span class="plan-hint">' + hiTxt + '</span></td>' +
+        '<td><input class="plan-in" type="number" inputmode="decimal" data-plan-pct="' + i + '" value="' + esc(val(s2.pct)) +
+          '" placeholder="예 ' + PLAN_EX[i].pct + '" aria-label="' + (i + 1) + '차 비중 %"> <span class="plan-hint">%</span></td>' +
+        '<td class="plan-done">' +
+          '<label class="plan-check"><input type="checkbox" data-plan-done="' + i + '"' +
+            (done ? ' checked' : '') + (p ? '' : ' disabled') + '> 집행</label>' +
+          (done ? '<div class="plan-log">' + planWhen(done.at) + ' · ' + trim1(done.score) + '점 · ' + F.num(done.pct) + '%</div>' : '') +
+        '</td></tr>';
+    }).join('');
+
+    var status;
+    if (!p) {
+      status = '<span class="badge grey">아직 정하지 않음</span> <span class="plan-st">' +
+        '<b>지금 ' + trim1(score) + '</b> · ' + band.label + ' — 구간과 비중을 정해 저장하면 지금 단계를 표시합니다.</span>';
+    } else {
+      status = '<span class="badge ' + band.cls + '">' + band.label + '</span> <span class="plan-st"><b>지금 ' + trim1(score) + '</b> · ' +
+        (nowIdx >= 0 ? '<b>' + (nowIdx + 1) + '차 구간</b> (계획 ' + F.num(stages[nowIdx].pct) + '%)' : '계획 구간 밖') +
+        (Number(score) < BUY ? ' · 90점까지 ' + trim1(BUY - score) + '점' : '') + '</span>';
+    }
+    var waitTxt = '';
+    if (Number(score) >= BUY && (!streak || !streak.days)) {
+      waitTxt = '90점 돌파 — 관망 일수는 일별 점수가 쌓여야 셀 수 있습니다.';
+    } else if (streak && streak.days > 0) {
+      var left = 4 - streak.days;
+      waitTxt = '90점 이상 ' + streak.days + '거래일째(' + F.day(streak.from) + '부터) — ' +
+        (left > 0 ? '3거래일 관망 중, ' + left + '거래일 남았습니다.' : '관망이 끝났습니다 — 나눠 들어갈 수 있습니다.') +
+        ' <span class="dim">일별 점수 ' + F.day(streak.asOf) + '까지</span>';
+    }
+
+    return '<article class="panel" id="gBuyPlan">' +
+      '<div class="g-sub">분할 매수 계획 · 집행 체크</div>' +
+      '<div class="g-cap">90점 돌파 3거래일 관망 후 나눠 들어갑니다 · 85점이 1차 경보 · 80~85는 소음. ' +
+        '구간 시작 점수와 비중은 본인이 정해 저장합니다 — 저장 전에는 아무 값도 남지 않습니다.</div>' +
+      '<div class="plan-status">' + status + '</div>' +
+      (waitTxt ? '<p class="plan-wait">' + waitTxt + '</p>' : '') +
+      '<div class="tbl-wrap plan-wrap"><table class="tbl plan-tbl">' +
+        '<colgroup><col class="c1"><col class="c2"><col class="c3"><col></colgroup>' +
+        '<thead><tr><th>차수</th><th>점수 구간 (이상)</th><th>들어갈 비중</th><th>집행</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+        '<tfoot><tr><td>합계</td><td class="plan-hint">' + (p ? '저장됨 ' + planWhen(p.savedAt) : '—') + '</td>' +
+          '<td class="mono' + (p && Math.abs(total - 100) > 0.01 ? ' neg' : '') + '">' + (p ? F.num(total) + '%' : '—') + '</td>' +
+          '<td></td></tr></tfoot>' +
+      '</table></div>' +
+      '<p class="note plan-scroll">표가 화면보다 넓으면 표 안에서 옆으로 넘겨 보세요.</p>' +
+      '<div class="row plan-btns">' +
+        '<button class="btn sm" type="button" id="planSave">' + (p ? '계획 고쳐 저장' : '계획 저장') + '</button>' +
+        (p ? '<button class="btn sm ghost" type="button" id="planClear">계획 지우기</button>' : '') +
+        '<span class="note" style="margin:0">예: 90점부터 25 · 25 · 50%처럼 적으면 됩니다. 합계가 100%를 넘으면 저장하지 않습니다.</span>' +
+      '</div>' +
+      '<p class="note">집행을 체크하면 그날 날짜·점수·비중이 이 기기에 남습니다(수정해도 집행 기록은 그대로). 지금 점수는 이 화면이 보고 있는 기준(정규장/실시간) 값입니다.</p>' +
+    '</article>';
+  }
+
+  /* 계획 표 동작 — 저장·지우기·집행 체크 */
+  function bindPlan(view, t, score) {
+    var saveBtn = el('#planSave', view);
+    if (saveBtn) saveBtn.addEventListener('click', function () {
+      var stages = [], ok = true, msg = '';
+      for (var i = 0; i < PLAN_N; i++) {
+        var si = el('[data-plan-start="' + i + '"]', view);
+        var pi = el('[data-plan-pct="' + i + '"]', view);
+        var sv = si ? numOrNull(si.value) : null;
+        var pv = pi ? numOrNull(pi.value) : null;
+        stages.push({ start: sv, pct: pv });
+        if (sv === null || pv === null) { ok = false; msg = '구간 시작 점수와 비중을 모두 적어 주세요.'; }
+      }
+      for (var j = 0; ok && j < PLAN_N; j++) {
+        if (!(stages[j].start >= 0 && stages[j].start <= 100)) { ok = false; msg = '점수 구간은 0~100 사이로 적어 주세요.'; }
+        else if (!(stages[j].pct >= 0 && stages[j].pct <= 100)) { ok = false; msg = '비중은 0~100% 사이로 적어 주세요.'; }
+        else if (j && stages[j].start <= stages[j - 1].start) { ok = false; msg = '점수 구간은 위 칸으로 갈수록 높아야 합니다.'; }
+      }
+      var sum = stages.reduce(function (a, x) { return a + (x.pct || 0); }, 0);
+      if (ok && sum > 100.001) { ok = false; msg = '비중 합계가 100%를 넘습니다 — 고쳐 주세요.'; }
+      if (!ok) { toast(msg); return; }
+      var prev = planOf(t);
+      planSave(t, { stages: stages, savedAt: new Date().toISOString(), done: prev ? (prev.done || []) : [] });
+      V.gauge(liveView(), null);
+      toast('계획을 저장했습니다 — 비중 합계 ' + F.num(sum) + '%' + (sum < 100 ? ' (나머지 ' + F.num(100 - sum) + '%는 비움)' : '') + '.');
+    });
+
+    var clr = el('#planClear', view);
+    if (clr) clr.addEventListener('click', function () {
+      confirmBox({ title: '계획을 지울까요?', body: '구간·비중 설정과 집행 기록이 함께 지워집니다.', ok: '지운다' }, function () {
+        var all = S.get(PLAN_KEY, null);
+        if (all && typeof all === 'object') { delete all[t]; S.set(PLAN_KEY, all); }
+        V.gauge(liveView(), null);
+        toast('계획을 지웠습니다.');
+      });
+    });
+
+    els('[data-plan-done]', view).forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        var i = Number(cb.getAttribute('data-plan-done'));
+        var p = planOf(t);
+        if (!p) return;
+        var s2 = p.stages[i];
+        if (cb.checked) {
+          var lo = Number(s2.start);
+          var hi = (i + 1 < p.stages.length) ? Number(p.stages[i + 1].start) : Infinity;
+          var outside = !(Number(score) >= lo && Number(score) < hi);
+          cb.checked = false;
+          function record() {
+            p.done = (p.done || []).filter(function (d) { return d.stage !== i; });
+            p.done.push({ stage: i, at: new Date().toISOString(), score: Number(score), pct: Number(s2.pct) });
+            planSave(t, p);
+            V.gauge(liveView(), null);
+            toast((i + 1) + '차 집행을 기록했습니다 — ' + trim1(score) + '점 · ' + F.num(s2.pct) + '%');
+          }
+          if (outside) {
+            confirmBox({
+              title: (i + 1) + '차 구간이 아닙니다',
+              body: '지금 점수 ' + trim1(score) + '는 ' + (i + 1) + '차 구간(' + F.num(lo) + ' 이상)이 아닙니다. 그래도 집행으로 기록할까요?',
+              ok: '기록한다'
+            }, record);
+          } else {
+            record();
+          }
+        } else {
+          cb.checked = true;
+          confirmBox({ title: '집행 기록을 지울까요?', body: (i + 1) + '차 집행 기록을 지웁니다.', ok: '지운다' }, function () {
+            p.done = (p.done || []).filter(function (d) { return d.stage !== i; });
+            planSave(t, p);
+            V.gauge(liveView(), null);
+            toast('집행 기록을 지웠습니다.');
+          });
+        }
+      });
+    });
+  }
+
   V.gauge = function (view, detailId) {
     if (!ST_LOADED) { loadState(); ST_LOADED = true; }
     var G = Data.gauge;
@@ -817,6 +1016,7 @@
       rarityNote +
       soxNote +
       statBlock +
+      planPanelHtml(t, result.score) +
       backtestHtml(t) +
       radarCard +
       chartsCard +
@@ -826,6 +1026,7 @@
           : '현재 위치 vs 과거 여섯 사례 · 시간 순. 눌러서 폅니다.', crashHtml, crashOpen);
 
     bind(view, t, detailId);
+    bindPlan(view, t, result.score);
     drawCharts(view, t, monthPts, result.score);
     attachBarsFs(el('#gBars', view), t);
     if (crashOpen) drawOverlap(view, cset(t).cases);
