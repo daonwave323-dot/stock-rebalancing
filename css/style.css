@@ -48,6 +48,33 @@ b,strong{font-weight:700}
 .nav a:hover{background:var(--panel);color:var(--tx);text-decoration:none}
 .nav a.on{background:var(--panel2);border-color:var(--line2);color:#eef2f8}
 
+/* 하단 고정 탭 바 — 폰(≤680px)에서만 쓴다. 2026-12-07 무아 님 "메뉴 바를 하단에 옮겨, 모바일에서 볼 때."
+   메뉴를 새로 그리지 않고 머리말의 #nav 를 app.js 가 이 자리로 옮겨 온다(같은 요소라 해시 라우팅·활성 표시가 그대로다).
+   넓은 화면(.tabbar[hidden])에서는 통째로 숨는다. */
+.tabbar[hidden]{display:none}
+@media (max-width:680px){
+  .tabbar{display:block;position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:linear-gradient(180deg,#1d222d,#171b24);border-top:1px solid var(--line2);
+    box-shadow:0 -8px 22px rgba(6,9,14,.42);padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar .nav{display:flex;align-items:stretch;justify-content:space-between;gap:2px;
+    margin:0;padding:5px 6px 6px;width:auto;overflow:visible}
+  .tabbar .nav a{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;
+    padding:9px 2px;border-radius:10px;font-size:12px;line-height:1.25;letter-spacing:-.3px;text-align:center}
+  .tabbar .nav a.on{background:rgba(67,183,149,.16);border-color:rgba(67,183,149,.48);color:#eafff7}
+  /* 하단 탭에 본문 마지막 줄·바닥글이 가리지 않게 — 탭 높이(≈44px)만큼 아래를 띄운다 */
+  body{padding-bottom:calc(56px + env(safe-area-inset-bottom))}
+  /* 홈 화면에 추가해 앱처럼 연 상태 — 아이폰 홈 인디케이터가 탭 라벨을 덮지 않게 바닥을 더 띄운다.
+     (viewport-fit=cover 를 쓰지 않아 env() 가 0으로 오는 기기가 있어 최소값을 둔다) */
+  html.app-installed .tabbar{padding-bottom:max(env(safe-area-inset-bottom), 22px)}
+  html.app-installed body{padding-bottom:calc(56px + max(env(safe-area-inset-bottom), 22px))}
+  /* 화면 아래에 뜨는 알림은 탭 위로 (기본 .toast 규칙보다 뒤·구체적으로) */
+  body .toast{bottom:calc(68px + env(safe-area-inset-bottom))}
+  html.app-installed body .toast{bottom:calc(68px + max(env(safe-area-inset-bottom), 22px))}
+}
+@media (max-width:360px){
+  .tabbar .nav a{font-size:11px;padding:8px 1px;letter-spacing:-.4px}
+}
+
 /* layout */
 .view{max-width:1180px;margin:0 auto;padding:22px 18px 40px;min-height:60vh}
 .loading{padding:60px 0;text-align:center;color:var(--dim)}

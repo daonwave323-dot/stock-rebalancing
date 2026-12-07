@@ -18,6 +18,30 @@
     nav.innerHTML = NAV.map(function (n) {
       return '<a href="' + n.href + '" data-key="' + n.key + '">' + n.label + '</a>';
     }).join('');
+    placeNav();
+  }
+
+  /* 머리말 메뉴 ↔ 하단 고정 탭 바 — 폰(≤680px)에서만 아래로 옮긴다(2026-12-07 무아 님).
+     메뉴를 복제하지 않고 같은 #nav 요소를 옮기므로 해시 라우팅과 활성 표시가 그대로다.
+     (머리말 .topbar 에는 backdrop-filter 가 걸려 있어, fixed 자식을 그 안에 두면 화면이 아니라
+      머리말 기준으로 놓인다. 그래서 바깥 #tabbar 로 옮겨 붙인다.) */
+  var NAV_MQ = '(max-width: 680px)';
+  function placeNav() {
+    var nav = document.getElementById('nav');
+    var bar = document.getElementById('tabbar');
+    var head = document.querySelector('.topbar-in');
+    if (!nav || !bar || !head) return;
+    var mobile = !!(w.matchMedia && w.matchMedia(NAV_MQ).matches);
+    if (mobile) {
+      if (nav.parentNode !== bar) bar.appendChild(nav);
+      bar.hidden = false;
+    } else {
+      if (nav.parentNode !== head) {
+        var anchor = head.querySelector('#authBtn') || head.querySelector('#installBtn');
+        head.insertBefore(nav, anchor || null);
+      }
+      bar.hidden = true;
+    }
   }
 
   function activeKey(path) {
@@ -171,6 +195,12 @@
 
   function boot() {
     buildNav();
+    /* 창 폭이 경계(680px)를 넘나들면 메뉴 자리를 다시 잡는다 */
+    if (w.matchMedia) {
+      var mq = w.matchMedia(NAV_MQ);
+      if (mq.addEventListener) mq.addEventListener('change', placeNav);
+      else if (mq.addListener) mq.addListener(placeNav);
+    }
     bindModal();
     Data.load().then(function () {
       var f = document.getElementById('foot-asof');
