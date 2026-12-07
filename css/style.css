@@ -33,7 +33,7 @@ b,strong{font-weight:700}
 .skip:focus{left:8px;top:8px;background:var(--panel);padding:8px;border-radius:8px;z-index:99}
 
 /* top bar */
-.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(26,31,43,.82);border-bottom:1px solid var(--line)}
+.topbar{position:sticky;top:0;z-index:20;backdrop-filter:blur(10px);background:rgba(26,31,43,.82);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0)}
 .topbar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:10px 18px}
 .brand{display:flex;align-items:center;gap:10px;color:var(--tx);text-decoration:none;flex:0 0 auto}
 .brand:hover{text-decoration:none}
@@ -47,6 +47,29 @@ b,strong{font-weight:700}
 .nav a{padding:7px 11px;border-radius:9px;color:var(--tx2);font-size:13.5px;white-space:nowrap;border:1px solid transparent}
 .nav a:hover{background:var(--panel);color:var(--tx);text-decoration:none}
 .nav a.on{background:var(--panel2);border-color:var(--line2);color:#eef2f8}
+
+/* 아래 탭바 — 768px 이하에서만 보인다(2026-12-07). 탭 목록·주소는 app.js 의 NAV 하나를 그대로 쓴다.
+   위 .nav 는 폰에서 숨기고 이 줄이 그 자리를 맡는다. 안전영역(홈 인디케이터)만큼 아래를 띄운다. */
+.tabbar{display:none}
+@media (max-width:768px){
+  .nav{display:none}
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:rgba(24,29,40,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+    box-shadow:0 -8px 22px rgba(9,12,18,.32);
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom,0))}
+  .tabbar a{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:5px 2px 4px;border-radius:10px;color:var(--dim);font-size:11px;line-height:1.2;
+    letter-spacing:-.2px;white-space:nowrap;border:1px solid transparent}
+  .tabbar a:hover{text-decoration:none;color:var(--tx2);background:transparent}
+  .tabbar a.on{color:var(--tx);font-weight:700;background:var(--panel2);border-color:var(--line2)}
+  .tabbar .tb-ic{display:block;width:22px;height:22px;color:inherit}
+  .tabbar .tb-ic svg{display:block;width:22px;height:22px}
+  .tabbar a.on .tb-ic{color:var(--blue)}
+  /* 본문 끝이 탭바에 가리지 않게 — 탭바 높이 + 안전영역만큼 아래를 비운다 */
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom,0))}
+  .footer-in{padding-bottom:calc(18px + env(safe-area-inset-bottom,0))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0))}
+}
 
 /* layout */
 .view{max-width:1180px;margin:0 auto;padding:22px 18px 40px;min-height:60vh}
@@ -126,7 +149,7 @@ b,strong{font-weight:700}
 
 /* daily four blocks */
 .daily{display:grid;gap:14px;margin-bottom:18px}
-.block{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.block{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
 .block .lab{font-size:12px;color:var(--dim);letter-spacing:.02em}
 .block .lab b{display:block;color:var(--tx2);font-size:12.5px;font-weight:600}
 .block-main{font-size:15px}
@@ -392,3 +415,74 @@ body:has(.inst-bar) .install-btn{display:none}
 .mp-banner:hover{text-decoration:none;border-color:var(--line2);transform:translateY(-1px)}
 .mp-banner:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 @media (max-width:680px){ .mp-banner{margin-top:12px;border-radius:12px} }
+
+/* ── 기록 입력 네 칸 (2026-12-07) ─────────────────────────────────────────────
+   날짜·종목·수량·가격 네 칸과 구분만 앞에 두고, 증권사·계좌·종목명·시장·메모·원칙은
+   '자세히' 안에 접어 둔다(값은 그대로 읽히고 저장된다). */
+.j-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+.j-form .j-half{grid-column:span 2}
+.j-form .j-full{grid-column:1 / -1}
+.j-more{border:1px dashed var(--line2);border-radius:10px;background:var(--sunken);padding:10px 12px}
+.j-more>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-height:32px;color:var(--tx2);font-size:12.5px}
+.j-more>summary::-webkit-details-marker{display:none}
+.j-more>summary::before{content:"＋";color:var(--dim)}
+.j-more[open]>summary::before{content:"−"}
+.j-more>summary b{color:var(--tx);font-size:13px;font-weight:600}
+.j-more .j-more-body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;margin-top:10px}
+.j-more .j-more-body .j-half{grid-column:span 2}
+.j-more .j-more-body .j-full{grid-column:1 / -1}
+.j-more .j-more-body .chips{display:flex;flex-wrap:wrap;gap:6px}
+.j-more .j-more-body .chip{padding:5px 9px;font-size:12px}
+@media (max-width:680px){
+  .j-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .j-form .j-half{grid-column:span 1}
+  .j-more .j-more-body{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .j-more .j-more-body .j-half{grid-column:span 2}
+}
+
+/* ── 리밸런싱 매도 줄에서 여는 세금 계산(2026-12-07) ───────────────────────────
+   도구 화면(#/tools/tax)의 입력 칸을 없애고 이리로 옮겼다. 상자(.modal·.modal-box)와
+   색은 기존 것을 그대로 쓴다. */
+.taxmod .modal-box{max-width:440px;max-height:88vh;overflow:auto}
+.taxmod .tm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end;margin:10px 0 12px}
+.taxmod .tm-grid .tm-full{grid-column:1 / -1}
+.taxmod .tm-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.taxmod .tm-row:first-child{border-top:0}
+.taxmod .tm-row span{color:var(--tx2)}
+.taxmod .tm-row b{font-variant-numeric:tabular-nums}
+.taxmod .tm-row b.bad{color:var(--red)}
+.taxmod .tm-row b.px{color:var(--green)}
+.taxmod .modal-actions{margin-top:12px}
+.taxmod .tm-note{font-size:11.5px;color:var(--dim);line-height:1.55;margin:10px 0 0}
+
+/* ── 홈 네 칸 (2026-12-07) ───────────────────────────────────────────────────
+   ㉮ 오늘 두 점수는 한 줄에 나란히, 좁으면 자연스럽게 접힌다. */
+.home-scores{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.home-scores .home-sc{display:inline-flex;align-items:baseline;gap:6px}
+.home-scores .home-sc b{font-size:19px;font-weight:800;letter-spacing:-.5px}
+.home-scores .home-sc em{font-style:normal;color:var(--tx2);font-size:13px}
+.home-scores .home-sc em.warn{color:var(--amber)}
+/* 넓은 화면에서는 네 칸을 두 줄로 나란히 — 한 줄씩 늘어놓으면 아래가 비어 보인다 */
+@media (min-width:980px){ .daily{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.home-log{margin:0;padding-left:18px}
+.home-log li{margin:2px 0;font-size:13px}
+@media (max-width:680px){
+  .home-scores{gap:4px 12px}
+  .home-scores .home-sc b{font-size:18px}
+  .home-log li{font-size:12.5px}
+}
+
+/* ── 일정 화면 — 주요 일정 한 줄 (2026-12-07) ────────────────────────────────
+   날짜·시각은 윗줄, 제목은 아랫줄. 제목은 낱말 단위로만 접어('결정' 같은 낱말이 쪼개지지 않게). */
+.mev{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+.mev:last-of-type{border-bottom:0}
+.mev .d{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.mev .n{font-size:14px;font-weight:700;letter-spacing:-.2px;line-height:1.45;word-break:keep-all}
+.mev .k{grid-column:2;grid-row:1 / span 2;align-self:center;font-size:10.5px;border-radius:999px;padding:2px 8px;border:1px solid var(--line2)}
+
+/* 매도 줄의 '세금 계산' — 표 안에서 손가락으로 누를 수 있는 크기로 */
+.tbl .reb-taxbtn{display:inline-flex;align-items:center;justify-content:center;margin-top:5px;min-height:28px;
+  padding:4px 9px;border:1px solid var(--line2);border-radius:8px;background:var(--sunken);
+  color:var(--tx2);font:inherit;font-size:11.5px;line-height:1.1;cursor:pointer}
+.tbl .reb-taxbtn:hover{color:var(--tx);border-color:#5a6c8c}
+.tbl .reb-taxbtn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}

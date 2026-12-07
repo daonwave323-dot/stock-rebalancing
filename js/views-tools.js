@@ -9,7 +9,6 @@
   var TAX_RATE = 0.22;           // 소득세 20% + 지방소득세 2%
 
   var state = {
-    taxRows: null, taxFx: null, taxAlready: 0, taxOut: null,
     imp: null, impErr: '', impFile: '',
     msg: ''
   };
@@ -26,9 +25,8 @@
   /* ------------------------------------------------------------ 도구 첫 화면 */
   function index(view) {
     var h = '<div class="hero"><div class="crumb"><a href="#/">홈</a> / 도구</div><h1>도구</h1>' +
-      '<p>원본 앱의 세금 계산·잔고 파일 가져오기·알림·설정·백업을 웹에서 씁니다. 기기 기능(알림·위젯)은 브라우저 수단으로 바꿨고, 바꾼 점을 각 화면에 적었습니다.</p></div>';
+      '<p>원본 앱의 잔고 파일 가져오기·알림·설정·백업을 웹에서 씁니다. 세금 계산은 리밸런싱 표의 매도 줄에서 엽니다. 기기 기능(알림·위젯)은 브라우저 수단으로 바꿨고, 바꾼 점을 각 화면에 적었습니다.</p></div>';
     h += '<div class="tool-list">';
-    h += card('#/tools/tax', '세금 (양도소득세)', '해외주식 매도 계획의 예상 세액 — 원본 core/Tax.kt 식');
     h += card('#/tools/import', '증권사 파일 가져오기', 'CSV·엑셀(xlsx) 잔고를 읽어 보유 표에 반영');
     h += card('#/tools/notify', '알림·위젯', '브라우저 알림·홈 화면 추가·점수 카드 PNG');
     h += card('#/tools/settings', '설정·백업', '화면·알림 설정, JSON 백업과 복원');
@@ -41,121 +39,11 @@
     return '<a class="tool-card" href="' + href + '"><b>' + esc(title) + '</b><span>' + esc(sub) + '</span></a>';
   }
 
-  /* ------------------------------------------------------------ 세금 */
-  function tax(view) {
-    if (!state.taxRows) {
-      state.taxRows = [{ sym: '', qty: '', price: '', avg: '' }];
-      state.taxFx = Mkt.ready ? (Mkt.fx() || 1350) : 1350;
-    }
-    var rows = state.taxRows;
-    var h = '<div class="hero"><div class="crumb"><a href="#/">홈</a> / <a href="#/tools">도구</a> / 세금</div>' +
-      '<h1>해외(미국) 주식 양도소득세 예상액</h1>' +
-      '<p>원본 앱의 계산식 그대로입니다. 세율 22%(소득세 20% + 지방소득세 2%), 양도소득 기본공제 연 250만원, ' +
-      '손익통산은 같은 해 해외주식끼리만.</p></div>';
-
-    h += '<section class="panel"><div class="card-h"><h2>매도 계획</h2>' +
-      '<span class="right"><button class="btn sm ghost" type="button" data-tax-hold>보유에서 불러오기</button></span></div>';
-    h += '<div class="tbl-wrap"><table class="mkt"><thead><tr><th class="nm">티커</th><th>수량</th><th>매도가</th><th>평단가</th><th></th></tr></thead><tbody>';
-    rows.forEach(function (r, i) {
-      h += '<tr><td class="nm"><input class="tin" data-i="' + i + '" data-k="sym" value="' + esc(r.sym) + '" placeholder="SOXL" aria-label="티커"></td>' +
-        '<td><input class="tin" data-i="' + i + '" data-k="qty" value="' + esc(r.qty) + '" inputmode="decimal" aria-label="수량"></td>' +
-        '<td><input class="tin" data-i="' + i + '" data-k="price" value="' + esc(r.price) + '" inputmode="decimal" aria-label="매도가"></td>' +
-        '<td><input class="tin" data-i="' + i + '" data-k="avg" value="' + esc(r.avg) + '" inputmode="decimal" aria-label="평단가"></td>' +
-        '<td><button class="x" type="button" data-tax-del="' + i + '">✕</button></td></tr>';
-    });
-    h += '</tbody></table></div>';
-    h += '<div class="row" style="margin-top:10px"><button class="btn" type="button" data-tax-add>+ 줄 추가</button></div>';
-
-    h += '<div class="form-row" style="margin-top:12px"><label for="taxFx">원/달러</label>' +
-      '<input type="number" id="taxFx" value="' + esc(state.taxFx || '') + '" step="0.01">' +
-      '<span class="src">' + (Mkt.ready && Mkt.fx() ? '시세 자료의 환율 ' + Mkt.fx() : '환율 자료 없음 — 직접 넣어 주세요') + '</span></div>';
-    h += '<div class="form-row"><label for="taxAlready">올해 이미 실현한 양도차익</label>' +
-      '<input type="number" id="taxAlready" value="' + esc(state.taxAlready || '') + '" step="10000"> <span class="src">원 · 비우면 0(공제 전액 남음)으로 가정</span></div>';
-    h += '<div class="row"><button class="btn primary" type="button" data-tax-run>계산</button></div>';
-    h += '<div id="taxOut" style="margin-top:12px">' + taxOutHtml() + '</div>';
-    h += '<div class="note">계산하지 않는 것 — 수수료, 외국납부세액공제, 취득·양도 시점 환율 차이(지금 환율 하나로 환산), 대주주 여부, 연말 결제일 기준. ' +
-      '기본공제는 연간 누적이라 앱이 알 수 없어 위에 적은 실현 차익을 받습니다. 이 화면은 참고용이며 세무 신고를 대신하지 않습니다.</div>';
-    h += '</section>';
-    view.innerHTML = h;
-    bindTax(view);
-  }
-
-  function taxOutHtml() {
-    var o = state.taxOut;
-    if (!o) return '<div class="note">값을 넣고 계산을 누르세요.</div>';
-    if (o.error) return '<div class="empty">' + esc(o.error) + '</div>';
-    var h = '<div class="kv">' +
-      '<div><b>매도 대금</b><span>' + usd(o.sellUsd) + '</span></div>' +
-      '<div><b>양도차익(달러)</b><span>' + usd(o.gainUsd) + '</span></div>' +
-      '<div><b>양도차익(원)</b><span>' + won(o.gainKrw) + '원</span></div>' +
-      '<div><b>이번 매도로 늘어나는 세금</b><span class="bad">' + won(o.taxKrw) + '원</span></div>' +
-      '<div><b>세금(달러)</b><span>' + usd(o.taxUsd) + '</span></div>' +
-      '<div><b>세후 매도 대금</b><span class="px">' + usd(o.afterTaxUsd) + '</span></div>' +
-      '</div>';
-    if (o.assumedFullDeduction) h += '<div class="note warn">올해 이미 실현한 양도차익이 비어 0원으로 가정했습니다(기본공제 250만원 전액 남음).</div>';
-    if (o.reducesTax) h += '<div class="note ok">이번 매도는 손실이라 오히려 세금이 줄어듭니다(연말 신고 때 반영).</div>';
-    if (o.unknown) h += '<div class="note warn">평단가가 없어 차익을 모르는 줄 ' + o.unknown + '개 — 그 줄은 세액 배분에서 빠졌습니다.</div>';
-    if (o.rows.length) {
-      h += '<div class="tbl-wrap" style="margin-top:10px"><table class="mkt"><thead><tr>' +
-        '<th class="nm">종목</th><th>매도 대금</th><th>차익</th><th>이 줄의 세금</th></tr></thead><tbody>';
-      o.rows.forEach(function (r) {
-        h += '<tr><td class="nm">' + esc(r.sym) + '</td><td>' + usd(r.proceedsUsd) + '</td>' +
-          '<td>' + (r.known ? usd(r.gainUsd) : '<span class="dim">평단가 없음</span>') + '</td>' +
-          '<td>' + usd(r.taxUsd) + '</td></tr>';
-      });
-      h += '</tbody></table></div>';
-      h += '<div class="note">줄마다의 세금은 이번 세액을 그 줄의 이익 비율로 나눈 값입니다(원본 Tax.estimate 와 같은 방식).</div>';
-    }
-    return h;
-  }
-
-  function bindTax(view) {
-    view.querySelectorAll('.tin').forEach(function (inp) {
-      inp.addEventListener('input', function () {
-        var i = +inp.getAttribute('data-i'), k = inp.getAttribute('data-k');
-        if (state.taxRows[i]) state.taxRows[i][k] = inp.value;
-      });
-    });
-    view.querySelectorAll('[data-tax-del]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        state.taxRows.splice(+b.getAttribute('data-tax-del'), 1);
-        if (!state.taxRows.length) state.taxRows.push({ sym: '', qty: '', price: '', avg: '' });
-        tax(view);
-      });
-    });
-    var add = view.querySelector('[data-tax-add]');
-    if (add) add.addEventListener('click', function () {
-      state.taxRows.push({ sym: '', qty: '', price: '', avg: '' });
-      tax(view);
-    });
-    var hold = view.querySelector('[data-tax-hold]');
-    if (hold) hold.addEventListener('click', function () {
-      /* 보유는 이제 시장별 키(holdings.us·holdings.kr)에 나뉘어 있다. 예전 한 벌 키도 함께 본다. */
-      var hs = (S.get('holdings.us', []) || []).concat(S.get('holdings.kr', []) || []);
-      if (!hs.length) hs = S.get('holdings', []) || [];
-      var out = [];
-      hs.forEach(function (r) {
-        if (!r.sym || String(r.sym).toUpperCase() === 'CASH') return;
-        var q = Mkt.ready ? Mkt.quote(r.sym) : null;
-        var px = q && q.regPrice != null ? q.regPrice : r.price;
-        if (px == null) return;
-        out.push({ sym: r.sym, qty: r.qty == null ? '' : r.qty, price: px, avg: r.avg == null ? '' : r.avg });
-      });
-      if (!out.length) { state.msg = '보유 표에 티커·수량이 있는 줄이 없습니다.'; tax(view); return; }
-      state.taxRows = out;
-      tax(view);
-    });
-    var run = view.querySelector('[data-tax-run]');
-    if (run) run.addEventListener('click', function () {
-      var fxEl = view.querySelector('#taxFx');
-      var alEl = view.querySelector('#taxAlready');
-      state.taxFx = numOrNull(fxEl && fxEl.value);
-      state.taxAlready = numOrNull(alEl && alEl.value) || 0;
-      state.taxOut = computeTax();
-      var box = view.querySelector('#taxOut');
-      if (box) box.innerHTML = taxOutHtml();
-    });
-  }
+  /* ------------------------------------------------------------ 세금 (양도소득세)
+   * 2026-12-07 — 따로 있던 '도구 > 세금' 입력 화면을 없애고, 리밸런싱 표의 매도 줄에서
+   * 바로 여는 계산으로 옮겼다. 계산식·숫자·문구는 원본(core/Tax.kt) 그대로이고,
+   * 화면 쪽(js/views.js)이 w.TaxCalc 하나를 같이 쓴다. 옛 주소 #/tools/tax 는 리밸런싱으로 보낸다.
+   */
 
   /* 원본 OverseasTax.taxOf / estimate 를 그대로 옮긴 것. */
   function taxOf(gainKrw, alreadyKrw) {
@@ -163,11 +51,11 @@
       Math.max(0, alreadyKrw - TAX_DEDUCTION)) * TAX_RATE;
   }
 
-  function computeTax() {
-    var fx = state.taxFx;
+  /* rows: [{ sym, qty, price, avg }] · fx: 원/달러 · alreadyKrw: 올해 이미 실현한 양도차익(원) */
+  function computeTax(rowsIn, fx, alreadyKrw) {
     if (!fx || !isFinite(fx) || fx <= 0) return { error: '환율이 없으면 계산하지 않습니다 — 원/달러를 넣어 주세요.' };
     var rows = [], sells = 0;
-    state.taxRows.forEach(function (r) {
+    (rowsIn || []).forEach(function (r) {
       var qty = numOrNull(r.qty), px = numOrNull(r.price), avg = numOrNull(r.avg);
       if (!qty || !px) return;
       sells++;
@@ -182,7 +70,7 @@
     if (!sells) return { error: '매도 줄이 없습니다(수량·매도가를 넣어 주세요).' };
     var gainUsd = rows.filter(function (r) { return r.known; }).reduce(function (s, r) { return s + r.gainUsd; }, 0);
     var gainKrw = gainUsd * fx;
-    var already = isFinite(state.taxAlready) ? state.taxAlready : 0;
+    var already = isFinite(alreadyKrw) ? alreadyKrw : 0;
     var raw = taxOf(gainKrw, already);
     var taxKrw = Math.max(0, raw);
     var positive = rows.filter(function (r) { return r.known && r.gainUsd > 0; })
@@ -198,6 +86,14 @@
       unknown: rows.filter(function (r) { return !r.known; }).length, rows: rows
     };
   }
+
+  w.TaxCalc = {
+    rate: TAX_RATE, deduction: TAX_DEDUCTION,
+    compute: computeTax,
+    won: won, usd: usd,
+    /* 이 기기 시세 자료의 환율(없으면 null) — 원본은 1350을 채워 두었다 */
+    fxDefault: function () { return (Mkt.ready && Mkt.fx()) ? Mkt.fx() : null; }
+  };
 
   /* ------------------------------------------------------------ 증권사 파일 가져오기 */
   var ROLES = {
@@ -874,23 +770,22 @@
   /* ------------------------------------------------------------ 라우터 */
   V.tools = function (view, parts) {
     var k = parts && parts[1];
+    /* 세금 계산은 리밸런싱 매도 줄로 옮겼다 — 옛 주소는 그리로 보낸다. */
+    if (k === 'tax') { location.replace('#/rebalance'); return; }
     if (!Mkt.ready) {
       view.innerHTML = '<div class="loading">자료를 불러오는 중…</div>';
       Mkt.load().then(function () { V.tools(view, parts); }).catch(function () {
-        if (k === 'tax' || k === 'data') taxOrData(view, k);
+        if (k === 'data') dataView(view);
         else index(view);
       });
       return;
     }
-    if (k === 'tax') return tax(view);
     if (k === 'import') return importView(view);
     if (k === 'notify') return notifyView(view);
     if (k === 'settings') return settingsView(view);
     if (k === 'data') return dataView(view);
     return index(view);
   };
-
-  function taxOrData(view, k) { return k === 'tax' ? tax(view) : dataView(view); }
 
   /* 시험용 손잡이 — 원본 시험(BrokerFileTest)의 기대값을 웹에서 같은 입력으로 대조한다. */
   w.ToolsTest = { taxOf: taxOf, mapTable: mapTable, csvRows: csvRows, decodeText: decodeText,

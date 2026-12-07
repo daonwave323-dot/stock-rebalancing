@@ -2,15 +2,24 @@
 (function (w) {
   'use strict';
 
-  /* 상단 탭 — 확정된 여섯 개, 이 순서 그대로.
-     (일정·도구 화면은 #/calendar · #/tools 로 열린다. 상단 탭에는 넣지 않는다.) */
+  /* 탭 — 확정된 다섯 개, 이 순서 그대로(2026-12-07 글 탭을 뺐다).
+     이 한 목록을 위 탭(.nav, 넓은 화면)과 아래 탭바(.tabbar, 768px 이하)가 함께 쓴다.
+     short = 폰 아래 탭바에 쓰는 짧은 이름, icon = 그 위 작은 그림.
+     (일정·도구 화면은 #/calendar · #/tools 로 열린다. 탭에는 넣지 않는다.) */
+  var IC = {
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.6 12 4.2l8 6.4"/><path d="M6.6 9.4V19.4h10.8V9.4"/><path d="M10.4 19.4v-4.6h3.2v4.6"/></svg>',
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5V19.5h16"/><path d="M7.2 15.4l3.6-4.2 3 2.6L18.6 7"/><path d="M18.6 7h-3.2"/></svg>',
+    gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 17a7.8 7.8 0 1 1 15.2 0"/><path d="M12 17l4.2-5.2"/><circle cx="12" cy="17" r="1.3"/></svg>',
+    rebalance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.6h13.4"/><path d="M14.6 4.8l2.8 2.8-2.8 2.8"/><path d="M20 16.4H6.6"/><path d="M9.4 13.6 6.6 16.4l2.8 2.8"/></svg>',
+    journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h9.6a1 1 0 0 1 1 1v15.4H8a1 1 0 0 1-1-1z"/><path d="M4.6 17.8h2.6"/><path d="M9.6 8h5.4M9.6 11.6h5.4"/></svg>'
+  };
+
   var NAV = [
-    { href: '#/', label: '홈', key: 'home' },
-    { href: '#/market', label: '증시', key: 'market' },
-    { href: '#/gauge', label: '매수 지표', key: 'gauge' },
-    { href: '#/rebalance', label: '리밸런싱', key: 'rebalance' },
-    { href: '#/journal', label: '기록', key: 'journal' },
-    { href: '#/readings', label: '글', key: 'readings' }
+    { href: '#/', label: '홈', short: '홈', key: 'home', icon: IC.home },
+    { href: '#/market', label: '증시', short: '증시', key: 'market', icon: IC.market },
+    { href: '#/gauge', label: '매수 지표', short: '지표', key: 'gauge', icon: IC.gauge },
+    { href: '#/rebalance', label: '리밸런싱', short: '리밸런싱', key: 'rebalance', icon: IC.rebalance },
+    { href: '#/journal', label: '기록', short: '기록', key: 'journal', icon: IC.journal }
   ];
 
   function buildNav() {
@@ -18,6 +27,15 @@
     nav.innerHTML = NAV.map(function (n) {
       return '<a href="' + n.href + '" data-key="' + n.key + '">' + n.label + '</a>';
     }).join('');
+    /* 아래 탭바 — 같은 목록으로 그린다(따로 둔 목록을 만들지 않는다). 폰에서만 보인다. */
+    var bar = document.getElementById('tabbar');
+    if (bar) {
+      bar.innerHTML = NAV.map(function (n) {
+        return '<a href="' + n.href + '" data-key="' + n.key + '">' +
+          '<span class="tb-ic" aria-hidden="true">' + n.icon + '</span>' +
+          '<span class="tb-tx">' + n.short + '</span></a>';
+      }).join('');
+    }
   }
 
   function activeKey(path) {
@@ -67,8 +85,10 @@
     host = fresh;
 
     var key = activeKey(parsed.path);
-    els('#nav a', document).forEach(function (a) {
-      a.classList.toggle('on', a.getAttribute('data-key') === key);
+    els('#nav a, #tabbar a', document).forEach(function (a) {
+      var on = a.getAttribute('data-key') === key;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
 
     /* 옛 주소 → 새 자리. 기록을 남기지 않는다(뒤로 가기가 막다른 곳으로 가지 않게) */
@@ -77,7 +97,8 @@
       return;
     }
     if (parts[0] === 'verify') {
-      location.replace('#/journal/verify');
+      /* 검증 섹션을 화면에서 뺐다(2026-12-07) — 옛 주소는 기록으로 보낸다. */
+      location.replace('#/journal');
       return;
     }
 

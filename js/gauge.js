@@ -2182,7 +2182,7 @@
           (c.sameDay === null || c.sameDay === undefined ? '—' : F.pct(c.sameDay, 1)) + ' 입니다.</p>' +
         '<div class="notice"><b>닮은 지점은 \'그때 이랬다\'만 알려줍니다.</b> \'그래서 그다음에 왜 그렇게 됐는지\'는 알려주지 않습니다.' +
           (m.metricsUsed < 4 ? '<div class="dim small" style="margin-top:4px">이 사례는 원본 자료에 VIX가 없어 <b>세 지표로만</b> 거리를 쟀습니다.</div>' : '') + '</div>' +
-        '<div class="row" style="margin-top:6px"><a class="g-jump" href="#/journal/verify">이 날을 과거 대입에서 보기 →</a></div>' +
+        /* 2026-12-07 — '과거 대입(검증)' 화면을 뺐으므로 그리로 가던 단추도 뺐다. */
         '</div>' : '') +
       '<div class="grid g2" style="margin-top:12px">' +
         '<div><div class="g-sub">고점에서 보였던 것</div><ul class="list">' + (c.seen || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
