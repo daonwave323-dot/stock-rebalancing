@@ -234,3 +234,46 @@ table.tbl.wrap1{min-width:0}
   .g-live-tx{flex:1 1 100%;font-size:11px}
   .g-lrefresh{margin-left:auto}
 }
+
+/* 분할 매수 계획 · 집행 체크 (2026-12-07) */
+#gBuyPlan .plan-status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 2px;font-size:13px}
+#gBuyPlan .plan-st{color:var(--tx2)}
+#gBuyPlan .plan-wait{margin:4px 0 0;font-size:11.5px;color:var(--amber);line-height:1.6}
+.plan-wrap{margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.plan-tbl{min-width:520px;table-layout:auto}
+.plan-tbl th,.plan-tbl td{padding:7px 9px;font-size:12.5px;vertical-align:middle}
+.plan-tbl thead th{font-size:11.5px;color:var(--tx2);font-weight:600}
+.plan-tbl .plan-stage{white-space:nowrap;font-weight:700;color:var(--tx)}
+.plan-tbl .plan-hint{font-size:11px;color:var(--dim);white-space:nowrap}
+.plan-in{width:66px;background:#1b2130;border:1px solid var(--line2);border-radius:8px;color:var(--tx);padding:6px 8px;font:inherit;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.plan-in:focus{outline:2px solid #4a6b96;outline-offset:0}
+.plan-in::placeholder{color:#6b7689}
+.plan-tbl tr.plan-now td{background:#22303f}
+.plan-done{white-space:nowrap}
+.plan-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--tx2);cursor:pointer}
+.plan-check input{width:16px;height:16px;accent-color:#43b795}
+.plan-done .plan-check input:disabled{cursor:default;opacity:.45}
+.plan-log{margin-top:2px;font-size:10.5px;color:var(--dim);font-family:var(--mono)}
+.plan-btns{margin-top:8px;gap:8px;align-items:center}
+/* .tbl input{width:100%} 를 이 칸에서만 덮는다 */
+#gBuyPlan .plan-tbl input.plan-in{width:72px;min-width:0;padding:6px 8px;font-size:13px}
+#gBuyPlan .plan-tbl input[type=checkbox]{width:16px;min-width:0;height:16px;margin:0;accent-color:#43b795}
+#gBuyPlan .plan-tbl td.plan-done{padding-left:6px}
+#gBuyPlan .plan-tbl th:nth-child(2),#gBuyPlan .plan-tbl td:nth-child(2),
+#gBuyPlan .plan-tbl th:nth-child(3),#gBuyPlan .plan-tbl td:nth-child(3){text-align:left}
+#gBuyPlan .plan-tbl col.c1{width:84px}
+#gBuyPlan .plan-tbl col.c2{width:40%}
+#gBuyPlan .plan-tbl col.c3{width:30%}
+@media (max-width:680px){
+  #gBuyPlan .plan-tbl{min-width:0}
+  #gBuyPlan .plan-tbl .plan-hint{display:none}
+  #gBuyPlan .plan-tbl th,#gBuyPlan .plan-tbl td{padding:6px 6px;font-size:11.5px}
+  #gBuyPlan .plan-tbl th:nth-child(2),#gBuyPlan .plan-tbl td:nth-child(2),
+  #gBuyPlan .plan-tbl th:nth-child(3),#gBuyPlan .plan-tbl td:nth-child(3){text-align:center}
+  #gBuyPlan .plan-tbl input.plan-in{width:62px}
+  #gBuyPlan .plan-tbl .plan-log{font-size:9.5px;white-space:normal;line-height:1.35}
+  #gBuyPlan .plan-tbl .plan-stage .badge{display:none}
+  #gBuyPlan .plan-tbl td.plan-done{white-space:normal}
+}
+#gBuyPlan .plan-scroll{display:none}
+@media (max-width:680px){ #gBuyPlan .plan-scroll{display:block} }
