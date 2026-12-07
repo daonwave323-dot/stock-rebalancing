@@ -1,11 +1,11 @@
-/* 일정 탭 — 원본 ScheduleScreen.kt + CalendarPane.kt 를 옮긴다.
-     갈래 둘: **일정**(미국 시장 일정 달력: 주|월, 별 등급) · **브리핑**(앱에 든 마지막 글).
-   미국 일정만 담는다(국내 일정 없음). 시각은 KST, 미국 동부 시각은 작게 병기한다. */
+/* 일정 화면 — 원본 ScheduleScreen.kt 의 일정 부분을 '큰 일정 몇 건'으로 줄였다(2026-12-07).
+     갈래 둘: **일정**(미국 시장 주요 일정 3~5건) · **브리핑**(앱에 든 마지막 글).
+   미국 일정만 담는다(국내 일정 없음). 시각은 KST.
+   자료는 data/calendar.json 그대로 쓰고 새로 만들지 않는다 — 469건을 다 그리지 않고,
+   분류(kind)·등급(importance)·이름(title)만 보고 큰 것만 골라 보여 준다. */
 (function (w) {
   'use strict';
   var V = w.Views = w.Views || {};
-
-  var KEY = '??';
 
   function today() {
     var d = new Date();
@@ -19,17 +19,15 @@
   }
   function parse(s) { var a = String(s).split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); }
   function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
-  function weekStart(d) { var x = new Date(d.getTime()); var dow = (x.getDay() + 6) % 7; return addDays(x, -dow); }
   function fmtMD(d) { return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; }
 
   var KIND_TONE = {
     '연준·FOMC': '#dcb05f', '실적': '#6a9ae0', '상장·IPO': '#8FBEDC',
     '지표': '#43b795', '휴장·시간': '#949fb1'
   };
-  var DOW = ['월', '화', '수', '목', '금', '토', '일'];
+  var DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
-  var cal = { data: null, err: '', pane: 0, monthly: false, star: 0, mineOnly: false,
-    weekStart: null, monthCursor: null, day: null, expanded: null, brief: null };
+  var cal = { data: null, err: '', pane: 0, brief: null };
 
   function load() {
     return Promise.all([
@@ -42,6 +40,73 @@
     ]).then(function (a) { cal.data = a[0]; cal.brief = a[1]; });
   }
 
+  /* ------------------------------------------------------------ '주요' 판단 기준
+   * ① kind 가 '연준·FOMC' 인 줄은 모두 주요(FOMC 금리 결정·의사록).
+   * ② kind 가 '지표' 인 줄은 importance 3 이면서 이름이 CPI·PCE·고용(Nonfarm Payrolls·Unemployment Rate·ADP)·
+   *    GDP·소매판매(Retail Sales)·ISM 중 하나일 때만.
+   * ③ 인물 발언(Speaks)·하위 지표(Index·Prices·New Orders)·점도표(Projection)·지역 연준 지수·다른 나라 일정은 뺀다.
+   * ④ 같은 발표가 여러 이름으로 중복되면(CPI·Core CPI·CPI Index…) '갈래'로 하나만 남기고,
+   *    손으로 적은 줄(출처가 나스닥 캘린더가 아닌 줄)을 쓴다.
+   * ⑤ 오늘부터 7일 안에서 3건이 안 되면 그 뒤 주요 일정으로 채워 최대 5건.
+   * (국내 선물옵션 만기는 자료에 없어 넣지 않았다 — 지어내지 않는다.) */
+  var MAJOR = [
+    ['fomc', /FOMC|Fed Interest Rate Decision|Federal Funds Rate|금리 결정|기준금리/],
+    ['cpi', /(^|[^A-Za-z])(Core )?CPI([^A-Za-z]|$)|Consumer Price|소비자물가/],
+    ['pce', /PCE/],
+    ['jobs', /Nonfarm Payrolls|Non-Farm Payrolls|Unemployment Rate|ADP Nonfarm|Average Hourly Earnings/],
+    ['gdp', /GDP/],
+    ['retail', /^(Core )?Retail Sales/],
+    ['ism', /^ISM /]
+  ];
+  var NOT_MAJOR = /Projection|Speaks|Index|Prices|New Orders|Cleveland|Real Earnings|Wholesale|Existing Home|Trade Balance|n\.s\.a|\bs\.a\b/i;
+
+  function majorClass(e) {
+    if (e.country !== '미국') return null;
+    if (e.kind === '연준·FOMC') return 'fomc';
+    if (e.kind !== '지표') return null;
+    if ((e.importance || 1) < 3) return null;
+    if (NOT_MAJOR.test(e.title)) return null;
+    for (var i = 0; i < MAJOR.length; i++) if (MAJOR[i][1].test(e.title)) return MAJOR[i][0];
+    return null;
+  }
+
+  function eventsOf() { return (cal.data && cal.data.events) || []; }
+
+  function fmt(e) {
+    return fmtMD(parse(e.date)) + ' (' + DOW[parse(e.date).getDay()] + ') ' + (e.time || '시간 미정');
+  }
+
+  function byTime(a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    var ta = a.time || '99:99', tb = b.time || '99:99';
+    return ta < tb ? -1 : ta > tb ? 1 : 0;
+  }
+
+  function majors() {
+    var list = eventsOf().filter(function (e) { return e.date >= today(); }).sort(byTime);
+    var picked = {};
+    list.forEach(function (e) {
+      var c = majorClass(e);
+      if (!c) return;
+      var curated = !!(e.source && e.source.indexOf('나스닥') !== 0);
+      var cur = picked[c];
+      if (!cur) { picked[c] = { e: e, curated: curated }; return; }
+      if (curated && !cur.curated) picked[c] = { e: e, curated: true };
+    });
+    var out = Object.keys(picked).map(function (c) { return picked[c].e; });
+    out.sort(byTime);
+    return out;
+  }
+
+  /* 이번 주(오늘~7일) 안의 주요 일정. 3건이 안 되면 그 뒤 일정으로 채운다. */
+  function shownMajors() {
+    var all = majors();
+    var end = iso(addDays(parse(today()), 7));
+    var week = all.filter(function (e) { return e.date <= end; });
+    if (week.length < 3) return all.slice(0, 3);
+    return week.slice(0, 5);
+  }
+
   function build(view) {
     var h = '<div class="mkt-wrap">';
     h += '<div class="mkt-tabs">' +
@@ -50,170 +115,39 @@
     h += (cal.pane === 0 ? calHtml() : briefHtml());
     h += '</div>';
     view.innerHTML = h;
-    bind(view);
-  }
-
-  /* ------------------------------------------------------------ 일정 */
-  function eventsOf() {
-    return (cal.data && cal.data.events) || [];
-  }
-
-  function mineSymbols() {
-    var out = {};
-    ['us', 'kr'].forEach(function (m) {
-      Mkt.watch(m).forEach(function (x) { out[String(x.sym).toUpperCase()] = 1; });
+    view.querySelectorAll('[data-pane]').forEach(function (b) {
+      b.addEventListener('click', function () { cal.pane = +b.getAttribute('data-pane'); build(view); });
     });
-    (function () {
-      /* 보유는 미국장·국장 두 키에 나뉘어 있다(예전 한 벌 키도 함께 본다). */
-      var hold = (S.get('holdings.us', []) || []).concat(S.get('holdings.kr', []) || []);
-      if (!hold.length) hold = S.get('holdings', []) || [];
-      hold.forEach(function (r) { if (r.sym) out[String(r.sym).toUpperCase()] = 1; });
-    })();
-    return out;
   }
 
-  function levelOf(e, mine) {
-    if (e.kind === '실적' && e.symbol && mine[e.symbol.toUpperCase()]) return 3;
-    return e.importance || 1;
-  }
-
+  /* ------------------------------------------------------------ 일정 (주요 3~5건) */
   function calHtml() {
-    var mine = mineSymbols();
-    var ev = eventsOf();
-    var ws = cal.weekStart || weekStart(parse(today()));
-    var h = '';
+    var list = shownMajors();
+    var h = '<section class="hero"><div class="crumb"><a href="#/">홈</a> / 일정</div>' +
+      '<h1>주요 일정</h1>' +
+      '<p>미국 시장 일정 중 큰 것만 골라 보여 줍니다 — FOMC·CPI·고용·PCE·GDP·소매판매·ISM.</p></section>';
 
-    h += '<section class="panel"><div class="card-h"><h2>미국 일정</h2>' +
-      '<span class="right"><span class="src">' + (cal.data ? '자료 ' + F.day(cal.data.asOf) + ' · ' + ev.length + '건' : '') + '</span></span></div>';
+    h += '<section class="panel"><div class="panel-h"><h2>앞으로의 주요 일정</h2>' +
+      '<span class="note">' + (cal.data ? '자료 ' + F.day(cal.data.asOf) + ' · 전체 ' + eventsOf().length + '건 중 ' + list.length + '건' : '') + '</span></div>';
 
-    // ① 주 | 월
-    h += '<div class="mkt-tabs mini"><button class="tab' + (!cal.monthly ? ' on' : '') + '" data-monthly="0" type="button">주</button>' +
-      '<button class="tab' + (cal.monthly ? ' on' : '') + '" data-monthly="1" type="button">월</button></div>';
-
-    // ② 기간 이동
-    var label;
-    if (cal.monthly) {
-      var mc = cal.monthCursor || new Date((cal.weekStart || parse(today())).getFullYear(), (cal.weekStart || parse(today())).getMonth(), 1);
-      label = mc.getFullYear() + '년 ' + (mc.getMonth() + 1) + '월';
+    if (!list.length) {
+      h += '<div class="empty">앞으로 잡힌 주요 일정이 자료에 없습니다.</div>';
     } else {
-      label = fmtMD(ws) + ' ~ ' + fmtMD(addDays(ws, 6));
+      list.forEach(function (e) {
+        var tone = KIND_TONE[e.kind] || '#949fb1';
+        h += '<div class="mev">' +
+          '<span class="d">' + esc(fmt(e)) + '</span>' +
+          '<span class="n">' + esc(e.title) + '</span>' +
+          '<span class="k" style="border-color:' + tone + ';color:' + tone + '">' +
+            esc(e.kind === '휴장·시간' ? '시간' : e.kind) + '</span></div>';
+      });
     }
-    h += '<div class="cal-bar" style="margin-top:10px">' +
-      '<button class="btn sm" data-shift="-1" type="button">←</button>' +
-      '<b style="flex:1;text-align:center;font-size:14px">' + esc(label) + '</b>' +
-      '<button class="btn sm" data-shift="1" type="button">→</button>' +
-      '<button class="btn sm ghost" data-shift="0" type="button">이번 주</button></div>';
 
-    // ③ 별 등급·내 종목
-    h += '<div class="pill-row" style="margin-top:8px">';
-    [[0, '전체'], [2, '★★ 이상'], [3, '★★★']].forEach(function (o) {
-      h += '<button class="chip' + (cal.star === o[0] ? ' on' : '') + '" data-star="' + o[0] + '" type="button">' + o[1] + '</button>';
-    });
-    h += '<button class="chip' + (cal.mineOnly ? ' on' : '') + '" data-mine="1" type="button">내 종목만</button>';
-    h += '</div>';
-
-    // ④ 범례
-    h += '<div class="pill-row" style="margin-top:8px;font-size:10.5px">';
-    Object.keys(KIND_TONE).forEach(function (k) {
-      h += '<span class="src" style="display:inline-flex;align-items:center;gap:4px">' +
-        '<span style="width:6px;height:6px;border-radius:2px;background:' + KIND_TONE[k] + '"></span>' +
-        esc(k === '휴장·시간' ? '시간' : (k === '연준·FOMC' ? '연준·금리' : k)) + '</span>';
-    });
-    h += '</div>';
-
-    if (cal.monthly) {
-      h += monthGrid(mine);
-      var sel = cal.day || today();
-      h += '<div class="cal-list" style="margin-top:12px"><div class="card-h"><h2>' + F.day(sel) + '</h2></div>' +
-        eventList(ev.filter(function (e) { return e.date === sel; }), mine, sel) + '</div>';
-    } else {
-      for (var i = 0; i < 7; i++) {
-        var d = addDays(ws, i);
-        var ds = iso(d);
-        var list = ev.filter(function (e) { return e.date === ds; });
-        h += '<div style="margin-top:12px"><div class="card-h"><h2>' + esc(DOW[i] + ' ' + fmtMD(d)) +
-          (ds === today() ? ' <span class="daytag">오늘</span>' : '') + '</h2>' +
-          '<span class="right"><span class="src">' + list.length + '건</span></span></div>' +
-          eventList(list, mine, ds) + '</div>';
-      }
-    }
     h += '<div class="pill-row" style="margin-top:10px"><a class="chip" href="#/market">증시</a>' +
-      '<a class="chip" href="#/tools">도구</a></div>';
+      '<a class="chip" href="#/gauge">매수 지표</a></div>';
     h += '<div class="note">' + esc(cal.data ? (cal.data.note || '') : '') +
-      ' 일정은 ' + esc((cal.data && (cal.data.sources || []).join(' · ')) || '') + '.</div>';
+      ' 출처 · ' + esc((cal.data && (cal.data.sources || []).join(' · ')) || '') + '.</div>';
     h += '</section>';
-    return h;
-  }
-
-  function monthGrid(mine) {
-    var ev = eventsOf();
-    var base = cal.monthCursor || new Date((cal.weekStart || parse(today())).getFullYear(),
-      (cal.weekStart || parse(today())).getMonth(), 1);
-    var first = new Date(base.getFullYear(), base.getMonth(), 1);
-    var start = weekStart(first);
-    var h = '<div class="cal-grid">';
-    DOW.forEach(function (d) { h += '<div class="dow">' + d + '</div>'; });
-    for (var i = 0; i < 42; i++) {
-      var d = addDays(start, i);
-      var ds = iso(d);
-      if (i >= 35 && d.getMonth() !== base.getMonth()) break;
-      var list = ev.filter(function (e) { return e.date === ds; });
-      var show = list.filter(function (e) {
-        var lv = levelOf(e, mine);
-        if (cal.star && lv < cal.star) return false;
-        if (cal.mineOnly && !(e.symbol && mine[e.symbol.toUpperCase()])) return false;
-        return true;
-      });
-      h += '<div class="day' + (d.getMonth() !== base.getMonth() ? ' out' : '') +
-        (ds === today() ? ' today' : '') + (ds === (cal.day || today()) ? ' on' : '') +
-        '" data-day="' + ds + '"><b>' + d.getDate() + '</b>';
-      show.slice(0, 2).forEach(function (e) {
-        h += '<span class="e">· ' + esc(e.title.length > 14 ? e.title.slice(0, 13) + '…' : e.title) + '</span>';
-      });
-      if (show.length > 2) h += '<span class="e src">+' + (show.length - 2) + '</span>';
-      h += '</div>';
-    }
-    h += '</div>';
-    return h;
-  }
-
-  function eventList(list, mine, ds) {
-    var out = list.filter(function (e) {
-      var lv = levelOf(e, mine);
-      if (cal.star && lv < cal.star) return false;
-      if (cal.mineOnly && !(e.symbol && mine[e.symbol.toUpperCase()])) return false;
-      return true;
-    });
-    if (!out.length) return '<div class="note" style="margin:4px 0">조건에 맞는 일정이 없습니다.</div>';
-    var past = ds < today();
-    var h = '';
-    out.forEach(function (e) {
-      var lv = levelOf(e, mine);
-      var isMine = !!(e.symbol && mine[e.symbol.toUpperCase()]);
-      var key = e.date + '|' + e.kind + '|' + e.title + '|' + (e.time || '');
-      var open = cal.expanded === key;
-      var tone = KIND_TONE[e.kind] || '#949fb1';
-      h += '<div class="ev ' + (past ? 'past ' : '') + (isMine ? 'mine' : '') + '" data-ev="' + esc(key) + '">' +
-        '<span class="t">' + esc(e.time || (e.kind === '실적' ? '장전/장후' : '시각 미정')) + '</span>' +
-        '<span class="n">' + esc((e.kind === '실적' ? '' : (e.country || '') + ' · ') + e.title) + '</span>' +
-        '<span class="k" style="border-color:' + tone + ';color:' + tone + '">' + esc(e.kind === '휴장·시간' ? '시간' : e.kind) + '</span>' +
-        (isMine ? '<span class="k" style="border-color:#8FBEDC;color:#8FBEDC">내 종목</span>' : '') +
-        '<span class="src">' + (lv >= 3 ? '★★★' : (lv === 2 ? '★★' : '★')) + '</span></div>';
-      var detail = e.kind === '실적'
-        ? [e.symbol ? '티커 ' + e.symbol : '', e.forecast ? 'EPS 예상 ' + e.forecast : '', e.previous ? '작년 ' + e.previous : '']
-        : [e.forecast ? '예상 ' + e.forecast : '', e.previous ? '이전 ' + e.previous : '', e.actual ? '발표 ' + e.actual : ''];
-      var line = detail.filter(Boolean).join(' · ');
-      h += '<div class="note" style="margin:-4px 0 6px 52px">' + esc(line ? line + ' · ' : '') +
-        '미국 일정' + (e.time ? ' · ' + esc(e.time) : '') + '</div>';
-      if (open) {
-        h += '<div class="block" style="margin:-2px 0 10px 52px;font-size:12.5px">';
-        if (e.desc) h += '<p style="white-space:pre-line;margin:0 0 6px">' + esc(e.desc) + '</p>';
-        if (e.why) h += '<p style="margin:0 0 6px"><b>왜 중요한가</b> · ' + esc(e.why) + '</p>';
-        if (e.note) h += '<p class="note" style="margin:0 0 6px">' + esc(e.note) + '</p>';
-        if (e.source) h += '<p class="note" style="margin:0">출처 · ' + esc(e.source) + '</p>';
-        h += '</div>';
-      }
-    });
     return h;
   }
 
@@ -240,62 +174,6 @@
     });
     h += '<div class="note">글은 받은 그대로 보여 줍니다(요약·재작성 없음). 원본 앱은 하루 두 번 원격에서 받아 오고, 웹은 마지막으로 받은 글을 정적 파일(data/brief.json)로 둡니다.</div></section>';
     return h;
-  }
-
-  /* ------------------------------------------------------------ 이벤트 */
-  function bind(view) {
-    view.querySelectorAll('[data-pane]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        cal.pane = +b.getAttribute('data-pane');
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-monthly]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        cal.monthly = b.getAttribute('data-monthly') === '1';
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-shift]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var d = +b.getAttribute('data-shift');
-        if (d === 0) {
-          cal.weekStart = weekStart(parse(today()));
-          cal.monthCursor = null;
-        } else if (cal.monthly) {
-          var base = cal.monthCursor || new Date(parse(today()).getFullYear(), parse(today()).getMonth(), 1);
-          cal.monthCursor = new Date(base.getFullYear(), base.getMonth() + d, 1);
-        } else {
-          cal.weekStart = addDays(cal.weekStart || weekStart(parse(today())), d * 7);
-        }
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-star]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        cal.star = +b.getAttribute('data-star');
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-mine]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        cal.mineOnly = !cal.mineOnly;
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-day]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        cal.day = b.getAttribute('data-day');
-        build(view);
-      });
-    });
-    view.querySelectorAll('[data-ev]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var k = b.getAttribute('data-ev');
-        cal.expanded = cal.expanded === k ? null : k;
-        build(view);
-      });
-    });
   }
 
   V.calendar = function (view) {
