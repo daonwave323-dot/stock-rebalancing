@@ -734,6 +734,8 @@
 
     /* ② 할 일 — 리밸런싱 요약 한 줄(밴드 이탈 종목·조정 수량·필요 현금). 계산은 표와 같은 rebPlan. */
     function workHtml() {
+      /* 로그아웃 — 내 계좌·할 일은 그리지 않고 한 줄 안내만 (2026-12-06 잠금 유지) */
+      if (locked) return '<p class="sub-line dim">로그인하면 내 리밸런싱 할 일이 보입니다.</p>';
       if (!pf) {
         return '<p class="big-line dim">보유를 넣으면 표시됩니다</p>' +
           '<p class="sub-line">리밸런싱 탭에 티커·수량·평단가를 넣으면 밴드 이탈과 사고팔 주수를 여기서 계산합니다. ' +
@@ -776,6 +778,7 @@
 
     /* ③ 최근 기록 3건 — 기록 탭과 같은 저장값(localStorage)을 그대로 읽는다. */
     function recentHtml() {
+      if (locked) return '<p class="sub-line dim">로그인하면 최근 기록 3건이 보입니다.</p>';
       var list = journal().slice().sort(function (a, b) {
         return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
       }).slice(0, 3);
