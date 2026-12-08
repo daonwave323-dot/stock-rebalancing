@@ -753,6 +753,8 @@
   /* 증시 탭이 부르는 자리 — 이 div 안에만 목록을 그린다(증시의 다른 카드·표는 건드리지 않는다). */
   V.briefs = function (host) {
     if (!host) return;
+    /* 증시 화면이 다시 그려지면 예전 자리는 문서에서 떨어진다 — 목록에서 걷어 낸다. */
+    BRIEF_HOSTS = BRIEF_HOSTS.filter(function (h) { return document.body.contains(h); });
     host.innerHTML = briefListHtml();
     bindBriefs(host);
     loadBriefs(host);
