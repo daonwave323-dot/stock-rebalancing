@@ -434,11 +434,12 @@
   /* 종목·시세 자료(data/market.json · names-kr.json) — 자동완성·국장 현재가가 이걸 읽는다.
      늦게 도착하면 이름과 현재가를 채우려고 한 번 다시 그린다(입력 중이면 건드리지 않는다). */
   var MKT_TRY = false;
-  /* 지금 보고 있는 화면을 다시 그린다 — 홈이면 홈, 실전 탭이면 실전. */
+  /* 지금 보고 있는 화면만 다시 그린다 — 홈이면 홈, 실전 탭이면 실전.
+     다른 탭(판단일지·증시 …)에 있을 때는 아무것도 하지 않는다(그 화면을 덮어쓰지 않게). */
   function rerender() {
     var h = location.hash.replace(/^#/, '');
-    if (h === '/board' && typeof V.board === 'function') V.board(liveView());
-    else V.home(liveView());
+    if (h === '/board') { if (typeof V.board === 'function') V.board(liveView()); return; }
+    if (h === '' || h === '/') V.home(liveView());
   }
   function ensureMkt() {
     if (!(w.Mkt && Mkt.load) || Mkt.ready || MKT_TRY) return;
