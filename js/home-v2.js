@@ -1,13 +1,15 @@
-/* 스톡 리밸런싱 — 새 홈 미리보기 (2026-12-08)
- * ① 시장 전광판 → ② 내 종목 · 특이점 & 분할 매수 → ③ 오늘 판단 남기기
- *
- * · views.js 뒤에 실려 Views.home 을 이 화면으로 바꾼다(미리보기 사본에서만).
+/* 스톡 리밸런싱 — 홈 전광판과 실전 탭 (2026-12-08 원강 님)
+ * · 홈(#/)은 views.js 의 원래 홈 그대로다. 여기서는 그 맨 위에 ① 시장 전광판
+ *   (코스피·나스닥 · 국장 4대 트리거 · 내 현금 비중 + 일정·브리핑 한 줄)만 얹는다.
+ * · 실전 탭(#/board)은 ② 내 종목 · 분할 매수 → ③ 오늘 판단 남기기.
+ * · 브리핑 목록은 증시 탭(#/market)의 한 섹션으로 붙는다(Views.briefs).
  * · 값은 기존 data/*.json(Data.scores · Data.now · Live)과 이 브라우저 저장값으로만 만든다.
  *   지어낸 수치는 없다 — 자료가 없으면 '—' 로 둔다.
  * · 개인 입력(현금 비중, 트리거 체크, 종목·단계·체결, 추가 일정, 판단)은 모두
  *   localStorage 'stockrebal.home2.*' 에 사용자 브라우저별로 저장한다.
- * · ③ 은 기록 탭(#/journal)이 읽는 'stockrebal.journal' 에 그대로 덧붙인다 —
+ * · ③ 은 판단일지(#/journal)가 읽는 'stockrebal.journal' 에 그대로 덧붙인다 —
  *   같은 스키마(side·grp·principles·snap …)를 써서 펀치카드·일지가 그대로 돈다.
+ * · 매수 원칙은 판단일지와 같은 저장 키('principles')·같은 기본값을 쓴다(두 벌 금지).
  */
 (function (w) {
   'use strict';
@@ -115,11 +117,6 @@
   ];
   function defaultTickers() { return clone(DEF_US).concat(clone(DEF_KR)); }
 
-  var DEF_PRINCIPLES = [
-    { id: 'p1', text: '계획한 분할 회차인가' },
-    { id: 'p2', text: '손실선을 정했는가' },
-    { id: 'p3', text: '특이점 점수와 내 자리가 근거에 적혀 있는가' }
-  ];
   var STANCES = [
     { id: 'wait', label: '관망', side: '관망' },
     { id: 'buy', label: '1차 분할', side: '매수' },
@@ -437,13 +434,19 @@
   /* 종목·시세 자료(data/market.json · names-kr.json) — 자동완성·국장 현재가가 이걸 읽는다.
      늦게 도착하면 이름과 현재가를 채우려고 한 번 다시 그린다(입력 중이면 건드리지 않는다). */
   var MKT_TRY = false;
+  /* 지금 보고 있는 화면을 다시 그린다 — 홈이면 홈, 실전 탭이면 실전. */
+  function rerender() {
+    var h = location.hash.replace(/^#/, '');
+    if (h === '/board' && typeof V.board === 'function') V.board(liveView());
+    else V.home(liveView());
+  }
   function ensureMkt() {
     if (!(w.Mkt && Mkt.load) || Mkt.ready || MKT_TRY) return;
     MKT_TRY = true;
     Mkt.load().then(function () {
       var a = document.activeElement, v = liveView();
       var typing = !!(a && v && v.contains(a) && /^(input|textarea)$/i.test(String(a.tagName || '')));
-      if (isHome() && !typing) V.home(liveView());
+      if (!typing) rerender();
     }).catch(function () {});
   }
 
@@ -504,10 +507,13 @@
   }
 
   /* ------------------------------------------------------------ 기록 연결 */
+  /* 매수 원칙 — 판단일지(#/journal)와 **같은 목록**을 읽는다(저장 키 'principles' 공유).
+     기본값도 views.js 의 principles() 가 주는 것을 그대로 쓰므로 여기에 따로 들고 있지 않다.
+     실전 화면에서는 체크만 하고, 추가·수정·삭제는 판단일지에서 한다. */
   function principleList() {
+    if (V && typeof V.principles === 'function') return V.principles();
     var pr = S.get('principles', null);
-    if (!Array.isArray(pr) || !pr.length) pr = DEF_PRINCIPLES;
-    return pr;
+    return (Array.isArray(pr) && pr.length) ? pr : [];
   }
   function punchUsed() {
     var arr = S.get('journal', []);
@@ -523,63 +529,94 @@
   }
 
   /* ------------------------------------------------------------ 보드 그리기 */
+  /* 등락률 문자열('+2.00% · 15:30')에서 방향·값만 뽑는다 — 색은 숫자와 작은 막대에만 준다. */
+  function chgOf(txt) {
+    var m = String(txt || '').match(/(^|\s)([+\-])(\d+(?:\.\d+)?)\s*%/);
+    if (!m) return null;
+    return { dir: m[2] === '+' ? 'up' : 'down', pct: Number(m[3]), token: m[2] + m[3] + '%' };
+  }
+
+  /* ① 전광판 — 홈 맨 위. 코스피·나스닥 / 국장 4대 트리거 / 내 현금 비중 세 칸 + 일정·브리핑 한 줄.
+     주요 일정은 이 한 줄이 유일한 자리다(다른 홈 블록과 겹치지 않게). 브리핑 목록은 증시 탭. */
   function boardHtml() {
     var ab = autoBoard(), ov = boardCfg();
     var K = splitTxt(ov.kospi) || { v: ab.kospiV, s: ab.kospiS };
     var N = splitTxt(ov.nasdaq) || { v: ab.nasdaqV, s: ab.nasdaqS };
     var manualK = !!splitTxt(ov.kospi), manualN = !!splitTxt(ov.nasdaq);
     var tg = triggers(), tOn = tg.filter(function (t) { return t.on; }).length;
+    var tCls = tOn === 4 ? 'full' : (tOn > 0 ? 'mid' : 'zero');
     var cash = cashInfo(ov);
+    var cashCls = cash.cur === null ? 'none' : (cash.cur > cash.target ? 'over' : (cash.cur < cash.target ? 'under' : 'even'));
     var evs = eventList(), wkEvs = evs.filter(function (e) { return e.wk; });
     var next = evs[0] || null;
     var br = (BRIEF && BRIEF.length) ? BRIEF[0] : null;
-    var brLine = '';
-    if (br) {
-      var firstLine = String(br.body || '').split('\n').filter(function (x) { return x.trim() !== ''; })[0] || '';
-      brLine = firstLine.replace(/^■\s*/, '').slice(0, 64);
+
+    /* 지수 한 칸 — 값은 흰색, 등락률 숫자·막대에만 빨강(상승)/파랑(하락). */
+    function idxBox(v, s) {
+      var c = chgOf(s);
+      var rest = String(s || '').split(' · ').slice(1).join(' · ');
+      return '<div>' +
+        '<div class="h2-v">' + esc(v) + '</div>' +
+        '<div class="h2-s">' +
+          (c ? '<span class="h2-chg ' + c.dir + '">' + (c.dir === 'up' ? '▲ ' : '▼ ') + esc(c.token) + '</span>'
+             : '<span class="h2-dim">' + esc(s || '') + '</span>') +
+          (rest ? '<span class="h2-dim"> · ' + esc(rest) + '</span>' : '') +
+        '</div>' +
+        (c ? '<span class="h2-mv ' + c.dir + '" aria-hidden="true"><i style="width:' +
+             Math.max(10, Math.min(100, Math.abs(c.pct) * 20)) + '%"></i></span>' : '') +
+      '</div>';
     }
 
     return '' +
       '<div class="h2-snap">' +
-        '<div class="h2-cell w2">' +
+        '<div class="h2-cell w2 h2-idxcell">' +
           '<div class="h2-k">코스피 · 나스닥' +
-            (manualK || manualN ? '<span class="h2-tag on" style="margin-left:6px">직접 입력</span>' : '<span class="h2-tag" style="margin-left:6px">지연</span>') +
+            '<span class="h2-tag" style="margin-left:6px">' + (manualK || manualN ? '직접 입력' : '지연') + '</span>' +
           '</div>' +
           '<div class="h2-2col" style="margin-top:5px">' +
-            '<div><div class="h2-v">' + esc(K.v) + '<small>' + esc(K.s.split(' · ')[0] || '') + '</small></div>' +
-              '<div class="h2-s">국장 · ' + esc(manualK ? '직접' : (ab.kospiS.split(' · ')[1] || '마감')) + '</div></div>' +
-            '<div><div class="h2-v">' + esc(N.v) + '<small>' + esc(N.s.split(' · ')[0] || '') + '</small></div>' +
-              '<div class="h2-s">' + esc(manualN ? '직접 입력' : (N.s.split(' · ')[1] || '미장')) + '</div></div>' +
+            idxBox(K.v, K.s) +
+            idxBox(N.v, N.s) +
           '</div>' +
         '</div>' +
 
-        '<button type="button" class="h2-cell' + (UI.drawer === 'trig' ? ' open' : '') + '" data-h2="drawer:trig" aria-expanded="' + (UI.drawer === 'trig') + '">' +
+        '<button type="button" class="h2-cell h2-trigcell ' + tCls + (UI.drawer === 'trig' ? ' open' : '') +
+          '" data-h2="drawer:trig" aria-expanded="' + (UI.drawer === 'trig') + '">' +
           '<div class="h2-k">국장 4대 트리거 <span class="sp">▾</span></div>' +
           '<div class="h2-v">' + tOn + ' <small>/ 4</small></div>' +
-          '<div class="h2-s">' + (tOn === 4 ? '4개 모두 충족' : '눌러서 조건 확인·체크') + '</div>' +
+          '<span class="h2-trigbars" aria-hidden="true">' + tg.map(function (t) {
+            return '<i class="' + (t.on ? 'on' : '') + '"></i>';
+          }).join('') + '</span>' +
+          '<div class="h2-s">' + (tOn === 4 ? '<b class="h2-on">4개 모두 충족</b>' : '눌러서 조건 확인·체크') + '</div>' +
         '</button>' +
 
-        '<button type="button" class="h2-cell' + (UI.drawer === 'board' ? ' open' : '') + '" data-h2="drawer:board" aria-expanded="' + (UI.drawer === 'board') + '">' +
+        '<button type="button" class="h2-cell h2-cashcell ' + cashCls + (UI.drawer === 'board' ? ' open' : '') +
+          '" data-h2="drawer:board" aria-expanded="' + (UI.drawer === 'board') + '">' +
           '<div class="h2-k">내 현금 비중 <span class="sp">✎</span></div>' +
           '<div class="h2-v">' + (cash.cur === null ? '—' : cash.cur + '%') + '<small>/ 목표 ' + cash.target + '%</small></div>' +
           '<div class="h2-bar"><i style="width:' + Math.max(0, Math.min(100, cash.cur === null ? 0 : cash.cur)) + '%"></i>' +
             '<u style="left:' + Math.max(0, Math.min(100, cash.target)) + '%"></u></div>' +
-          '<div class="h2-s">' + (cash.cur === null ? '미입력 — 눌러서 설정' : (cash.cur > cash.target ? '목표보다 ' + (cash.cur - cash.target) + '%p 많음' : '목표보다 ' + (cash.target - cash.cur) + '%p 적음')) + '</div>' +
-        '</button>' +
-
-        '<button type="button" class="h2-cell w2' + (UI.drawer === 'ev' ? ' open' : '') + '" data-h2="drawer:ev" aria-expanded="' + (UI.drawer === 'ev') + '">' +
-          '<div class="h2-k">주요 일정 <span class="sp">▾</span></div>' +
-          '<div class="h2-tt">' + (next ? esc(next.d + ' · ' + next.title) : '등록된 일정 없음') + '</div>' +
-          '<div class="h2-s">이번 주 ' + wkEvs.length + '건 · 한 달 ' + evs.length + '건 · 눌러서 전체 보기</div>' +
-        '</button>' +
-
-        '<button type="button" class="h2-cell w2' + (UI.drawer === 'br' ? ' open' : '') + '" data-h2="drawer:br" aria-expanded="' + (UI.drawer === 'br') + '">' +
-          '<div class="h2-k">최신 브리핑 <span class="sp">▾</span></div>' +
-          '<div class="h2-tt">' + (br ? esc(br.title) : (BRIEF_TRY ? '브리핑을 불러오지 못했습니다' : '브리핑을 불러오는 중…')) + '</div>' +
-          '<div class="h2-s">' + (br ? esc(brLine || '본문은 눌러서 펼치기') + ' · 주별·월별 ' + (BRIEF ? BRIEF.length : 0) + '건' : '눌러서 주별·월별로 보기') + '</div>' +
+          '<div class="h2-s">' + (cash.cur === null ? '미입력 — 눌러서 설정'
+            : (cash.cur > cash.target ? '목표보다 ' + (cash.cur - cash.target) + '%p 많음'
+              : (cash.cur < cash.target ? '목표보다 ' + (cash.target - cash.cur) + '%p 적음' : '목표와 같음'))) +
+          '</div>' +
         '</button>' +
       '</div>' +
-      (UI.drawer ? drawerHtml(tg, cash, ab) : '');
+
+      /* 한 줄 — 다음 일정(누르면 전체) / 최신 브리핑(증시 탭에서 더 보기). */
+      '<div class="h2-rows">' +
+        '<button type="button" class="h2-row' + (UI.drawer === 'ev' ? ' open' : '') + '" data-h2="drawer:ev" aria-expanded="' + (UI.drawer === 'ev') + '">' +
+          '<span class="h2-rk">일정</span>' +
+          '<span class="h2-rt">' + (next ? esc(next.d + ' · ' + next.title) : '등록된 일정 없음') + '</span>' +
+          '<span class="h2-rs">이번 주 ' + wkEvs.length + '건 · 한 달 ' + evs.length + '건</span>' +
+          '<span class="h2-rv">' + (UI.drawer === 'ev' ? '접기 ▴' : '전체 ▾') + '</span>' +
+        '</button>' +
+        '<a class="h2-row" href="#/market">' +
+          '<span class="h2-rk">브리핑</span>' +
+          '<span class="h2-rt">' + (br ? esc(br.title) : (BRIEF_TRY ? '브리핑을 불러오지 못했습니다' : '브리핑을 불러오는 중…')) + '</span>' +
+          '<span class="h2-rv">증시에서 더 보기 →</span>' +
+        '</a>' +
+      '</div>' +
+      (UI.drawer === 'ev' ? drawerHtml(tg, cash, ab) : '');
   }
 
   /* ------------------------------------------------------------ 드로어 */
@@ -670,14 +707,20 @@
       '</div>';
     }
 
-    /* 브리핑 */
+    /* 브리핑은 드로어가 아니라 증시 탭의 섹션으로 옮겼다(2026-12-08 원강 님) — briefListHtml(). */
+    return '';
+  }
+
+  /* 브리핑 목록 — 증시 탭(#/market)의 한 섹션. 주별/한 달 탭, 제목을 누르면 본문이 펼쳐진다.
+     자료는 data/briefings.json, 실패하면 내장 대체본(FALLBACK_BRIEFS)을 그대로 쓴다. */
+  function briefListHtml() {
+    if (!BRIEF) {
+      return '<p class="h2-empty">' + (BRIEF_TRY ? '브리핑을 불러오지 못했습니다.' : '브리핑을 불러오는 중…') + '</p>';
+    }
     var list = briefRows();
     var wkN = list.filter(function (x) { return x.wk; }).length;
     var shown = UI.briefRange === 'week' ? list.filter(function (x) { return x.wk; }) : list;
-    return '<div class="h2-drawer" id="h2Drawer">' +
-      '<div class="h2-dh"><b>최신 브리핑</b><span class="h2-s">눌러서 본문 펼치기</span>' +
-        '<button type="button" class="h2-btn sm ghost h2-x" data-h2="drawer:close">닫기</button></div>' +
-      '<div class="h2-tabs" style="margin-bottom:8px">' +
+    return '<div class="h2-tabs" style="margin-bottom:8px">' +
         '<button type="button" class="h2-tab' + (UI.briefRange === 'week' ? ' on' : '') + '" data-br-range="week">이번 주 (' + wkN + ')</button>' +
         '<button type="button" class="h2-tab' + (UI.briefRange === 'month' ? ' on' : '') + '" data-br-range="month">한 달 (' + list.length + ')</button>' +
       '</div>' +
@@ -692,9 +735,28 @@
           (open ? '<div class="h2-br-b">' + esc(b.body) + '</div>' : '') +
         '</div>';
       }).join('') : '<p class="h2-empty">해당 기간의 브리핑이 없습니다.</p>') +
-      '<p class="h2-sub">' + (BRIEF && BRIEF.length ? BRIEF.length + '건 중 ' + shown.length + '건 표시 · ' : '') + '보관된 브리핑을 그대로 보여 줍니다.</p>' +
-    '</div>';
+      '<p class="h2-sub">' + (BRIEF && BRIEF.length ? BRIEF.length + '건 중 ' + shown.length + '건 표시 · ' : '') + '보관된 브리핑을 그대로 보여 줍니다.</p>';
   }
+
+  function bindBriefs(root) {
+    on(root, 'click', '[data-br-range]', function (e, t) {
+      UI.briefRange = t.getAttribute('data-br-range') === 'month' ? 'month' : 'week';
+      root.innerHTML = briefListHtml();
+    });
+    on(root, 'click', '[data-br-id]', function (e, t) {
+      var id = t.getAttribute('data-br-id');
+      UI.openBrief = (UI.openBrief === id) ? '' : id;
+      root.innerHTML = briefListHtml();
+    });
+  }
+
+  /* 증시 탭이 부르는 자리 — 이 div 안에만 목록을 그린다(증시의 다른 카드·표는 건드리지 않는다). */
+  V.briefs = function (host) {
+    if (!host) return;
+    host.innerHTML = briefListHtml();
+    bindBriefs(host);
+    loadBriefs(host);
+  };
 
   /* ------------------------------------------------------------ 브리핑 자료 */
   function briefRows() {
@@ -716,7 +778,9 @@
       return { b: b, wk: !!(t && t >= from) };
     });
   }
-  function loadBriefs() {
+  var BRIEF_HOSTS = [];
+  function loadBriefs(host) {
+    if (host && BRIEF_HOSTS.indexOf(host) < 0) BRIEF_HOSTS.push(host);
     if (BRIEF || BRIEF_TRY) return;
     BRIEF_TRY = true;
     fetch('data/briefings.json', { cache: 'no-cache' })
@@ -725,6 +789,9 @@
       .catch(function () { BRIEF = FALLBACK_BRIEFS; })
       .then(function () {
         if (!BRIEF.length) BRIEF = FALLBACK_BRIEFS;
+        /* 증시 탭의 목록 자리와 홈의 한 줄 링크를 함께 갱신한다(로그인 여부와 무관). */
+        BRIEF_HOSTS = BRIEF_HOSTS.filter(function (h) { return document.body.contains(h); });
+        BRIEF_HOSTS.forEach(function (h) { h.innerHTML = briefListHtml(); });
         if (isHome()) V.home(liveView());
       });
   }
@@ -938,7 +1005,7 @@
 
     return '<section class="h2-sec">' +
       '<div class="h2-sec-h"><span class="h2-no">③</span><h2>오늘 판단 남기기</h2>' +
-        '<span class="h2-desc">원칙 3개를 통과한 매수 판단이 펀치카드 한 칸이 됩니다</span>' +
+        '<span class="h2-desc">판단일지와 같은 원칙을 모두 통과한 매수 판단이 펀치카드 한 칸이 됩니다</span>' +
         '<div class="h2-acts"><span class="h2-tag">펀치카드 ' + used + '/20</span></div>' +
       '</div>' +
       '<div class="h2-panel">' +
@@ -953,10 +1020,12 @@
           '<div class="h2-field w2"><label for="h2Sym">종목 / 대상 <span class="h2-tag">자동완성</span></label>' +
             '<input id="h2Sym" data-ac="judge" value="' + esc(preSym) + '" placeholder="예: NVDA, 삼성전자, 코스피" aria-describedby="h2SymHint">' +
             '<span class="h2-s" id="h2SymHint" style="margin-top:2px">' + (cur ? esc(tickerName(cur) + ' · ' + (mkt === 'kr' ? '국장' : '미장')) : '이름이나 티커를 적으면 후보가 나옵니다') + '</span></div>' +
-          '<div class="h2-field w2"><label>매수 원칙 체크</label><div class="h2-prin" id="h2Prin">' +
-            pr.map(function (x) {
+          '<div class="h2-field w2"><label>매수 원칙 체크' +
+            '<a class="h2-tag" href="#/journal" style="margin-left:6px">판단일지에서 추가·수정</a></label>' +
+            '<div class="h2-prin" id="h2Prin">' +
+            (pr.length ? pr.map(function (x) {
               return '<label><input type="checkbox" data-prin="' + esc(x.id) + '"><span>' + esc(x.text) + '</span></label>';
-            }).join('') +
+            }).join('') : '<span class="h2-s">등록된 원칙이 없습니다 — 판단일지에서 추가해 주세요.</span>') +
           '</div></div>' +
           '<div class="h2-field w2"><label for="h2Memo">판단 근거 · 메모</label>' +
             '<textarea id="h2Memo" placeholder="왜 이 결정을 했는지, 어떤 수치를 보고 판단했는지 적어 두세요."></textarea></div>' +
@@ -972,23 +1041,30 @@
   }
 
   /* ------------------------------------------------------------ 그리기 */
-  V.home = function (view) {
-    if (!view) return;
-    loadBriefs();
-    ensureMkt();
+  /* ① 전광판 — 홈(#/) 맨 위에 얹는 한 덩이. 아래 원래 홈(V.home)은 views.js 그대로 둔다. */
+  function feedHtml() {
+    return '<section class="h2-sec h2-feed" id="homeFeed">' +
+        '<div class="h2-sec-h"><span class="h2-no">①</span><h2>시장 전광판</h2>' +
+          '<span class="h2-desc">코스피·나스닥 · 국장 4대 트리거 · 내 현금 비중</span>' +
+          '<div class="h2-acts">' +
+            '<button type="button" class="h2-btn sm' + (UI.drawer === 'board' ? ' on' : '') + '" data-h2="drawer:board">전광판 편집</button>' +
+          '</div></div>' +
+        boardHtml() +
+      '</section>';
+  }
+
+  /* 실전 탭(#/board) 머리 — 전광판은 홈에 있으므로 여기는 ② → ③ 두 칸만 안내한다. */
+  function boardHeroHtml() {
     var asOf = '';
     try { asOf = F.day(Data.asOf()); } catch (e) {}
     var L = liveDoc();
     var stamp = (L && L.updatedAtKst) ? String(L.updatedAtKst) : '';
     var ab = autoBoard();
-
-    view.innerHTML =
-      '<section class="h2-hero">' +
-        '<div class="h2-crumb">홈 · 오늘</div>' +
-        '<h1>오늘 <span class="h2-h1s">보고 → 고르고 → 남긴다</span></h1>' +
-        '<p class="h2-lead">시장 전광판으로 자리를 확인하고, 내 종목의 분할 매수를 집행한 뒤, 오늘의 판단을 한 줄로 남깁니다.</p>' +
-        '<div class="h2-flow">' +
-          '<span><b>①</b><span class="h2-full">시장 전광판</span><span class="h2-short">전광판</span></span><i>→</i>' +
+    return '<section class="h2-hero">' +
+        '<div class="h2-crumb">실전 · 오늘</div>' +
+        '<h1>오늘 <span class="h2-h1s">고르고 → 남긴다</span></h1>' +
+        '<p class="h2-lead">내 종목의 분할 매수를 집행하고, 오늘의 판단을 한 줄로 남깁니다.</p>' +
+        '<div class="h2-flow two">' +
           '<span><b>②</b><span class="h2-full">내 종목 · 분할 매수</span><span class="h2-short">내 종목</span></span><i>→</i>' +
           '<span><b>③</b><span class="h2-full">오늘 판단</span><span class="h2-short">판단</span></span>' +
         '</div>' +
@@ -998,21 +1074,27 @@
           '<span class="badge">코스피 ' + esc(ab.kospiV) + '</span>' +
           (stamp ? '<span class="badge grey">시세 ' + esc(stamp) + ' KST</span>' : '') +
         '</div>' +
-      '</section>' +
+      '</section>';
+  }
 
-      '<section class="h2-sec">' +
-        '<div class="h2-sec-h"><span class="h2-no">①</span><h2>시장 전광판</h2>' +
-          '<span class="h2-desc">코스피·나스닥 · 국장 4대 트리거 · 내 현금 비중 · 일정 · 브리핑</span>' +
-          '<div class="h2-acts">' +
-            '<button type="button" class="h2-btn sm' + (UI.drawer === 'board' ? ' on' : '') + '" data-h2="drawer:board">전광판 편집</button>' +
-          '</div></div>' +
-        boardHtml() +
-      '</section>' +
+  V.board = function (view) {
+    if (!view) return;
+    ensureMkt();
+    view.innerHTML = boardHeroHtml() + tickerSection() + judgeSection();
+    bindBoard(view);
+  };
 
-      tickerSection() +
-      judgeSection();
-
-    bind(view);
+  /* 홈 — views.js 의 원래 V.home 을 그대로 그리고, 그 맨 위 자리(#homeBoard)에 전광판만 채운다. */
+  var HOME_VIEW = V.home;
+  V.home = function (view) {
+    if (!view) return;
+    if (typeof HOME_VIEW === 'function') HOME_VIEW(view);
+    var host = view.querySelector('#homeBoard');
+    if (host) {
+      host.innerHTML = feedHtml();
+      bindFeed(view);
+    }
+    loadBriefs();
   };
 
   /* ------------------------------------------------------------ 저장 도우미 */
@@ -1040,7 +1122,8 @@
     if (pill) { pill.textContent = '비중 합계 ' + sum.totalPct + '%'; pill.className = 'h2-pill' + (sum.totalPct !== 100 ? ' bad' : ''); }
   }
 
-  function bind(view) {
+  /* 홈의 ① 전광판 — 드로어·트리거·전광판 편집·일정만 붙인다(브리핑 목록은 증시 탭의 bindBriefs). */
+  function bindFeed(view) {
     /* 드로어 열고 닫기 */
     on(view, 'click', '[data-h2]', function (e, t) {
       e.preventDefault();
@@ -1131,22 +1214,15 @@
       toast('일정을 지웠습니다.');
     });
 
-    /* 브리핑 */
-    on(view, 'click', '[data-br-range]', function (e, t) {
-      UI.briefRange = t.getAttribute('data-br-range') === 'month' ? 'month' : 'week';
-      V.home(liveView());
-    });
-    on(view, 'click', '[data-br-id]', function (e, t) {
-      var id = t.getAttribute('data-br-id');
-      UI.openBrief = (UI.openBrief === id) ? '' : id;
-      V.home(liveView());
-    });
+  }
 
+  /* 실전 탭(#/board) — 내 종목·분할 매수·오늘 판단의 입력만 붙인다. */
+  function bindBoard(view) {
     /* 종목 선택 */
     on(view, 'click', '[data-ticker]', function (e, t) {
       p('sel.' + (UI.mkt === 'kr' ? 'kr' : 'us'), t.getAttribute('data-ticker'));
       UI.tickerForm = null;
-      V.home(liveView());
+      V.board(liveView());
     });
 
     /* 시장 탭 — 미장 / 국장 */
@@ -1156,7 +1232,7 @@
       UI.mkt = want;
       UI.tickerForm = null;
       p('mkt', want);
-      V.home(liveView());
+      V.board(liveView());
     });
 
     /* 종목 추가·편집 폼 */
@@ -1165,7 +1241,7 @@
       var willOpen = (v !== 'close' && UI.tickerForm !== v);
       UI.tickerForm = willOpen ? v : null;
       if (willOpen && v === 'add') UI.addMkt = UI.mkt;
-      V.home(liveView());
+      V.board(liveView());
     });
     /* 추가 폼 안의 시장 선택 — 입력한 값을 잃지 않게 화면은 다시 그리지 않고 표시만 바꾼다 */
     on(view, 'click', '[data-tfmkt]', function (e, t) {
@@ -1206,7 +1282,7 @@
         UI.mkt = mkt; p('mkt', mkt);
       }
       UI.tickerForm = null;
-      V.home(liveView());
+      V.board(liveView());
       toast('종목을 저장했습니다.');
     });
     on(view, 'click', '#h2TfDel', function () {
@@ -1223,7 +1299,7 @@
         var left = l2.filter(function (x) { return mktOf(x) === mkt; });
         p('sel.' + mkt, left.length ? left[0].id : '');
         UI.tickerForm = null;
-        V.home(liveView());
+        V.board(liveView());
         toast('종목을 지웠습니다.');
       });
     });
@@ -1235,25 +1311,25 @@
         cur.wait = cur.wait || [false, false, false];
         cur.wait[i] = !cur.wait[i];
       });
-      V.home(liveView());
+      V.board(liveView());
     });
 
     /* 단계 편집 모드 */
     on(view, 'click', '[data-step-edit]', function () {
       UI.editSteps = !UI.editSteps;
-      V.home(liveView());
+      V.board(liveView());
     });
     on(view, 'click', '#h2StepAdd', function () {
       withCur(function (cur) {
         var n = (cur.steps || []).length + 1;
         cur.steps.push({ name: n + '차 진입', pct: 0, done: false, px: '', qty: '', note: '' });
       });
-      V.home(liveView());
+      V.board(liveView());
     });
     on(view, 'click', '[data-step-del]', function (e, t) {
       var i = Number(t.getAttribute('data-step-del'));
       withCur(function (cur) { cur.steps.splice(i, 1); });
-      V.home(liveView());
+      V.board(liveView());
       toast('단계를 지웠습니다.');
     });
 
@@ -1406,7 +1482,7 @@
       side: st.side, punch: punchUsed(), at: new Date().toISOString()
     };
     UI.judgePick = null;
-    V.home(liveView());
+    V.board(liveView());
     toast('판단을 저장했습니다 — 판단일지에 바로 붙었습니다.');
   }
 })(window);

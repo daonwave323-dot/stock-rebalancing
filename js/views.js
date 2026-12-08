@@ -17,7 +17,7 @@
   var verifyTradeFocus = null; /* 검증 섹션에서 강조할 매매(일지 ↔ 검증 연결) */
   var journalOnlyBad = false;  /* 원칙 위반 매매만 보기 */
   var journalMarket = 'us';    /* 판단일지 '매매 기록 추가'의 시장 탭 — 미국(달러)/국내(원). 저장 시 기록의 market 이 된다 */
-  /* 2026-12-08 — 새 판단 입력은 홈 ③(오늘 판단 남기기)에서 남긴다. 판단일지의 입력 폼은
+  /* 2026-12-08 — 새 판단 입력은 실전 탭 ③(오늘 판단 남기기)에서 남긴다. 판단일지의 입력 폼은
      수정하거나 수량·체결가까지 적는 매매 기록을 추가할 때만 연다(중복 섹션 정리). */
   var journalNewTrade = false;
   /* 담기 단계의 임시 목록 — 화면 상태로만 둔다(새 저장 키 없음). 판단 저장을 누르기 전에는 아무것도 저장되지 않는다. */
@@ -694,7 +694,9 @@
   /* ------------------------------------------------------------ 홈 (오늘 대시보드)
    * 2026-12-07 — 열한 블록을 네 칸으로 줄였다: ① 오늘 두 점수 ② 리밸런싱 할 일
    * ③ 최근 기록 3건 ④ 카페 브리핑 링크. 뺀 것: 매수 지표 카드 2개·내 종목 시세·
-   * 아침 메일·주간 요약 메일·머니팔자 배너·읽을거리·내 자리·최근 판단(검증).
+   * 아침 메일·주간 요약 메일·읽을거리·내 자리·최근 판단(검증).
+   * 2026-12-08 원강 님 — 홈은 이 화면 그대로 되돌리고, 맨 위 #homeBoard 자리에
+   * home-v2.js 가 ① 시장 전광판을 얹는다. 머니팔자 배너는 홈에서 뺐다.
    * 값은 기존 data/*.json 과 이 브라우저 저장값으로 계산한 것만 쓴다(지어내지 않는다). */
   V.home = function (view) {
     var t = Data.scores.targets, now = Data.now();
@@ -803,7 +805,7 @@
     if (locked) {
       verHtml = '<p class="sub-line dim">로그인하면 최근 판단이 보입니다.</p>';
     } else if (!recent.length) {
-      verHtml = '<p class="sub-line dim">아직 남긴 판단이 없습니다. <a href="#/journal/verify">첫 판단 남기기 →</a></p>';
+      verHtml = '<p class="sub-line dim">아직 남긴 판단이 없습니다. <a href="#/board">첫 판단 남기기 →</a></p>';
     } else {
       verHtml = '<ul class="list">' + recent.map(function (v) {
         return '<li>' + F.day(v.r.date) + ' · <b>' + esc(v.r.call) + '</b> · ' +
@@ -872,6 +874,9 @@
     view.innerHTML =
       installBar() +
 
+      /* ① 시장 전광판 — home-v2.js 가 이 자리에 채운다(2026-12-08 원강 님). 원래 홈 내용은 그 아래 그대로. */
+      '<div id="homeBoard"></div>' +
+
       '<section class="hero">' +
         '<div class="row" style="margin-bottom:8px"><h1>오늘</h1>' +
           '<span class="badge live">지연 데이터 · 점수 ' + F.day(asOf) + ' · 지수 ' + F.day(now.as_of) + ' 종가</span>' +
@@ -883,7 +888,7 @@
           : '') +
         '<div class="row" style="margin-top:10px">' +
           '<button class="btn" type="button" id="shareCard">오늘 자리 카드로 저장</button>' +
-          '<a class="btn ghost" href="#/journal/verify">판단 남기기</a>' +
+          '<a class="btn ghost" href="#/board">판단 남기기</a>' +
           (badCount ? '<a class="badge red" href="#/journal">원칙 미통과 매매 ' + badCount + '건</a>' : '') +
         '</div>' +
       '</section>' +
@@ -956,16 +961,8 @@
           '<button class="btn primary" type="submit">구독 신청</button>' +
         '</form>' +
         '<p class="note">신청 내용은 이 브라우저에만 남습니다(서버로 보내지 않습니다).</p>' +
-      '</section>' +
-
-      /* 홈 화면 맨 아래 — 머니팔자 배너(2026-12-03). 홈에서만 보이고, 누르면 머니팔자 시험판으로 넘어간다. */
-      '<a class="mp-banner" href="./moneypalja/" aria-label="머니팔자 — 오늘의 종목 사주 한 장 보러 가기">' +
-        '<picture>' +
-          '<source srcset="img/moneypalja-banner-navy.webp" type="image/webp">' +
-          '<img src="img/moneypalja-banner-navy.png" alt="머니팔자 — 주식 잠깐, 장 보고 팔자 보고, 쉬어가세요. 사람 팔자 말고 주식 팔자 · 오늘의 종목 사주 한 장" ' +
-            'width="1440" height="240" fetchpriority="low" decoding="async">' +
-        '</picture>' +
-      '</a>';
+      '</section>';
+      /* 머니팔자 배너는 홈에서 뺐다(2026-12-08 원강 님) — 그 자리에 남는 것은 없다. */
 
     el('#shareCard', view).addEventListener('click', function () { shareCard(); });
 
@@ -4288,7 +4285,7 @@
   V.journal = function (view) {
     if (!signedIn()) return V.loginGate(view, 'journal');   /* 로그아웃 — 매매일지·펀치카드를 그리지 않는다 */    var all = journal();
     var list = all.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-    /* 원칙 미통과는 '매수' 판단만 센다 — 홈에서 남긴 관망·매도 기록은 원칙을 묻지 않는다(2026-12-08). */
+    /* 원칙 미통과는 '매수' 판단만 센다 — 실전 탭에서 남긴 관망·매도 기록은 원칙을 묻지 않는다(2026-12-08). */
     var isBadBuy = function (r) { return r && r.side === '매수' && r.principles && r.principles.pass === false; };
     var badCount = all.filter(isBadBuy).length;
     var shown = journalOnlyBad ? list.filter(isBadBuy) : list;
@@ -4369,7 +4366,7 @@
       var amt = (r.qty || 0) * (r.price || 0);
       if (r.side === '매수') { stats.buy++; stats.buyAmt += amt; }
       else if (r.side === '매도') { stats.sell++; stats.sellAmt += amt; }
-      else { stats.wait++; }   /* 관망 — 홈에서 남긴 판단. 매도로 세지 않는다(2026-12-08) */
+      else { stats.wait++; }   /* 관망 — 실전 탭에서 남긴 판단. 매도로 세지 않는다(2026-12-08) */
       stats.syms[r.sym] = (stats.syms[r.sym] || 0) + 1;
     });
     /* 수정할 때는 접어 둔 칸(메모·예측·근거·원칙)에 값이 있으면 '자세히'를 펼친 채로 연다. */
@@ -4404,7 +4401,7 @@
     function prCell(r) {
       if (!r.principles) return '<span class="badge grey">기록 없음</span>';
       if (r.principles.pass) return '<span class="badge good">원칙 통과</span>';
-      /* 홈에서 남긴 관망·매도 판단은 매수 원칙을 묻지 않는다 — 빨간 '미통과'로 보이지 않게 */
+      /* 실전 탭에서 남긴 관망·매도 판단은 매수 원칙을 묻지 않는다 — 빨간 '미통과'로 보이지 않게 */
       if (r.side !== '매수') return '<span class="badge grey">원칙 해당 없음</span>';
       return '<span class="badge red">미통과 ' + r.principles.checked + '/' + r.principles.total + '</span>';
     }
@@ -4560,14 +4557,14 @@
         '<span>' + esc(p.text) + '</span></label>';
     }).join('');
 
-    /* 새 판단 입력 폼은 기본으로 접어 둔다 — 홈 ③(오늘 판단 남기기)과 겹치던 자리(2026-12-08).
+    /* 새 판단 입력 폼은 기본으로 접어 둔다 — 실전 탭 ③(오늘 판단 남기기)과 겹치던 자리(2026-12-08).
        수정(editRec)하거나 '수량·체결가까지 적기'를 눌렀을 때만 연다. */
     var showForm = !!editRec || journalNewTrade;
     function ctaPanel() {
       return '<div class="panel j-cta">' +
-        '<div class="panel-h"><h2>오늘 판단은 홈에서</h2><span class="spacer"></span>' +
-          '<a class="btn primary sm" href="#/">홈에서 판단 남기기 →</a></div>' +
-        '<p class="note" style="margin:0">홈 ③ <b>오늘 판단 남기기</b>에서 원칙 3개와 메모를 저장하면 이 펀치카드·아래 일지에 바로 붙습니다. ' +
+        '<div class="panel-h"><h2>오늘 판단은 실전 탭에서</h2><span class="spacer"></span>' +
+          '<a class="btn primary sm" href="#/board">실전 탭에서 판단 남기기 →</a></div>' +
+        '<p class="note" style="margin:0">실전 탭 ③ <b>오늘 판단 남기기</b>에서 원칙과 메모를 저장하면 이 펀치카드·아래 일지에 바로 붙습니다. ' +
           '여기서는 쌓인 판단을 보고 고치고 지웁니다.</p>' +
         '<div class="row" style="margin-top:9px">' +
           '<button class="btn sm ghost" type="button" id="jNewTrade">+ 매매 기록 추가 (수량·체결가·예측)</button>' +
@@ -4578,8 +4575,8 @@
     view.innerHTML =
       '<section class="hero"><div class="crumb"><a href="#/">홈</a> / 판단일지</div>' +
         '<h1>판단일지</h1>' +
-        '<p>홈 ③에서 남긴 오늘의 판단과 예전 매매 기록이 이 한 곳에 쌓입니다 — 판단은 펀치카드 한 칸, ' +
-          '수정·삭제·이력은 그대로 남습니다. 새 판단은 <a href="#/">홈</a>에서 남기고, ' +
+        '<p>실전 탭 ③에서 남긴 오늘의 판단과 예전 매매 기록이 이 한 곳에 쌓입니다 — 판단은 펀치카드 한 칸, ' +
+          '수정·삭제·이력은 그대로 남습니다. 새 판단은 <a href="#/board">실전 탭</a>에서 남기고, ' +
           '수량·체결가가 있는 매매는 <b>매매 기록 추가</b>로 적습니다.</p></section>' +
 
       punchHtml() +
@@ -4692,7 +4689,7 @@
             '<th>날짜</th><th>증권사</th><th>계좌</th><th>구분</th><th>종목코드</th><th>종목명</th><th>시장</th>' +
             '<th>수량</th><th>가격</th><th>금액</th><th>그날 점수 (TQQQ / SOXL)</th><th>원칙</th><th>메모</th><th></th>' +
           '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
-          : '<div class="empty">' + (journalOnlyBad ? '원칙을 통과하지 못한 매매가 없습니다.' : '아직 기록이 없습니다 — 홈 ③에서 오늘 판단을 남기거나 위의 <b>+ 매매 기록 추가</b>로 적어 보세요.') + '</div>') +      '</div>' +
+          : '<div class="empty">' + (journalOnlyBad ? '원칙을 통과하지 못한 매매가 없습니다.' : '아직 기록이 없습니다 — 실전 탭에서 오늘 판단을 남기거나 위의 <b>+ 매매 기록 추가</b>로 적어 보세요.') + '</div>') +      '</div>' +
 
       trashHtml;
     /* 원칙 체크 상태 — 저장할 때 읽는다 */
@@ -5001,7 +4998,7 @@
       });
     }
 
-    /* 새 판단은 홈 ③에서 — 이 화면의 입력 폼은 필요할 때만 연다(2026-12-08). */
+    /* 새 판단은 실전 탭 ③에서 — 이 화면의 입력 폼은 필요할 때만 연다(2026-12-08). */
     var jNewTradeBtn = el('#jNewTrade', view);
     if (jNewTradeBtn) jNewTradeBtn.addEventListener('click', function () {
       journalNewTrade = true;
@@ -5541,6 +5538,9 @@
     view.innerHTML = '<div class="empty" style="padding:60px 10px">' +
       '<p>없는 주소입니다.</p><p><a class="btn ghost" href="#/">홈으로</a></p></div>';
   };
+
+  /* 실전 탭(#/board)이 같은 목록을 읽도록 내보낸다 — 원칙의 정본은 판단일지 한 곳(2026-12-08). */
+  V.principles = principles;
 
   w.Views = V;
 })(window);

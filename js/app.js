@@ -2,7 +2,7 @@
 (function (w) {
   'use strict';
 
-  /* 탭 — 확정된 다섯 개, 이 순서 그대로(2026-12-07 글 탭을 뺐다).
+  /* 탭 — 여섯 개, 이 순서 그대로(2026-12-08 원강 님: 실전 탭을 리밸런싱과 판단일지 사이에 넣었다).
      이 한 목록을 위 탭(.nav, 넓은 화면)과 아래 탭바(.tabbar, 768px 이하)가 함께 쓴다.
      short = 폰 아래 탭바에 쓰는 짧은 이름, icon = 그 위 작은 그림.
      (일정·도구 화면은 #/calendar · #/tools 로 열린다. 탭에는 넣지 않는다.) */
@@ -11,7 +11,9 @@
     market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5V19.5h16"/><path d="M7.2 15.4l3.6-4.2 3 2.6L18.6 7"/><path d="M18.6 7h-3.2"/></svg>',
     gauge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 17a7.8 7.8 0 1 1 15.2 0"/><path d="M12 17l4.2-5.2"/><circle cx="12" cy="17" r="1.3"/></svg>',
     rebalance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.6h13.4"/><path d="M14.6 4.8l2.8 2.8-2.8 2.8"/><path d="M20 16.4H6.6"/><path d="M9.4 13.6 6.6 16.4l2.8 2.8"/></svg>',
-    journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h9.6a1 1 0 0 1 1 1v15.4H8a1 1 0 0 1-1-1z"/><path d="M4.6 17.8h2.6"/><path d="M9.6 8h5.4M9.6 11.6h5.4"/></svg>'
+    journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.8h9.6a1 1 0 0 1 1 1v15.4H8a1 1 0 0 1-1-1z"/><path d="M4.6 17.8h2.6"/><path d="M9.6 8h5.4M9.6 11.6h5.4"/></svg>',
+    /* 실전 — 분할 매수 집행과 오늘 판단. 번개(바로 집행) 한 획. */
+    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 6.4 13.2h4.4L10.6 21l6.9-10.4h-4.6z"/></svg>'
   };
 
   var NAV = [
@@ -19,6 +21,8 @@
     { href: '#/market', label: '증시', short: '증시', key: 'market', icon: IC.market },
     { href: '#/gauge', label: '매수 지표', short: '지표', key: 'gauge', icon: IC.gauge },
     { href: '#/rebalance', label: '리밸런싱', short: '리밸런싱', key: 'rebalance', icon: IC.rebalance },
+    /* 2026-12-08 원강 님 — 새 보드(전광판은 홈으로)는 '실전' 탭. 리밸런싱과 판단일지 사이. */
+    { href: '#/board', label: '실전', short: '실전', key: 'board', icon: IC.board },
     /* 2026-12-08 원강 님 — 기록 탭의 이름은 '판단일지'. (홈은 '홈' 그대로) */
     { href: '#/journal', label: '판단일지', short: '판단일지', key: 'journal', icon: IC.journal }
   ];
@@ -65,6 +69,7 @@
     if (path.indexOf('/calendar') === 0) return 'calendar';
     if (path.indexOf('/tools') === 0) return 'tools';
     if (path.indexOf('/rebalance') === 0) return 'rebalance';
+    if (path.indexOf('/board') === 0) return 'board';
     if (path.indexOf('/journal') === 0) return 'journal';
     if (path.indexOf('/verify') === 0) return 'journal';   /* 옛 경로 — 기록 안 검증 섹션 */
     if (path.indexOf('/read') === 0) return 'readings';
@@ -165,6 +170,10 @@
         });
       }
       else if (parts[0] === 'rebalance') Views.rebalance(host);
+      else if (parts[0] === 'board') {
+        if (typeof Views.board === 'function') Views.board(host);
+        else host.innerHTML = '<div class="empty">실전 화면을 불러오지 못했습니다. 새로 고쳐 주세요.</div>';
+      }
       else if (parts[0] === 'journal') Views.journal(host, parts[1]);
       else if ((parts[0] === 'readings' || parts[0] === 'note') && !w.PostStore) {
         /* 글 화면 코드는 그 탭에 처음 들어갈 때 받는다 */

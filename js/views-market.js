@@ -271,6 +271,14 @@
     h += idxPanel(market);
     h += statusLine();   // 아래 표(관심 종목·마켓맵·순위)의 스냅샷 기준일 — 지수 카드와 섞이지 않게 뒤에 둔다
 
+    /* 시장 브리핑 — 홈에서 옮겨 온 목록(주별·한 달, 제목을 누르면 본문 펼치기).
+       자료는 data/briefings.json, 실패하면 내장 대체본. 로그인 여부와 무관하게 그린다.
+       홈에는 한 줄 링크만 있고 목록은 이 한 곳뿐이다(2026-12-08 원강 님). */
+    h += '<section class="panel mkt-briefpanel"><div class="card-h"><h2>시장 브리핑</h2>' +
+      '<span class="right"><span class="src">data/briefings.json</span></span></div>' +
+      '<div class="note" style="margin-top:2px">제목을 누르면 본문이 펼쳐집니다. 주별·한 달로 나눠 봅니다.</div>' +
+      '<div id="mktBriefs" class="mkt-briefs"></div></section>';
+
     /* ② 보유 및 관심 종목 — r2 컨테이너 형식 그대로(차트 6칸만 제외, 우리 보유 정보는 끝에 덧붙임) */
     var hwView = S.get('mkt.hwView', 'all');
     if (['all', 'held', 'watch'].indexOf(hwView) < 0) hwView = 'all';
@@ -504,6 +512,7 @@
     bindHearts(view);
     bindListTop();
     setListTop(view);
+    if (w.Views && typeof Views.briefs === 'function') Views.briefs(view.querySelector('#mktBriefs'));
     if (st.mapScope !== 'SECTOR') {
       var box = view.querySelector('#mapbox');
       if (box) {

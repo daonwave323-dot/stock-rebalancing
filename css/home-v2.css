@@ -1,4 +1,4 @@
-/* 홈 미리보기 — ① 전광판 · ② 내 종목/분할매수 · ③ 오늘 판단  (2026-12-08)
+/* 홈 ① 전광판 · 실전 탭 ② 내 종목/분할매수 · ③ 오늘 판단  (2026-12-08)
    규칙: 기존 변수(var(--panel) 등)만 쓰고, 그라데이션·글로우 없이 플랫 단색으로만 칠한다.
    클래스는 모두 h2- 로 시작해 기존 화면에 영향을 주지 않는다. */
 
@@ -64,6 +64,63 @@ button.h2-cell:hover { border-color: var(--line2); background: #2a3240; }
 .h2-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10.5px;
   border: 1px solid var(--line2); background: var(--sunken); color: var(--dim); }
 .h2-tag.on { color: #f0c66a; border-color: #6b5526; background: #3a2f16; }
+
+/* ---------------------------------------------------------------- 전광판 색 (2026-12-08 원강 님)
+   플랫 단색만 쓴다(그라데이션·글로우 없음). 다크 패널 톤은 그대로 두고,
+   값·막대·태그에만 색을 준다 — 본문 글자는 회색 계열 그대로(가독성 우선).
+   상승=빨강 · 하락=파랑(국장 관례) / 트리거 회색→앰버→초록 / 현금 막대 하늘색, 목표선 흰 선. */
+.h2-feed {
+  --fb-up: #e2808f;
+  --fb-down: #7fa9d8;
+  --fb-amber: #e0b25c;
+  --fb-green: #43b795;
+  --fb-sky: #6a9ae0;
+  --fb-line: #cfd6e2;
+  --fb-track: #2c3442;
+}
+.h2-feed .h2-btn.on { background: #39435a; border-color: #5a6c8c; }
+.h2-feed .h2-dim { color: var(--dim); }
+.h2-feed .h2-chg { font-family: var(--mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.h2-feed .h2-chg.up { color: var(--fb-up); }
+.h2-feed .h2-chg.down { color: var(--fb-down); }
+/* 등락 폭 막대 — 색만으로 읽지 않게 숫자가 늘 함께 있다 */
+.h2-feed .h2-mv { display: block; height: 3px; border-radius: 99px; background: var(--fb-track); margin-top: 7px; overflow: hidden; }
+.h2-feed .h2-mv i { display: block; height: 100%; border-radius: 99px; }
+.h2-feed .h2-mv.up i { background: var(--fb-up); }
+.h2-feed .h2-mv.down i { background: var(--fb-down); }
+/* 국장 4대 트리거 — 0 회색 / 1~3 앰버 / 4 초록 */
+.h2-feed .h2-trigcell .h2-v { color: var(--dim); }
+.h2-feed .h2-trigcell.mid .h2-v { color: var(--fb-amber); }
+.h2-feed .h2-trigcell.full .h2-v { color: var(--fb-green); }
+.h2-feed .h2-trigbars { display: flex; gap: 3px; margin-top: 8px; }
+.h2-feed .h2-trigbars i { flex: 1 1 0; height: 3px; border-radius: 99px; background: var(--fb-track); }
+.h2-feed .h2-trigcell.mid .h2-trigbars i.on { background: var(--fb-amber); }
+.h2-feed .h2-trigcell.full .h2-trigbars i.on { background: var(--fb-green); }
+.h2-feed .h2-on { color: var(--fb-green); font-weight: 700; }
+/* 내 현금 비중 — 막대는 하늘색 단색, 목표선은 흰 선. 상태는 글자 색으로만 구분 */
+.h2-feed .h2-cashcell .h2-bar i { background: var(--fb-sky); }
+.h2-feed .h2-cashcell .h2-bar u { background: var(--fb-line); width: 2px; }
+.h2-feed .h2-cashcell.over .h2-s { color: var(--fb-amber); }
+.h2-feed .h2-cashcell.under .h2-s { color: var(--fb-down); }
+
+/* 한 줄 — 다음 일정 / 최신 브리핑(같은 정보가 두 군데 생기지 않게 여기 한 줄뿐) */
+.h2-rows { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.h2-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 9px 12px;
+  border: 0; background: none; color: var(--tx); font: inherit; font-size: 12.5px; text-decoration: none;
+  cursor: pointer; border-bottom: 1px solid #2c3442; }
+.h2-rows > *:last-child { border-bottom: 0; }
+.h2-row:hover { background: #2a3240; text-decoration: none; }
+.h2-row.open { background: #2a3240; }
+.h2-rk { flex: 0 0 auto; font-size: 11px; color: var(--dim); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 7px; }
+.h2-rt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h2-rs { flex: 0 0 auto; color: var(--dim); font-size: 11.5px; }
+.h2-rv { flex: 0 0 auto; color: var(--tx2); font-size: 11.5px; }
+.h2-flow.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .h2-row { flex-wrap: wrap; row-gap: 2px; }
+  .h2-rs { display: none; }
+  .h2-rt { flex: 1 1 100%; order: 3; white-space: normal; }
+}
 
 /* 드로어 */
 .h2-drawer { margin-top: 10px; background: #20252f; border: 1px solid var(--line2); border-radius: 12px; padding: 13px; }
