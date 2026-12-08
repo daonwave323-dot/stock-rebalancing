@@ -16,7 +16,10 @@
   var journalFocus = null;     /* 일지에서 방금 누른 매매 — 줄을 강조한다 */
   var verifyTradeFocus = null; /* 검증 섹션에서 강조할 매매(일지 ↔ 검증 연결) */
   var journalOnlyBad = false;  /* 원칙 위반 매매만 보기 */
-  var journalMarket = 'us';    /* 기록 탭 '거래 추가'의 시장 탭 — 미국(달러)/국내(원). 저장 시 기록의 market 이 된다 */
+  var journalMarket = 'us';    /* 판단일지 '매매 기록 추가'의 시장 탭 — 미국(달러)/국내(원). 저장 시 기록의 market 이 된다 */
+  /* 2026-12-08 — 새 판단 입력은 홈 ③(오늘 판단 남기기)에서 남긴다. 판단일지의 입력 폼은
+     수정하거나 수량·체결가까지 적는 매매 기록을 추가할 때만 연다(중복 섹션 정리). */
+  var journalNewTrade = false;
   /* 담기 단계의 임시 목록 — 화면 상태로만 둔다(새 저장 키 없음). 판단 저장을 누르기 전에는 아무것도 저장되지 않는다. */
   var journalCart = [];
   var journalCartFor = null;   /* 이 목록이 어느 판단(수정 중 id)의 것인지 — null 이면 새 판단 */
@@ -4270,10 +4273,10 @@
    * 데이터 대신 한 줄 안내와 구글·카카오·네이버 버튼만 두고, 저장값은 지우지 않는다. */
   V.loginGate = function (view, kind) {
     var isReb = kind === 'rebalance';
-    var title = isReb ? '리밸런싱' : '기록';
+    var title = isReb ? '리밸런싱' : '판단일지';
     var msg = isReb
       ? '로그인하면 내 리밸런싱 계획과 집행 기록이 보입니다.'
-      : '로그인하면 내 매매일지와 펀치카드가 보입니다.';
+      : '로그인하면 내 판단일지와 펀치카드가 보입니다.';
     view.innerHTML =
       '<section class="hero"><div class="crumb"><a href="#/">홈</a> / ' + title + '</div>' +
         '<h1>' + title + '</h1></section>' +
@@ -4285,8 +4288,10 @@
   V.journal = function (view) {
     if (!signedIn()) return V.loginGate(view, 'journal');   /* 로그아웃 — 매매일지·펀치카드를 그리지 않는다 */    var all = journal();
     var list = all.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-    var badCount = all.filter(function (r) { return r.principles && r.principles.pass === false; }).length;
-    var shown = journalOnlyBad ? list.filter(function (r) { return r.principles && r.principles.pass === false; }) : list;
+    /* 원칙 미통과는 '매수' 판단만 센다 — 홈에서 남긴 관망·매도 기록은 원칙을 묻지 않는다(2026-12-08). */
+    var isBadBuy = function (r) { return r && r.side === '매수' && r.principles && r.principles.pass === false; };
+    var badCount = all.filter(isBadBuy).length;
+    var shown = journalOnlyBad ? list.filter(isBadBuy) : list;
     var editRec = journalEditId ? all.filter(function (r) { return r.id === journalEditId; })[0] : null;
     if (editRec) journalMarket = (editRec.market === 'kr' || editRec.market === '국내') ? 'kr' : 'us';
     /* 수정할 때는 그 판단(같은 grp)의 기록을 장바구니(journalCart)에 담아 둔다 — 묶음이 깨지지 않게.
@@ -4359,11 +4364,12 @@
       '</div>';
     }
     var jRowSeq = 1;   /* 줄마다 붙는 번호 — 지웠다 늘려도 겹치지 않게 */
-    var stats = { n: list.length, buy: 0, sell: 0, buyAmt: 0, sellAmt: 0, syms: {} };
+    var stats = { n: list.length, buy: 0, sell: 0, wait: 0, buyAmt: 0, sellAmt: 0, syms: {} };
     list.forEach(function (r) {
       var amt = (r.qty || 0) * (r.price || 0);
       if (r.side === '매수') { stats.buy++; stats.buyAmt += amt; }
-      else { stats.sell++; stats.sellAmt += amt; }
+      else if (r.side === '매도') { stats.sell++; stats.sellAmt += amt; }
+      else { stats.wait++; }   /* 관망 — 홈에서 남긴 판단. 매도로 세지 않는다(2026-12-08) */
       stats.syms[r.sym] = (stats.syms[r.sym] || 0) + 1;
     });
     /* 수정할 때는 접어 둔 칸(메모·예측·근거·원칙)에 값이 있으면 '자세히'를 펼친 채로 연다. */
@@ -4396,9 +4402,11 @@
         : '<span class="dim">기록 없음</span>') + snapMarketLine(r);
     }
     function prCell(r) {
-      return r.principles        ? (r.principles.pass ? '<span class="badge good">원칙 통과</span>'
-          : '<span class="badge red">미통과 ' + r.principles.checked + '/' + r.principles.total + '</span>')
-        : '<span class="badge grey">기록 없음</span>';
+      if (!r.principles) return '<span class="badge grey">기록 없음</span>';
+      if (r.principles.pass) return '<span class="badge good">원칙 통과</span>';
+      /* 홈에서 남긴 관망·매도 판단은 매수 원칙을 묻지 않는다 — 빨간 '미통과'로 보이지 않게 */
+      if (r.side !== '매수') return '<span class="badge grey">원칙 해당 없음</span>';
+      return '<span class="badge red">미통과 ' + r.principles.checked + '/' + r.principles.total + '</span>';
     }
     /* 예측·이력 한 줄 — 예측이 있거나 고친/지운 흔적이 있으면 목록에 붙인다 */
     function foreLine(r) {
@@ -4552,17 +4560,35 @@
         '<span>' + esc(p.text) + '</span></label>';
     }).join('');
 
+    /* 새 판단 입력 폼은 기본으로 접어 둔다 — 홈 ③(오늘 판단 남기기)과 겹치던 자리(2026-12-08).
+       수정(editRec)하거나 '수량·체결가까지 적기'를 눌렀을 때만 연다. */
+    var showForm = !!editRec || journalNewTrade;
+    function ctaPanel() {
+      return '<div class="panel j-cta">' +
+        '<div class="panel-h"><h2>오늘 판단은 홈에서</h2><span class="spacer"></span>' +
+          '<a class="btn primary sm" href="#/">홈에서 판단 남기기 →</a></div>' +
+        '<p class="note" style="margin:0">홈 ③ <b>오늘 판단 남기기</b>에서 원칙 3개와 메모를 저장하면 이 펀치카드·아래 일지에 바로 붙습니다. ' +
+          '여기서는 쌓인 판단을 보고 고치고 지웁니다.</p>' +
+        '<div class="row" style="margin-top:9px">' +
+          '<button class="btn sm ghost" type="button" id="jNewTrade">+ 매매 기록 추가 (수량·체결가·예측)</button>' +
+        '</div>' +
+      '</div>';
+    }
+
     view.innerHTML =
-      '<section class="hero"><div class="crumb"><a href="#/">홈</a> / 기록</div>' +
-        '<h1>기록</h1>' +        '<p>한 번의 판단 = 담은 종목 전체. 저장하면 담은 종목이 각각 매매일지에 남고 보유 수량·평단과 리밸런싱 숫자가 함께 바뀝니다. ' +
-          '원칙을 모두 통과한 <b>매수 판단</b>이 펀치카드 한 칸이 됩니다.</p></section>' +
+      '<section class="hero"><div class="crumb"><a href="#/">홈</a> / 판단일지</div>' +
+        '<h1>판단일지</h1>' +
+        '<p>홈 ③에서 남긴 오늘의 판단과 예전 매매 기록이 이 한 곳에 쌓입니다 — 판단은 펀치카드 한 칸, ' +
+          '수정·삭제·이력은 그대로 남습니다. 새 판단은 <a href="#/">홈</a>에서 남기고, ' +
+          '수량·체결가가 있는 매매는 <b>매매 기록 추가</b>로 적습니다.</p></section>' +
 
       punchHtml() +
       /* 상단 요약 수치 줄 */
       '<div class="panel tight j-strip">' +
         '<div class="j-strip-in">' +
           '<span><b>' + stats.n + '</b> 건</span>' +
-          '<span>매수 <b>' + stats.buy + '</b> · 매도 <b>' + stats.sell + '</b></span>' +
+          '<span>매수 <b>' + stats.buy + '</b> · 매도 <b>' + stats.sell + '</b>' +
+            (stats.wait ? ' · 관망 <b>' + stats.wait + '</b>' : '') + '</span>' +
           '<span>매수 금액 <b>' + F.int(stats.buyAmt) + '</b>원</span>' +
           '<span>매도 금액 <b>' + F.int(stats.sellAmt) + '</b>원</span>' +
           '<span class="' + (badCount ? 'neg' : 'dim') + '">원칙 미통과 <b>' + badCount + '</b></span>' +
@@ -4580,13 +4606,16 @@
         '</div>' +
       '</div>' +
 
+      (showForm ? '' : ctaPanel()) +
+      (showForm ?
       '<div class="panel">' +
-        '<div class="panel-h"><h2>' + (editRec ? '기록 수정' : '거래 추가') + '</h2>' +
+        '<div class="panel-h"><h2>' + (editRec ? '기록 수정' : '매매 기록 추가') + '</h2>' +
           '<span class="g-seg j-mkt" role="group" aria-label="시장">' +
             '<button type="button" data-jmkt="us" class="' + (journalMarket === 'us' ? 'on' : '') + '">미국 ($)</button>' +
             '<button type="button" data-jmkt="kr" class="' + (journalMarket === 'kr' ? 'on' : '') + '">국내 (원)</button>' +
           '</span>' +
-          (editRec ? '<span class="badge amber">수정 중</span>' : '') +          '<span class="note">한 판단에 여러 종목을 담아도 펀치카드는 한 칸입니다</span></div>' +
+          (editRec ? '<span class="badge amber">수정 중</span>' : '') +          '<span class="note">한 판단에 여러 종목을 담아도 펀치카드는 한 칸입니다</span>' +
+          (showForm && !editRec ? '<span class="spacer"></span><button class="btn sm ghost" type="button" id="jCloseNew">닫기</button>' : '') + '</div>' +
         '<form id="jForm" class="form-grid jform">' +
           '<div class="field j-date"><label for="jDate">날짜</label><input type="date" id="jDate" value="' + (editRec ? editRec.date : F.today()) + '" required></div>' +
           '<div class="field j-side"><label for="jSide">구분</label><select id="jSide">' +
@@ -4637,7 +4666,7 @@
             (editRec ? '판단 저장 (수정)' : '판단 저장') + '</button>' +
             '<span class="note" id="jSaveNote">' + (journalCart.length ? journalCart.length + '종목을 한 판단으로 저장합니다.' : '담은 종목이 없으면 저장할 수 없습니다.') + '</span></div>' +        '</form>' +
         (editRec ? '<div class="row" style="margin-top:8px"><button class="btn ghost sm" type="button" id="jCancel">수정 취소</button></div>' : '') +
-      '</div>' +
+      '</div>' : '') +
 
       histHtml +
 
@@ -4663,7 +4692,7 @@
             '<th>날짜</th><th>증권사</th><th>계좌</th><th>구분</th><th>종목코드</th><th>종목명</th><th>시장</th>' +
             '<th>수량</th><th>가격</th><th>금액</th><th>그날 점수 (TQQQ / SOXL)</th><th>원칙</th><th>메모</th><th></th>' +
           '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>'
-          : '<div class="empty">' + (journalOnlyBad ? '원칙을 통과하지 못한 매매가 없습니다.' : '아직 기록이 없습니다. 위에서 첫 매매를 남겨 보세요.') + '</div>') +      '</div>' +
+          : '<div class="empty">' + (journalOnlyBad ? '원칙을 통과하지 못한 매매가 없습니다.' : '아직 기록이 없습니다 — 홈 ③에서 오늘 판단을 남기거나 위의 <b>+ 매매 기록 추가</b>로 적어 보세요.') + '</div>') +      '</div>' +
 
       trashHtml;
     /* 원칙 체크 상태 — 저장할 때 읽는다 */
@@ -4863,7 +4892,7 @@
     if (w.Mkt && !Mkt.ready && Mkt.load) Mkt.load().then(function () {
       entryRows().forEach(function (r) { if (!r.__jpick) autoNameFor(r); });
     }).catch(function () {});
-    el('#jForm', view).addEventListener('submit', function (e) {
+    el('#jForm', view) && el('#jForm', view).addEventListener('submit', function (e) {
       e.preventDefault();
       var wasEdit = !!editRec;
       var date = el('#jDate', view).value;
@@ -4944,6 +4973,7 @@
       S.set(JOURNAL_KEY, arr);
       journalCart = [];
       journalCartFor = null;
+      journalNewTrade = false;   /* 저장하면 열어 둔 매매 기록 폼을 다시 접는다 */
       /* 수정을 마치면 예측은 다시 잠그고, 그 판단의 이력을 펼쳐 보여 준다. */
       if (wasEdit) {
         journalUnlock = false;
@@ -4970,6 +5000,24 @@
         journalUnlock = false;        V.journal(liveView());
       });
     }
+
+    /* 새 판단은 홈 ③에서 — 이 화면의 입력 폼은 필요할 때만 연다(2026-12-08). */
+    var jNewTradeBtn = el('#jNewTrade', view);
+    if (jNewTradeBtn) jNewTradeBtn.addEventListener('click', function () {
+      journalNewTrade = true;
+      V.journal(liveView());
+      setTimeout(function () {
+        var f = el('#jFirstSym', liveView()) || el('[data-jf="sym"]', liveView());
+        if (f) f.focus();
+      }, 40);
+    });
+    var jCloseNewBtn = el('#jCloseNew', view);
+    if (jCloseNewBtn) jCloseNewBtn.addEventListener('click', function () {
+      journalNewTrade = false;
+      journalCart = [];
+      journalCartFor = null;
+      V.journal(liveView());
+    });
 
     /* 예측 잠금 해제 — 푼 사실 자체를 이력에 남긴다(그 뒤에 고쳐도 흔적이 남는다) */
     var fUnlock = el('#jForeUnlock', view);
@@ -5025,6 +5073,7 @@
     on(view, 'click', '[data-edit]', function (e, t) {
       journalEditId = t.getAttribute('data-edit');
       journalUnlock = false;
+      journalNewTrade = false;
       V.journal(liveView());
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });

@@ -19,7 +19,8 @@
     { href: '#/market', label: '증시', short: '증시', key: 'market', icon: IC.market },
     { href: '#/gauge', label: '매수 지표', short: '지표', key: 'gauge', icon: IC.gauge },
     { href: '#/rebalance', label: '리밸런싱', short: '리밸런싱', key: 'rebalance', icon: IC.rebalance },
-    { href: '#/journal', label: '기록', short: '기록', key: 'journal', icon: IC.journal }
+    /* 2026-12-08 원강 님 — 기록 탭의 이름은 '판단일지'. (홈은 '홈' 그대로) */
+    { href: '#/journal', label: '판단일지', short: '판단일지', key: 'journal', icon: IC.journal }
   ];
 
   function buildNav() {
