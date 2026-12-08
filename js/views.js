@@ -693,18 +693,21 @@
    * ③ 최근 기록 3건 ④ 카페 브리핑 링크. 뺀 것: 매수 지표 카드 2개·내 종목 시세·
    * 아침 메일·주간 요약 메일·머니팔자 배너·읽을거리·내 자리·최근 판단(검증).
    * 값은 기존 data/*.json 과 이 브라우저 저장값으로 계산한 것만 쓴다(지어내지 않는다). */
-  V.home = function (view) {    var t = Data.scores.targets, now = Data.now();
+  V.home = function (view) {
+    var t = Data.scores.targets, now = Data.now();
     var closest = Data.closestCase();
     var locked = !signedIn();          /* 로그아웃 — 개인 수치·판단·할 일은 그리지 않는다 */
     var ver = locked ? [] : verifyRows();
     var pf = locked ? null : portfolioState();
     var asOf = Data.asOf();
     var badCount = locked ? 0 : journal().filter(function (r) { return r.principles && r.principles.pass === false; }).length;
-    /* 기준(정규장·프리마켓)은 매수 지표와 한 곳(Basis)을 함께 쓴다. 홈에는 토글을 두지 않는다. */
-    var basis = w.Basis ? Basis.get() : 'close';
-    var liveOn = !!(w.Basis && basis === 'live' && Basis.status().hasLive);
 
-    /* 프리마켓 기준인데 매수 지표 자료를 아직 안 받았으면 받아서 다시 그린다(첫 화면을 가볍게) */
+    /* 기준 — 정규장(확정 종가) / 프리마켓(실시간 추정). 원본 MarketScreen 의 두 탭과 같은 구분이고,
+       고른 기준은 홈·매수 지표가 함께 쓴다(Basis 한 곳에 저장). */
+    var basis = w.Basis ? Basis.get() : 'close';
+    var liveNote = w.Basis ? Basis.status() : null;
+
+    /* 프리마켓인데 매수 지표 자료를 아직 안 받았으면 받아서 다시 그린다(첫 화면을 무겁게 하지 않는다) */
     if (basis === 'live' && w.Basis && Basis.status().hasLive && !Data.gauge && Data.loadGauge && !homeLoadingGauge) {
       homeLoadingGauge = true;
       Data.loadGauge().then(function () { homeLoadingGauge = false; V.home(liveView()); })
@@ -718,126 +721,351 @@
       return GaugeMath.scoreOf(l.values, key);
     }
 
-    /* ① 오늘 — 두 점수를 한 줄로. 점수·판정은 매수 지표와 같은 자료·같은 식(scores.json / gauge.json). */
-    function scoreCell(key) {
+    function card(key, cls) {
       var s = t[key];
+      var SHORT = { dd: '고점 대비 낙폭', wrsi: '주간 RSI', vixr: 'VIX/50일', gap: '200일선 이격', drsi: '일간 RSI', vixp: '공포 백분위' };
       var lr = liveRows(key);
       var score = lr ? lr.score : s.score;
       var verdict = lr && w.GaugeMath ? GaugeMath.verdictOf(score) : s.verdict;
-      /* 반도체만 2단계 브레이크 — 매수 지표와 같은 판정(90점 돌파라도 업황·금리 전에는 경보) */
+      /* 반도체만 2단계 브레이크 — 90점을 넘어도 업황 자리가 아니면 '매수' 대신 '경보'(매수 지표와 같은 판정) */
       var br = (w.Data && Data.brake) ? Data.brake(key) : null;
       var warn = !!(br && score >= 90 && !br.pass);
-      return '<span class="home-sc"><i class="sym">' + esc(s.symbol) + '</i>' +
-        '<b class="mono">' + F.num(score) + '</b>' +
-        '<em' + (warn ? ' class="warn"' : '') + '>' + esc(warn ? '90점 돌파 · 경보' : verdict.label) + '</em></span>';
+      if (warn) verdict = { label: '90점 돌파 · 경보', sub: '업황·금리 확인 전에는 매수가 아닙니다' };
+      var rows = lr ? lr.rows : s.rows;
+      var bars = rows.map(function (r) {
+        var c = (r.converted === null || r.converted === undefined) ? 0 : r.converted;
+        return '<li><span>' + esc(SHORT[r.key] || r.name) + '</span>' +
+          '<span class="track"><i class="' + (c >= 90 ? 'hi' : '') + '" style="width:' + Math.max(0, Math.min(100, c)) + '%"></i></span>' +
+          '<b>' + (r.converted === null || r.converted === undefined ? '—' : F.num(r.converted)) + '</b></li>';
+      }).join('');
+      /* 2단계 브레이크 한 줄 — 매수 지표 카드와 같은 값·같은 자료(data/crashes_sox.json) */
+      var brakeLine = '';
+      if (br) {
+        var sn = (w.Data && Data.nowFor) ? Data.nowFor(key) : null;
+        brakeLine = '<p class="note" style="margin:6px 0 0">' +
+          '<b>2단계 · 업황·금리</b> ' + (br.pass ? '<span class="badge good">조건 충족</span>' : '<span class="badge amber">경보 유지</span>') +
+          '<br>SOX 고점 대비 ' + F.pct(br.dd, 1) + ' (' + (br.band ? '바닥권 −35~−53%' : '바닥권 아님') + ')' +
+          ' · 경과 ' + F.num(br.months, 1) + '개월 (' + (br.dur_ok ? '8~14개월 구간' : '8~14개월 전') + ')' +
+          (sn ? ' · 고점 ' + F.day(sn.peak_date) + ' → 저점 ' + F.day(sn.trough) : '') + '</p>';
+      }
+      return '<article class="score-card ' + cls + '">' +
+        '<header><span class="sym">' + esc(s.symbol) + '</span><span class="ttl">' + esc(s.label) + '</span>' +
+          (lr ? '<span class="badge live" style="margin-left:auto">프리마켓(추정)</span>' : '') +
+          (warn ? '<span class="badge amber" style="margin-left:auto">경보</span>' : '') + '</header>' +
+        '<div class="score-big">' + F.num(score) + '<small>/ 100</small></div>' +
+        '<div class="verdict"><b>' + esc(verdict.label) + '</b><span>' + esc(verdict.sub) + '</span></div>' +
+        '<div class="meter"><i style="width:' + score + '%"></i></div>' +
+        '<ul class="bars">' + bars + '</ul>' +
+        brakeLine +
+        '<a class="btn ghost sm" href="#/gauge">지표 자세히 →</a>' +
+        '</article>';
     }
 
-    /* ② 할 일 — 리밸런싱 요약 한 줄(밴드 이탈 종목·조정 수량·필요 현금). 계산은 표와 같은 rebPlan. */
-    function workHtml() {
-      /* 로그아웃 — 내 계좌·할 일은 그리지 않고 한 줄 안내만 (2026-12-06 잠금 유지) */
-      if (locked) return '<p class="sub-line dim">로그인하면 내 리밸런싱 할 일이 보입니다.</p>';
-      if (!pf) {
-        return '<p class="big-line dim">보유를 넣으면 표시됩니다</p>' +
-          '<p class="sub-line">리밸런싱 탭에 티커·수량·평단가를 넣으면 밴드 이탈과 사고팔 주수를 여기서 계산합니다. ' +
-          '<a href="#/rebalance">리밸런싱 →</a></p>';
-      }
-      if (!pf.totalValue) {
-        return '<p class="big-line dim">현재가·수량이 비어 있습니다</p>' +
-          '<p class="sub-line">리밸런싱 표에서 현재가와 수량을 채워 주세요. <a href="#/rebalance">리밸런싱 →</a></p>';
-      }      var bandTxt = pf.bands.us === pf.bands.kr
+    var matched = '';
+    if (closest) {
+      var m = closest.now_match;
+      matched = '가장 닮은 사례 <b>' + esc(closest.short + ' ' + closest.name) + '</b>의 ' + F.day(m.date) +
+        ' (고점 +' + m.day + '거래일, 낙폭 ' + F.pct(m.dd, 1) + ', 거리 ' + F.num(m.distance, 2) + ') → 그 뒤 30거래일 ' +
+        '<b class="' + (m.fwd30 === null ? '' : (m.fwd30 < 0 ? 'neg' : 'pos')) + '">' + F.pct(m.fwd30, 1) + '</b>';
+    }
+
+    /* ② 내 자리 — 시장 자리 + 내 계좌 (미국장은 환율로 원화 환산) */
+    var myPos;
+    if (locked) {
+      myPos = loginGateHtml('로그인하면 내 계좌·최근 판단·오늘 할 일이 보입니다.');
+    } else if (!pf) {
+      myPos = '<p class="big-line dim">보유를 먼저 넣어 주세요</p>' +
+        '<p class="sub-line">리밸런싱의 미국장(달러)·국장(원) 탭에 티커·수량·평균단가를 넣으면 비중과 밴드 이탈을 여기서 계산합니다. ' +
+        '<a href="#/rebalance">보유 넣기 →</a></p>';
+    } else {
+      var usd = function (v) { return '$' + Math.round(Number(v) || 0).toLocaleString('ko-KR'); };
+      var parts = [];
+      parts.push('미국장 ' + usd(pf.us.totalValue) + (pf.rate ? ' (약 ' + F.int(pf.usKrw) + '원)' : ' (환율 값 없음)'));
+      parts.push('국장 ' + F.int(pf.krKrw) + '원');
+      if (pf.topRow) parts.push('최대 비중 ' + (pf.topRow.mkt === 'kr' ? '[국장] ' : '[미국장] ') + esc(pf.topRow.sym || '이름 없음') + ' ' + F.num(pf.topRow.weight, 1) + '%');
+      parts.push('밴드 이탈 ' + pf.out + '종목');
+      myPos = (pf.krwOnly
+          ? '<p class="big-line">국장 ' + F.int(pf.krKrw) + '원 <span class="dim">· 미국장은 환율 값이 없어 환산 전</span></p>'
+          : '<p class="big-line">총 ' + F.won(pf.totalValue) + '원 · 평가손익 ' +
+            '<span class="' + (pf.pl >= 0 ? 'pos' : 'neg') + '">' + (pf.pl >= 0 ? '+' : '') + F.int(pf.pl) + '원' +
+            (pf.plPct === null ? '' : ' (' + F.pct(pf.plPct, 1) + ')') + '</span></p>') +
+        '<p class="sub-line">' + parts.join(' · ') +
+          '<br><span class="dim">' + (pf.rate ? '환율 ' + F.int(pf.rate) + '원/달러로 환산 · 국장은 원금액' : '환율 값 없음 — 미국장 원 환산 전') +
+          '</span> · <a href="#/rebalance">표 보기 →</a></p>';
+    }
+
+    /* ③ 최근 판단 */
+    var recent = ver.slice(0, 3);
+    var verHtml;
+    if (locked) {
+      verHtml = '<p class="sub-line dim">로그인하면 최근 판단이 보입니다.</p>';
+    } else if (!recent.length) {
+      verHtml = '<p class="sub-line dim">아직 남긴 판단이 없습니다. <a href="#/journal/verify">첫 판단 남기기 →</a></p>';
+    } else {
+      verHtml = '<ul class="list">' + recent.map(function (v) {
+        return '<li>' + F.day(v.r.date) + ' · <b>' + esc(v.r.call) + '</b> · ' +
+          (v.ret === null ? '30거래일 뒤 자료 없음' : '30거래일 뒤 ' + F.pct(v.ret, 1)) + ' · ' +
+          gradeBadge(v.r.call, v.ret) + '</li>';
+      }).join('') + '</ul>';
+    }
+
+    /* ④ 오늘 할 일 */
+    var todo;
+    if (locked) {
+      todo = '<p class="sub-line dim">로그인하면 오늘 할 일이 보입니다.</p>';
+    } else if (!pf) {
+      todo = '<p class="big-line dim">보유를 먼저 넣어 주세요</p><p class="sub-line">넣는 순간 오늘 손댈 종목을 한 줄로 알려 드립니다. <a href="#/rebalance">보유 넣기 →</a></p>';
+    } else if (!pf.totalValue) {
+      todo = '<p class="big-line dim">현재가·수량이 비어 있습니다</p><p class="sub-line">리밸런싱 표에서 현재가와 수량을 채워 주세요. <a href="#/rebalance">표 열기 →</a></p>';
+    } else {
+      var hits = pf.rows.filter(function (r) { return r.isOut && Math.abs(r.drift) > 0; }).sort(function (a, b) { return Math.abs(b.drift) - Math.abs(a.drift); });
+      var bandTxt = pf.bands.us === pf.bands.kr
         ? '밴드 ±' + F.num(pf.bands.us) + '%p'
         : '밴드 미국 ±' + F.num(pf.bands.us) + ' · 국장 ±' + F.num(pf.bands.kr) + '%p';
-      /* 필요 현금 — 두 시장을 따로 계산한 값 그대로(미국장 달러·국장 원) */
-      var need = [];
-      ['us', 'kr'].forEach(function (m) {
-        var hr = mktHoldings(m);
-        if (!hr.length) return;
-        var hs = mktSettings(m);
-        var np = rebPlan(hr, { total: hs.total, band: hs.band });
-        need.push(m === 'kr' ? F.int(np.needCash || 0) + '원' : '$' + Math.round(np.needCash || 0).toLocaleString('ko-KR'));
-      });
-      var needTxt = need.length ? need.join(' + ') : '—';
-      var hits = pf.rows.filter(function (r) { return r.isOut && Math.abs(r.drift) > 0; })
-        .sort(function (a, b) { return Math.abs(b.drift) - Math.abs(a.drift); });
       if (!hits.length) {
-        return '<p class="big-line todo-ok">오늘은 없음 — 모든 종목이 밴드 안입니다</p>' +
-          '<p class="sub-line">' + bandTxt + ' · 필요 현금 ' + needTxt + ' · <a href="#/rebalance">리밸런싱 →</a></p>';
+        todo = '<p class="big-line todo-ok">오늘은 없음 — 모든 종목이 밴드 안입니다</p>' +
+          '<p class="sub-line">' + bandTxt + ' · 다음 확인은 다음 거래일. <a href="#/rebalance">표 보기 →</a></p>';
+      } else {
+        var h = hits[0];
+        var hcur = h.cur === 'KRW' ? 'KRW' : 'USD';
+        var amtTxt = function (v) {
+          return hcur === 'KRW' ? F.int(Math.abs(v)) + '원' : '$' + Math.round(Math.abs(v)).toLocaleString('ko-KR');
+        };
+        var way;
+        if ((h.sym || '').trim().toUpperCase() === 'CASH') {
+          way = amtTxt(h.diffValue) + ' ' + (h.diffValue > 0 ? '늘리는 쪽' : '줄이는 쪽');
+        } else if (h.qtyDelta < 0) {
+          way = Math.abs(h.qtyDelta) + '주 매도 쪽';
+        } else if (h.qtyDelta > 0) {
+          way = h.qtyDelta + '주 매수 쪽';
+        } else {
+          way = '금액 조정';
+        }
+        todo = '<p class="big-line todo-bad">' + (h.mkt === 'kr' ? '[국장] ' : '[미국장] ') +
+          esc(h.sym || '이름 없음') + ' ' + F.signed(h.drift, 1) + '%p 이탈 — ' + way + '</p>' +
+          '<p class="sub-line">' + bandTxt + ' · 이탈 ' + pf.out + '종목 · <a href="#/rebalance">수량 보기 →</a></p>';
       }
-      function act(h) {
-        var nm = (h.mkt === 'kr' ? '[국장] ' : '[미국장] ') + (h.sym || '이름 없음');
-        if (String(h.sym || '').trim().toUpperCase() === 'CASH') return nm + ' ' + (h.diffValue > 0 ? '늘리는 쪽' : '줄이는 쪽');
-        if (h.qtyDelta < 0) return nm + ' ' + Math.abs(h.qtyDelta) + '주 매도';
-        if (h.qtyDelta > 0) return nm + ' ' + h.qtyDelta + '주 매수';
-        return nm + ' 금액 조정';
-      }
-      var rest = hits.slice(1, 3).map(act).join(' · ');
-      return '<p class="big-line todo-bad">밴드 이탈 ' + pf.out + '종목 — ' + act(hits[0]) + '</p>' +
-        '<p class="sub-line">' + (rest ? rest + ' · ' : '') + bandTxt + ' · 필요 현금 ' + needTxt +
-        ' · <a href="#/rebalance">리밸런싱 →</a></p>';
     }
 
-    /* ③ 최근 기록 3건 — 기록 탭과 같은 저장값(localStorage)을 그대로 읽는다. */
-    function recentHtml() {
-      if (locked) return '<p class="sub-line dim">로그인하면 최근 기록 3건이 보입니다.</p>';
-      var list = journal().slice().sort(function (a, b) {
-        return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
-      }).slice(0, 3);
-      if (!list.length) {
-        return '<p class="big-line dim">아직 기록이 없습니다</p>' +
-          '<p class="sub-line">한 줄 = 거래 한 번. <a href="#/journal">첫 매매 남기기 →</a></p>';
-      }
-      return '<ul class="list home-log">' + list.map(function (r) {
-        var nm = r.name || rebNameOf({ sym: r.sym, name: '' }) || '';
-        var kr = (r.market === 'kr' || r.market === '국내' || (!r.market && isKrSym(r.sym)));
-        var px = kr ? F.int(r.price) + '원' : '$' + F.fixed(r.price, 2);
-        return '<li>' + F.day(r.date) + ' · <b>' + esc(r.side || '') + '</b> ' +
-          esc(r.sym) + (nm && nm !== r.sym ? ' <span class="dim">' + esc(nm) + '</span>' : '') +
-          ' ' + F.int(r.qty) + '주 @ ' + px + '</li>';
-      }).join('') + '</ul>' +
-        '<p class="sub-line" style="margin-top:6px"><a href="#/journal">기록 전체 →</a></p>';
-    }
+    var cases = Data.crashes.cases;
+    var caseCards = cases.map(function (c) {
+      var m2 = c.now_match;
+      return '<a class="case-card" href="#/gauge/crash/' + c.id + '" style="border-left-color:' + c.color + '">' +
+        '<div class="top"><span class="nm">' + esc(c.short) + '</span><span class="dd">' + F.pct(c.dd, 1) + '</span></div>' +
+        '<div class="meta">' + esc(c.name) + ' · 저점까지 ' + F.int(c.days_to_trough) + '거래일</div>' +
+        (m2 ? '<div class="meta">닮은 날 ' + F.day(m2.date) + ' (고점 +' + m2.day + '일, 거리 ' + F.num(m2.distance, 2) + ') → 30일 ' + F.pct(m2.fwd30, 1) + '</div>' : '') +
+        '</a>';
+    }).join('');
+
+    var readCards = Data.readings.articles.map(function (a) {
+      return '<a class="read-card" href="#/read/' + a.id + '">' +
+        '<span class="tag">' + esc(a.tag) + '</span>' +
+        '<h3>' + esc(a.title) + '</h3><p>' + esc(a.summary) + '</p></a>';
+    });
+    /* 2026-12-04 지시 — 홈은 읽을거리 한 장만 보이고 나머지는 접어 둔다. */
+    var readsFirst = readCards[0] || '';
+    var readsRest = readCards.slice(1).join('');
 
     view.innerHTML =
       installBar() +
 
       '<section class="hero">' +
-        '<div class="row" style="margin-bottom:8px"><h1 style="margin:0">오늘</h1>' +
+        '<div class="row" style="margin-bottom:8px"><h1>오늘</h1>' +
           '<span class="badge live">지연 데이터 · 점수 ' + F.day(asOf) + ' · 지수 ' + F.day(now.as_of) + ' 종가</span>' +
+          '<span class="badge">^NDX ' + F.int(now.close) + '</span>' +
         '</div>' +
-        '<p>여섯 지표로 오늘의 자리를 재고, 비중은 리밸런싱에서 맞춥니다.</p>' +
+        '<p>여섯 지표로 오늘의 자리를 재고, 계획한 비중으로 다시 맞춥니다.</p>' +
+        (basis === 'live' && !(liveNote && liveNote.hasLive)
+          ? '<p class="note" style="color:var(--amber)">data/live.json 에 실시간 값이 없어 위 두 점수는 마지막 확정 종가 그대로입니다. 값이 들어오면 이 자리에서 다시 계산됩니다.</p>'
+          : '') +
         '<div class="row" style="margin-top:10px">' +
           '<button class="btn" type="button" id="shareCard">오늘 자리 카드로 저장</button>' +
+          '<a class="btn ghost" href="#/journal/verify">판단 남기기</a>' +
           (badCount ? '<a class="badge red" href="#/journal">원칙 미통과 매매 ' + badCount + '건</a>' : '') +
         '</div>' +
       '</section>' +
 
+      /* 매수 지표 제목 옆에 기준 토글 — 따로 한 줄을 차지하지 않게(2026-12-04 지시) */
+      '<div class="row" style="justify-content:space-between;align-items:center;margin:18px 0 8px">' +
+        '<h2 style="margin:0;font-size:17px">매수 지표</h2>' +
+        '<span class="row" style="align-items:center;gap:8px">' +
+          '<span class="g-seg" id="homeBasis" role="group" aria-label="시세 기준">' +
+            '<button type="button" data-basis="close" class="' + (basis === 'close' ? 'on' : '') + '">정규장</button>' +
+            '<button type="button" data-basis="live" class="' + (basis === 'live' ? 'on' : '') + '">프리마켓</button>' +
+          '</span>' +
+          '<span class="badge ' + (basis === 'live' && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
+            (basis === 'live' ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가') : '확정(종가) · ' + F.day(asOf)) +
+          '</span>' +
+          '<button class="btn ghost sm" type="button" id="homeRefresh" aria-label="실시간 시세를 다시 불러옵니다">' +
+            '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span>' +
+          '</button>' +
+        '</span>' +
+      '</div>' +
+      '<div class="score-grid">' + card('ndx', '') + card('sox', 'sox') + '</div>' +
+
+      liveNoteLine() +
+      priceStrip(basis, t) +
+
       '<div class="daily">' +
         '<div class="block">' +
-          '<div class="lab"><b>① 오늘</b>매수 지표 점수</div>' +
+          '<div class="lab"><b>② 내 자리</b>고점 대비 낙폭</div>' +
           '<div>' +
-            '<p class="big-line home-scores">' + scoreCell('ndx') + scoreCell('sox') + '</p>' +
-            '<p class="sub-line">' + (liveOn ? '프리마켓(추정) 값' : '확정 종가 ' + F.day(asOf)) +
-              ' · 판정은 매수 지표와 같은 기준 · <a href="#/gauge">매수 지표 →</a></p>' +
+            '<p class="big-line">' + F.pct(now.dd, 1) + ' <span class="dim">· 고점 ' + F.day(now.peak_date) + ' 이후 ' + now.offset + '거래일</span></p>' +
+            '<p class="sub-line">' + (matched || '닮은 사례를 계산하지 못했습니다.') + '</p>' +
+            '<div style="margin-top:8px">' + myPos + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="block">' +
-          '<div class="lab"><b>② 할 일</b>리밸런싱</div>' +
-          '<div>' + workHtml() + '</div>' +
+          '<div class="lab"><b>③ 어제까지 남긴 판단</b>최근 3건 · 채점</div>' +
+          '<div>' + verHtml + '</div>' +
         '</div>' +
         '<div class="block">' +
-          '<div class="lab"><b>③ 최근 기록</b>3건</div>' +
-          '<div>' + recentHtml() + '</div>' +
+          '<div class="lab"><b>④ 오늘 할 일</b>리밸런싱 밴드</div>' +
+          '<div>' + todo + '</div>' +
         '</div>' +
-        '<div class="block">' +
-          '<div class="lab"><b>④ 브리핑</b>네이버 카페</div>' +
-          '<div>' +
-            '<p class="big-line"><a href="https://cafe.naver.com/stockrebalancing" target="_blank" rel="noopener">카페에서 최신 브리핑 보기 →</a></p>' +
-            '<p class="sub-line">새 브리핑은 카페에 올라옵니다.</p>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
+      '</div>' +
 
-    el('#shareCard', view).addEventListener('click', function () { shareCard(); });  };
+      '<section class="panel">' +
+        '<div class="panel-h"><h2>읽을거리</h2><span class="spacer"></span><a class="linkbtn" href="#/readings">전체 보기 →</a></div>' +
+        '<div class="read-grid">' + readsFirst + '</div>' +
+        (readsRest
+          ? '<details class="read-fold"><summary>더 보기 (' + (readCards.length - 1) + ')</summary>' +
+              '<div class="read-grid" style="margin-top:12px">' + readsRest + '</div></details>'
+          : '') +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-h"><h2>아침 메일</h2><span class="badge grey">발송은 2차</span></div>' +
+        '<p class="note" style="margin-bottom:10px">매일 아침 이 화면의 네 칸을 그대로 메일로 보낼 예정입니다. 지금은 무엇을 보낼지 미리보기만 됩니다.</p>' +
+        '<div class="row">' +
+          '<button class="btn" type="button" id="mailPreviewBtn">메일 미리보기</button>' +
+          '<button class="btn ghost" type="button" id="mailSendBtn">메일 보내기</button>' +
+        '</div>' +
+        '<div id="mailPreview" style="margin-top:12px"></div>' +
+      '</section>' +
+
+      '<section class="panel">' +
+        '<div class="panel-h"><h2>주간 요약 메일</h2></div>' +
+        '<p class="note" style="margin-bottom:10px">점수·폭락 사례·판단 채점을 한 통으로. 1차 판은 신청 폼만 있고 실제 발송은 준비 중입니다.</p>' +
+        '<form id="subForm" class="row" novalidate>' +
+          '<input type="email" id="subMail" placeholder="메일 주소" aria-label="메일 주소" ' +
+            'style="flex:1;min-width:200px;background:var(--sunken);border:1px solid var(--line2);border-radius:9px;color:var(--tx);padding:9px 11px;font:inherit">' +
+          '<button class="btn primary" type="submit">구독 신청</button>' +
+        '</form>' +
+        '<p class="note">신청 내용은 이 브라우저에만 남습니다(서버로 보내지 않습니다).</p>' +
+      '</section>' +
+
+      /* 홈 화면 맨 아래 — 머니팔자 배너(2026-12-03). 홈에서만 보이고, 누르면 머니팔자 시험판으로 넘어간다. */
+      '<a class="mp-banner" href="./moneypalja/" aria-label="머니팔자 — 오늘의 종목 사주 한 장 보러 가기">' +
+        '<picture>' +
+          '<source srcset="img/moneypalja-banner-navy.webp" type="image/webp">' +
+          '<img src="img/moneypalja-banner-navy.png" alt="머니팔자 — 주식 잠깐, 장 보고 팔자 보고, 쉬어가세요. 사람 팔자 말고 주식 팔자 · 오늘의 종목 사주 한 장" ' +
+            'width="1440" height="240" fetchpriority="low" decoding="async">' +
+        '</picture>' +
+      '</a>';
+
+    el('#shareCard', view).addEventListener('click', function () { shareCard(); });
+
+    /* 정규장 / 프리마켓 — 고른 기준을 저장하고 이 화면을 다시 그린다(매수 지표와 같은 값).
+       프리마켓을 누르면 live.json 을 새로 받아 온다 — 새로고침 단추를 따로 두지 않는다(2026-12-04 지시). */
+    els('[data-basis]', view).forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!w.Basis) return;
+        var want = b.getAttribute('data-basis');
+        if (want === 'live') {
+          b.disabled = true;
+          var t0 = b.textContent;
+          b.textContent = '불러오는 중…';
+          Basis.load(true).then(function () {
+            Basis.set('live');
+            V.home(liveView());
+          }).catch(function () {
+            b.disabled = false; b.textContent = t0;
+            toast('실시간 값을 다시 읽지 못했습니다.');
+          });
+          return;
+        }
+        Basis.set('close');
+        V.home(liveView());
+      });
+    });
+
+    /* 실시간 새로고침 — live.json 을 다시 읽어 값·기준 시각을 갱신한다(원본 HomeScreen 141행) */
+    var rf = el('#homeRefresh', view);
+    if (rf) rf.addEventListener('click', function () {
+      if (!w.Basis) return;
+      var tx = rf.querySelector('.g-lr-tx');
+      rf.disabled = true;
+      if (tx) tx.textContent = '불러오는 중…';
+      Basis.load(true).then(function () {
+        V.home(liveView());
+        toast(Basis.status().hasLive ? '실시간 값을 다시 읽었습니다.' : 'live.json 이 없어 확정 종가로 남습니다.');
+      }).catch(function () {
+        rf.disabled = false;
+        if (tx) tx.textContent = '실시간 새로고침';
+        toast('실시간 값을 다시 읽지 못했습니다.');
+      });
+    });
+
+    /* 관심 종목 추가/삭제 */
+    var wf = el('#watchForm', view);
+    if (wf) wf.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var inp = el('#watchSym', view);
+      var sym = (inp.value || '').trim().toUpperCase();
+      if (!sym || !/^[A-Z0-9.\-]{1,12}$/.test(sym)) { toast('티커를 영문·숫자로 적어 주세요(국장은 6자리 코드).'); return; }
+      /* 증시 탭과 같은 목록(watch.us·watch.kr)에 담는다 — 두 벌로 나뉘지 않게. */
+      var added = w.Mkt ? Mkt.addWatch(Mkt.marketOf(sym), sym, sym) : false;
+      if (!added) { var list = S.get('watch', []); if (list.indexOf(sym) < 0) { list.push(sym); S.set('watch', list); } }
+      inp.value = '';
+      V.home(liveView());
+    });
+    els('[data-unwatch]', view).forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        /* × 는 관심 해제만 한다 — 줄 클릭(종목 상세)으로 번지지 않게 막는다. */
+        e.preventDefault();
+        e.stopPropagation();
+        var sym = b.getAttribute('data-unwatch');
+        if (w.Mkt) Mkt.removeWatch(Mkt.marketOf(sym), sym);
+        else S.set('watch', S.get('watch', []).filter(function (x) { return x !== sym; }));
+        V.home(liveView());
+      });
+    });
+
+    /* '내 종목 시세' 줄 — 누르면 그 종목 상세(증시 탭)가 열린다.
+       2026-12-05 지적: 표에 줄 클릭이 아예 없어 노트북에서 종목을 눌러도 아무 일도 없었다. */
+    els('.ps-row[data-stock]', view).forEach(function (tr) {
+      tr.addEventListener('click', function () {
+        var sym = tr.getAttribute('data-stock');
+        if (!sym) return;
+        location.hash = '#/market/stock/' + encodeURIComponent(sym);
+      });
+    });
+
+    el('#subForm', view).addEventListener('submit', function (e) {
+      e.preventDefault();
+      var mail = el('#subMail', view).value.trim();
+      if (!mail || mail.indexOf('@') < 1) { toast('메일 주소를 확인해 주세요.'); return; }
+      var subs = S.get('subscribers', []);
+      subs.push({ mail: mail, at: new Date().toISOString() });
+      S.set('subscribers', subs);
+      el('#subMail', view).value = '';
+      toast('준비 중입니다 — 메일 발송은 다음 판에서 붙입니다.');
+    });
+
+    el('#mailPreviewBtn', view).addEventListener('click', function () {
+      var box = el('#mailPreview', view);
+      box.innerHTML = mailPreviewHtml(pf, now, closest, ver);
+      toast('미리보기입니다. 실제 발송은 2차 판입니다.');
+    });
+
+    el('#mailSendBtn', view).addEventListener('click', function () {
+      var subs = S.get('subscribers', []);
+      el('#mailPreview', view).innerHTML = '<div class="notice">아침 메일 발송은 2차 판입니다 — 발송 서버와 주소 확인이 먼저 필요합니다.' +
+        (subs.length ? ' 지금 신청된 주소는 이 브라우저에 ' + subs.length + '건 남아 있습니다.' : '') + '</div>';
+      toast('발송 기능은 2차 판으로 미뤘습니다.');
+    });
+  };
 
   /* ------------------------------------------------ 홈: 홈 화면에 추가(설치) 띠
    * 2026-12-03 — 폰에서는 첫 화면 아래 버튼 줄로 밀려 잘 안 보였고, PC에서는 머리말 구석에만 있어 눈에 안 띄었다.
