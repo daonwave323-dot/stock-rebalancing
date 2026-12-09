@@ -675,6 +675,12 @@
     var L = Mkt.live;
     if (!L) return '5분 갱신 파일 없음 — 스냅샷으로 표시';
     var ses = (L.market && L.market.sessionLabel) || '';
+    /* 브라우저 직접 조회(live-direct.js)가 돌고 있으면 그 시각을 적는다 — 파일 시각과 갈리지 않게 */
+    var dd = L.direct || null;
+    if (dd && dd.ok) {
+      return '시세 ' + (dd.atKst || '—') + ' KST · 직접 조회(3분마다) · 미국 ' + (dd.delayUsMin || 15) + '분 지연' +
+        (ses ? ' · ' + ses : '');
+    }
     return '시세 ' + (L.updatedAtKst || '시각 없음') + ' KST' + (ses ? ' · ' + ses : '') +
       (st.idxFresh ? ' · 실시간 ' + st.idxFresh : '');
   }

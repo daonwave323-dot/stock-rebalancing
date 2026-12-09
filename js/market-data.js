@@ -227,6 +227,13 @@
 
   M.liveText = function () {
     if (!M.live) return M.liveErr ? '5분 갱신 파일 없음(' + M.liveErr.slice(0, 40) + ') — 스냅샷으로 표시' : '5분 갱신 파일 없음 — 스냅샷으로 표시';
+    /* 브라우저 직접 조회(live-direct.js)가 돌고 있으면 그 시각·지연을 적는다 */
+    var dd = M.live.direct || null;
+    if (dd && dd.ok) {
+      var ses0 = M.live.market ? (M.live.market.sessionLabel || '') : '';
+      return '직접 조회 ' + (dd.atKst || '시각 없음') + (ses0 ? ' · ' + ses0 : '') +
+        ' · 3분마다 · 미국 ' + (dd.delayUsMin || 15) + '분 지연';
+    }
     var kst = M.live.updatedAtKst || '';
     var ses = M.live.market ? (M.live.market.sessionLabel || '') : '';
     return '5분 갱신 ' + (kst || '시각 없음') + (ses ? ' · ' + ses : '') + ' · 지연될 수 있음';

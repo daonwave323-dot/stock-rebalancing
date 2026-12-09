@@ -481,6 +481,11 @@
       if (stale) line += '<br>바탕 data/live.json · 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST' + stale;
       return line;
     }
+    /* 브라우저 직접 조회(live-direct.js) — 파일은 한 시간에 한 번이라도 시세는 3분마다 새로 온다 */
+    if (meta.direct && meta.direct.ok) {
+      return '<b>시세</b> · 브라우저 직접 조회(TradingView) · ' + esc(meta.direct.atKst || '') + ' KST · 3분마다 · 미국 15분 지연<br>' +
+        '바탕 data/live.json · 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST — 점수·판정은 이 파일 계산값입니다.';
+    }
     return 'data/live.json · 5분마다 갱신(GitHub Actions) · 마지막 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST' + stale;
   }
 
@@ -1291,6 +1296,12 @@
    * 오른쪽에 새로고침 버튼. 누르면 live.js 의 5분 경로(Live.refresh)를 그대로 부른다 — 새 타이머는 만들지 않는다.
    * 값이 실제로 새로 오면 'stockrebal:live' 신호로 이 화면이 다시 그려지고, 이 줄도 새 시각으로 다시 그려진다. */
   function liveWhenHtml(meta) {
+    if (meta && meta.direct && meta.direct.ok) {
+      /* 브라우저 직접 조회(live-direct.js)가 돌고 있음 — 파일 시각과 다르다 */
+      return '시세 갱신 <b>' + esc(meta.direct.atKst || '') + '</b> KST · 직접 조회(3분마다)' +
+        (meta.sessionLabel ? ' · ' + esc(meta.sessionLabel) : '') +
+        ' · 미국 15분 지연 · 점수는 파일 계산값(' + esc(meta.updatedAtKst || '—') + ' KST)';
+    }
     var stale = !!(meta && meta.ageMin !== null && meta.ageMin !== undefined && meta.ageMin > 30);
     var at = meta && meta.updatedAtKst ? meta.updatedAtKst : '';
     var sess = meta && meta.sessionLabel ? meta.sessionLabel : '';
@@ -1300,7 +1311,8 @@
   }
 
   function liveBarHtml(meta) {
-    var stale = !!(meta && meta.ageMin !== null && meta.ageMin !== undefined && meta.ageMin > 30);
+    var stale = !!(meta && meta.ageMin !== null && meta.ageMin !== undefined && meta.ageMin > 30) &&
+      !(meta && meta.direct && meta.direct.ok);
     return '<section class="panel tight g-live" id="gLiveBar" aria-label="실시간 시세 상태">' +
       '<div class="g-live-in">' +
         '<span class="g-live-dot' + (stale ? ' stale' : '') + '" id="gLiveDot" aria-hidden="true"></span>' +
@@ -3585,6 +3597,7 @@
         price: num(e.scoreLivePrice) || num(e.last),
         atEt: at, sessionLabel: sess,
         updatedAtKst: j.updatedAtKst || null, ageMin: ageMin,
+        direct: j.direct || null,
         basis: e.scoreLiveBasis || null,
         etDate: mk.etDate || null,
         barLive: liveSess ? (mk.etDate || null) : null

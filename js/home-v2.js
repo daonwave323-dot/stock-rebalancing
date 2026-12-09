@@ -539,6 +539,30 @@
 
   /* ① 전광판 — 홈 맨 위. 코스피·나스닥 / 국장 4대 트리거 / 내 현금 비중 세 칸 + 일정·브리핑 한 줄.
      주요 일정은 이 한 줄이 유일한 자리다(다른 홈 블록과 겹치지 않게). 브리핑 목록은 증시 탭. */
+
+  /* 지수 한 칸 — 값은 흰색, 등락률 숫자·막대에만 빨강(상승)/파랑(하락).
+     side('kospi'|'nasdaq')는 시세가 새로 왔을 때(live-direct) 그 칸만 다시 그리려고 붙이는 이름표다. */
+  function idxBox(v, s, side) {
+    var c = chgOf(s);
+    var rest = String(s || '').split(' · ').slice(1).join(' · ');
+    return '<div' + (side ? ' data-h2idx="' + side + '"' : '') + '>' +
+      '<div class="h2-v">' + esc(v) + '</div>' +
+      '<div class="h2-s">' +
+        (c ? '<span class="h2-chg ' + c.dir + '">' + (c.dir === 'up' ? '▲ ' : '▼ ') + esc(c.token) + '</span>'
+           : '<span class="h2-dim">' + esc(s || '') + '</span>') +
+        (rest ? '<span class="h2-dim"> · ' + esc(rest) + '</span>' : '') +
+      '</div>' +
+      (c ? '<span class="h2-mv ' + c.dir + '" aria-hidden="true"><i style="width:' +
+           Math.max(10, Math.min(100, Math.abs(c.pct) * 20)) + '%"></i></span>' : '') +
+    '</div>';
+  }
+
+  /* 지금 값이 브라우저 직접 조회(live-direct.js)로 온 것인가 */
+  function directOk() {
+    var L = liveDoc();
+    return !!(L && L.direct && L.direct.ok);
+  }
+
   function boardHtml() {
     var ab = autoBoard(), ov = boardCfg();
     var K = splitTxt(ov.kospi) || { v: ab.kospiV, s: ab.kospiS };
@@ -552,31 +576,16 @@
     var next = evs[0] || null;
     var br = (BRIEF && BRIEF.length) ? BRIEF[0] : null;
 
-    /* 지수 한 칸 — 값은 흰색, 등락률 숫자·막대에만 빨강(상승)/파랑(하락). */
-    function idxBox(v, s) {
-      var c = chgOf(s);
-      var rest = String(s || '').split(' · ').slice(1).join(' · ');
-      return '<div>' +
-        '<div class="h2-v">' + esc(v) + '</div>' +
-        '<div class="h2-s">' +
-          (c ? '<span class="h2-chg ' + c.dir + '">' + (c.dir === 'up' ? '▲ ' : '▼ ') + esc(c.token) + '</span>'
-             : '<span class="h2-dim">' + esc(s || '') + '</span>') +
-          (rest ? '<span class="h2-dim"> · ' + esc(rest) + '</span>' : '') +
-        '</div>' +
-        (c ? '<span class="h2-mv ' + c.dir + '" aria-hidden="true"><i style="width:' +
-             Math.max(10, Math.min(100, Math.abs(c.pct) * 20)) + '%"></i></span>' : '') +
-      '</div>';
-    }
-
     return '' +
       '<div class="h2-snap">' +
         '<div class="h2-cell w2 h2-idxcell">' +
           '<div class="h2-k">코스피 · 나스닥' +
-            '<span class="h2-tag" style="margin-left:6px">' + (manualK || manualN ? '직접 입력' : '지연') + '</span>' +
+            '<span class="h2-tag" style="margin-left:6px">' +
+              ((manualK || manualN) ? '직접 입력' : (directOk() ? '직접 조회' : '지연')) + '</span>' +
           '</div>' +
           '<div class="h2-2col" style="margin-top:5px">' +
-            idxBox(K.v, K.s) +
-            idxBox(N.v, N.s) +
+            idxBox(K.v, K.s, 'kospi') +
+            idxBox(N.v, N.s, 'nasdaq') +
           '</div>' +
         '</div>' +
 
@@ -1099,6 +1108,30 @@
     }
     loadBriefs();
   };
+
+  /* 시세가 새로 오면(3분 직접 조회·파일 갱신) 홈 전광판의 지수 숫자만 다시 채운다.
+     · 직접 입력한 칸은 건드리지 않는다(사용자가 적은 값이 우선).
+     · 드로어가 열렸거나 입력 중이면 손대지 않는다(화면이 깜박이지 않게).
+     · 블록을 통째로 다시 그리지 않고 지수 두 칸만 바꿔 끼운다 — 이벤트가 겹으로 붙지 않는다. */
+  function refreshBoardNums() {
+    var v = document.getElementById('view');
+    if (!v || !v.querySelector('#homeBoard')) return;
+    if (UI.drawer) return;
+    var ae = document.activeElement;
+    if (ae && v.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+    var ab = autoBoard(), ov = boardCfg();
+    [['kospi', ab.kospiV, ab.kospiS], ['nasdaq', ab.nasdaqV, ab.nasdaqS]].forEach(function (p) {
+      if (splitTxt(ov[p[0]])) return;   /* 직접 입력 우선 */
+      var node = v.querySelector('[data-h2idx="' + p[0] + '"]');
+      if (node) node.outerHTML = idxBox(p[1], p[2], p[0]);
+    });
+    var tag = v.querySelector('.h2-idxcell .h2-tag');
+    if (tag) tag.textContent = (splitTxt(ov.kospi) || splitTxt(ov.nasdaq)) ? '직접 입력' : (directOk() ? '직접 조회' : '지연');
+  }
+  document.addEventListener('stockrebal:live', function () {
+    if (location.hash && location.hash !== '#/' && location.hash !== '#') return;
+    refreshBoardNums();
+  });
 
   /* ------------------------------------------------------------ 저장 도우미 */
   function saveTicker(list) { p('tickers', list); }

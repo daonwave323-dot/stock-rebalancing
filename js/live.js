@@ -204,10 +204,26 @@
     var label = closed
       ? '장 마감 · 값이 멈춘 상태'
       : (m.sessionLabel || sessKo(m.session)) + (m.isHalfDay ? ' · 반나절 장' : '');
+    /* 띠의 왼쪽 — 직접 조회(live-direct.js)가 값을 받아 왔는지에 따라 셋 중 하나 */
+    var dd = L.direct || null;
+    var tagTx, tagCls, whenTx;
+    if (dd && dd.ok) {
+      tagTx = '직접 조회';
+      tagCls = closed ? ' off' : '';
+      whenTx = '시세 ' + esc(dd.atKst || '') + ' KST · ' + esc(label) +
+        ' · 미국 ' + (dd.delayUsMin || 15) + '분 지연';
+    } else if (dd && !dd.ok) {
+      tagTx = '직접 조회 실패';
+      tagCls = ' off';
+      whenTx = '파일 값 그대로 · 갱신 ' + esc(L.updatedAtKst || '') + ' KST · ' + esc(label);
+    } else {
+      tagTx = '5분 자동 갱신';
+      tagCls = closed ? ' off' : '';
+      whenTx = '갱신 ' + esc(L.updatedAtKst || '') + ' KST · ' + esc(label) + ' · <b>지연될 수 있음</b>';
+    }
     return '<div class="lv-in">' +
-      '<span class="lv-tag"><i class="lv-dot' + (closed ? ' off' : '') + '"></i>5분 자동 갱신</span>' +
-      '<span class="lv-when">갱신 ' + esc(L.updatedAtKst || '') + ' KST · ' + esc(label) +
-        ' · <b>지연될 수 있음</b></span>' +
+      '<span class="lv-tag"><i class="lv-dot' + tagCls + '"></i>' + esc(tagTx) + '</span>' +
+      '<span class="lv-when">' + whenTx + '</span>' +
       '<span class="lv-chips">' + ['TQQQ', 'SOXL', '^VIX', '^NDX'].map(symbolChip).join('') + '</span>' +
       '<button type="button" class="lv-more" id="lvMore">티커 시세</button>' +
       '</div>' +
@@ -219,8 +235,10 @@
     var tq = L.symbols ? L.symbols['TQQQ'] : null;
     var parts = [];
     if (tq && (tq.session === 'pre' || tq.session === 'post') && tq.sessionPrice !== null && tq.sessionPrice !== undefined) {
-      parts.push('지금 보이는 가격은 ' + sessKo(tq.session) + ' 체결가(' + etShort(tq.sessionTimeEt || '') +
-        ')이고, 점수는 마지막 정규장 종가(' + String(tq.scoreAsOf || '').replace(/-/g, '.') + ') 기준입니다.');
+      /* 시각은 동부 표기가 있으면 그것, 없으면(직접 조회) 직접 받은 KST 시각 */
+      var when = tq.sessionTimeEt ? etShort(tq.sessionTimeEt) : (L.direct && L.direct.ok ? (L.direct.atKst || '') + ' KST' : '');
+      parts.push('지금 보이는 가격은 ' + sessKo(tq.session) + ' 체결가' + (when ? '(' + when + ')' : '') +
+        '이고, 점수는 마지막 정규장 종가(' + String(tq.scoreAsOf || '').replace(/-/g, '.') + ') 기준입니다.');
     } else if (L.market && (L.market.session === 'regular')) {
       parts.push('정규장 진행 중 — 가격은 지금 체결가, 점수는 마지막 확정 종가(' +
         String(tq && tq.scoreAsOf || '').replace(/-/g, '.') + ') 기준입니다.');
@@ -230,18 +248,34 @@
     /* 지금 값을 마지막 봉으로 얹은 '추정' 점수 — 확정이 아니라고 분명히 적는다 */
     var t = L.symbols && L.symbols['TQQQ'], x = L.symbols && L.symbols['SOXL'];
     if (t && t.scoreLive !== null && t.scoreLive !== undefined && x && x.scoreLive !== null && x.scoreLive !== undefined) {
+      var dNow = L.direct && L.direct.ok;
       parts.push('실시간(추정) TQQQ ' + Number(t.scoreLive).toFixed(1) + ' · SOXL ' + Number(x.scoreLive).toFixed(1) +
-        ' — 지금 값을 진행 중인 봉으로 얹은 참고값입니다(확정 아님).');
+        (dNow
+          ? ' — 파일이 계산해 둔 참고값입니다(그 뒤 직접 받은 가격과 조금 어긋날 수 있음). 확정 아님.'
+          : ' — 지금 값을 진행 중인 봉으로 얹은 참고값입니다(확정 아님).'));
     }
-    parts.push('5분 주기지만 깃허브 사정으로 10~20분 늦을 수 있습니다. 판단 근거로 쓰지 마세요.');
     var ageMin = null;
     if (L.updatedAt) {
       var ts = Date.parse(L.updatedAt);
       if (!isNaN(ts)) ageMin = Math.round((Date.now() - ts) / 60000);
     }
-    if (ageMin !== null && ageMin > 30) {
+    /* 직접 조회(live-direct.js)가 있으면 그 사실을 먼저 적는다 — 파일 나이 경고는 그 뒤로 */
+    var dd = L.direct || null;
+    if (dd && dd.ok) {
+      /* 직접 조회가 돌 때는 한 줄로 짧게 — 띠가 폰에서 너무 길어지지 않게 */
+      var sc = String((tq && tq.scoreAsOf) || '').replace(/-/g, '.');
+      return esc('지금 시세는 브라우저가 직접 받아 왔습니다(' + (dd.atKst || '') + ' KST · 미국 ' +
+        (dd.delayUsMin || 15) + '분 지연). ' +
+        (sc ? '점수는 ' + sc + ' 종가 기준 파일 값이고, ' : '') +
+        (ageMin !== null && ageMin > 30 ? 'data/live.json 파일은 ' + ageMin + '분째 그대로입니다. ' : '') +
+        '판단 근거로 쓰지 마세요.');
+    }
+    if (dd && !dd.ok) {
+      parts.unshift('⚠ 직접 조회에 실패했습니다(' + (dd.failedAtKst || '') + ' KST) — 아래 값은 파일 사본 그대로입니다.');
+    } else if (ageMin !== null && ageMin > 30) {
       parts.unshift('⚠ 이 파일이 ' + ageMin + '분째 그대로입니다 — 자동 갱신이 멈췄을 수 있습니다.');
     }
+    parts.push('판단 근거로 쓰지 마세요.');
     return esc(parts.join(' '));
   }
 
@@ -381,6 +415,9 @@
 
   function refresh(D) {
     return liveDoc(true).then(function (live) {
+      /* 직접 조회(live-direct.js)가 받아 둔 값이 있으면 파일 사본 위에 얹는다 —
+         파일이 한 시간 낡아도 화면의 '가격'은 직접 받은 값이 된다. */
+      if (w.LiveDirect && w.LiveDirect.merge) { try { w.LiveDirect.merge(live); } catch (e0) {} }
       if (D) applyScores(D);
       else if (w.Data && w.Data.ready) applyScores(w.Data);
       mountStrip();
@@ -423,6 +460,26 @@
     data: function () { return LIVE.data; },
     ok: function () { return !!LIVE.ok; },
     error: function () { return LIVE.error; }
+  };
+
+  /* 파일을 다시 받지 않고, 지금 들고 있는 값으로 화면만 다시 그린다.
+     live-direct.js 가 3분마다 새 시세를 받으면 이 경로로 화면(띠·점수·증시)을 갱신한다.
+     새 타이머도, 새 저장소 키도 만들지 않는다. */
+  w.Live.apply = function () {
+    var doc = LIVE.data;
+    if (!doc) return false;
+    if (w.LiveDirect && w.LiveDirect.merge) { try { w.LiveDirect.merge(doc); } catch (e0) {} }
+    if (w.Data && w.Data.ready) applyScores(w.Data);
+    mountStrip();
+    /* 증시 탭은 자기 사본(Mkt.live)을 따로 들고 있다 — 같은 값을 보게 맞춰 준다(구조는 그대로) */
+    try { if (w.Mkt && w.Mkt.live !== doc) w.Mkt.live = doc; } catch (e1) {}
+    try { if (w.Basis && w.Basis.adopt) w.Basis.adopt(doc); } catch (e2) {}
+    try {
+      document.dispatchEvent(new CustomEvent('stockrebal:live', { detail: { updatedAt: doc.updatedAt } }));
+    } catch (e3) {
+      try { document.dispatchEvent(new Event('stockrebal:live')); } catch (e4) {}
+    }
+    return true;
   };
 
   /* 띠 모양 — style.css 를 건드리지 않도록 이 파일에서만 넣는다 */

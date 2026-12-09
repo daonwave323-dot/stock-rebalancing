@@ -110,9 +110,11 @@ def main():
         txt = page.inner_text('main')
         check('있음: 띠가 붙는다', page.locator('#liveStrip').count() == 1)
         strip = page.inner_text('#liveStrip') if page.locator('#liveStrip').count() else ''
-        check('있음: 5분 자동 갱신 표기', '5분 자동 갱신' in strip, strip[:80])
+        check('있음: 갱신 주기 표기', ('5분 자동 갱신' in strip) or ('직접 조회' in strip), strip[:80])
         check('있음: 갱신 시각 표기', 'KST' in strip)
-        check('있음: 지연 문구', '지연될 수 있음' in strip or '늦을 수 있' in strip)
+        # 2026-12-09 — 브라우저 직접 조회(live-direct.js)가 돌면 띠가 '직접 조회 · … 지연'으로 바뀐다.
+        # 둘 중 하나만 있으면 통과(지연 사실을 숨기지 않는 것이 조건).
+        check('있음: 지연 문구', ('지연될 수 있음' in strip) or ('늦을 수 있' in strip) or ('지연' in strip), strip[:120])
         check('있음: 장 상태 표기', any(k in strip for k in ('장전', '정규장', '장후', '장 마감')), strip[:120])
         check('있음: TQQQ 가격 표시', 'TQQQ' in strip and ('$' in strip), strip[:160])
         check('있음: 화면 점수가 live.json 값', numtxt(want['score']) in txt,
