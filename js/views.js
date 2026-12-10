@@ -707,22 +707,32 @@
     var asOf = Data.asOf();
     var badCount = locked ? 0 : journal().filter(function (r) { return r.principles && r.principles.pass === false; }).length;
 
-    /* 기준 — 정규장(확정 종가) / 프리마켓(실시간 추정). 원본 MarketScreen 의 두 탭과 같은 구분이고,
-       고른 기준은 홈·매수 지표가 함께 쓴다(Basis 한 곳에 저장). */
+    /* 기준 — 정규장(디폴트) / 프리마켓(프리마켓 시간에만). 원본 MarketScreen 의 두 탭과 같은 구분이고,
+       고른 기준은 홈·매수 지표가 함께 쓴다(Basis 한 곳에 저장).
+       무아 님 지시(2026-12-11): 프리마켓이 아니면 '프리마켓'은 그리지 않고 기준도 정규장으로 고정한다. */
+    var preNow = !!(w.Basis && Basis.preMarket && Basis.preMarket());
     var basis = w.Basis ? Basis.get() : 'close';
+    if (basis === 'live' && !preNow) {
+      try { if (w.Basis && Basis.set) Basis.set('close'); } catch (e) {}
+      basis = 'close';
+    }
     var liveNote = w.Basis ? Basis.status() : null;
+    /* 장중(정규장)에는 큰 점수도 지금 체결가로 낸다 — 매수 지표와 같은 규칙(무아 님 2026-12-11) */
+    var sessNow = (w.Basis && Basis.marketClock) ? Basis.marketClock().session : null;
+    var regularNow = sessNow === 'regular';
 
-    /* 프리마켓인데 매수 지표 자료를 아직 안 받았으면 받아서 다시 그린다(첫 화면을 무겁게 하지 않는다) */
-    if (basis === 'live' && w.Basis && Basis.status().hasLive && !Data.gauge && Data.loadGauge && !homeLoadingGauge) {
+    /* 장중·프리마켓인데 매수 지표 자료를 아직 안 받았으면 받아서 다시 그린다(닫힌 장에서는 안 받는다) */
+    if ((basis === 'live' || regularNow) && w.Basis && liveNote && liveNote.hasLive && !Data.gauge && Data.loadGauge && !homeLoadingGauge) {
       homeLoadingGauge = true;
       Data.loadGauge().then(function () { homeLoadingGauge = false; V.home(liveView()); })
         .catch(function () { homeLoadingGauge = false; });
     }
 
     function liveRows(key) {
-      if (basis !== 'live' || !w.Basis || !w.GaugeMath) return null;
-      var l = Basis.valuesFor(key);
-      if (!l) return null;
+      if (!w.Basis || !w.GaugeMath) return null;
+      /* 정규장 기준이라도 장중에는 지금 체결가로 낸 점수를 쓴다(매수 지표와 같은 규칙) */
+      var l = Basis.currentPair ? Basis.currentPair(key) : (basis === 'live' ? Basis.valuesFor(key) : null);
+      if (!l || !l.values) return null;
       return GaugeMath.scoreOf(l.values, key);
     }
 
@@ -755,7 +765,7 @@
       }
       return '<article class="score-card ' + cls + '">' +
         '<header><span class="sym">' + esc(s.symbol) + '</span><span class="ttl">' + esc(s.label) + '</span>' +
-          (lr ? '<span class="badge live" style="margin-left:auto">프리마켓(추정)</span>' : '') +
+          (lr ? '<span class="badge live" style="margin-left:auto">' + (basis === 'live' ? '프리마켓(추정)' : '정규장 실시간') + '</span>' : '') +
           (warn ? '<span class="badge amber" style="margin-left:auto">경보</span>' : '') + '</header>' +
         '<div class="score-big">' + F.num(score) + '<small>/ 100</small></div>' +
         '<div class="verdict"><b>' + esc(verdict.label) + '</b><span>' + esc(verdict.sub) + '</span></div>' +
@@ -897,12 +907,16 @@
       '<div class="row" style="justify-content:space-between;align-items:center;margin:18px 0 8px">' +
         '<h2 style="margin:0;font-size:17px">매수 지표</h2>' +
         '<span class="row" style="align-items:center;gap:8px">' +
-          '<span class="g-seg" id="homeBasis" role="group" aria-label="시세 기준">' +
-            '<button type="button" data-basis="close" class="' + (basis === 'close' ? 'on' : '') + '">정규장</button>' +
-            '<button type="button" data-basis="live" class="' + (basis === 'live' ? 'on' : '') + '">프리마켓</button>' +
+          '<span class="g-radios" id="homeBasis" role="radiogroup" aria-label="시세 기준">' +
+            '<button type="button" role="radio" aria-checked="' + (basis === 'close' ? 'true' : 'false') + '" tabindex="' + (basis === 'close' ? '0' : '-1') +
+              '" class="g-rad' + (basis === 'close' ? ' on' : '') + '" data-basis="close"><i class="g-rad-dot" aria-hidden="true"></i><span class="g-rad-tx">정규장</span></button>' +
+            (preNow ? '<button type="button" role="radio" aria-checked="' + (basis === 'live' ? 'true' : 'false') + '" tabindex="' + (basis === 'live' ? '0' : '-1') +
+              '" class="g-rad' + (basis === 'live' ? ' on' : '') + '" data-basis="live"><i class="g-rad-dot" aria-hidden="true"></i><span class="g-rad-tx">프리마켓</span></button>' : '') +
           '</span>' +
-          '<span class="badge ' + (basis === 'live' && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
-            (basis === 'live' ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가') : '확정(종가) · ' + F.day(asOf)) +
+          '<span class="badge ' + ((basis === 'live' || regularNow) && liveNote && liveNote.hasLive ? 'live' : 'grey') + '">' +
+            (basis === 'live'
+              ? (liveNote && liveNote.hasLive ? (liveNote.label || '실시간(추정)') : '실시간 값 없음 — 확정 종가')
+              : (regularNow && liveNote && liveNote.hasLive ? '실시간 · ' + (liveNote.hhmm || '') + ' ET' : '확정(종가) · ' + F.day(asOf))) +
           '</span>' +
           '<button class="btn ghost sm" type="button" id="homeRefresh" aria-label="실시간 시세를 다시 불러옵니다">' +
             '<span class="g-lr-ic" aria-hidden="true">↻</span><span class="g-lr-tx">실시간 새로고침</span>' +
@@ -966,27 +980,48 @@
 
     el('#shareCard', view).addEventListener('click', function () { shareCard(); });
 
-    /* 정규장 / 프리마켓 — 고른 기준을 저장하고 이 화면을 다시 그린다(매수 지표와 같은 값).
-       프리마켓을 누르면 live.json 을 새로 받아 온다 — 새로고침 단추를 따로 두지 않는다(2026-12-04 지시). */
-    els('[data-basis]', view).forEach(function (b) {
+    /* 정규장 / 프리마켓 — 고른 기준을 저장하고 이 화면을 다시 그린다(매수 지표와 같은 값·같은 동그라미).
+       프리마켓을 누르면 live.json 을 새로 받아 온다 — 새로고침 단추를 따로 두지 않는다(2026-12-04 지시).
+       프리마켓 시간이 아니면 '프리마켓' 단추 자체가 없다(2026-12-11). 화살표 키는 초점을 올기고 누른다. */
+    var homeRads = els('#homeBasis [role="radio"]', view);
+    homeRads.forEach(function (b, i) {
+      b.addEventListener('keydown', function (e) {
+        var k = e.key, j = -1;
+        if (k === 'ArrowRight' || k === 'ArrowDown') j = (i + 1) % homeRads.length;
+        else if (k === 'ArrowLeft' || k === 'ArrowUp') j = (i - 1 + homeRads.length) % homeRads.length;
+        else if (k === 'Home') j = 0;
+        else if (k === 'End') j = homeRads.length - 1;
+        if (j < 0) return;
+        e.preventDefault();
+        var nb = homeRads[j];
+        if (nb) { nb.focus(); nb.click(); }
+      });
+    });
+    els('#homeBasis [data-basis]', view).forEach(function (b) {
       b.addEventListener('click', function () {
         if (!w.Basis) return;
         var want = b.getAttribute('data-basis');
         if (want === 'live') {
+          if (Basis.preMarket && !Basis.preMarket()) return;
           b.disabled = true;
-          var t0 = b.textContent;
-          b.textContent = '불러오는 중…';
+          var tx = b.querySelector('.g-rad-tx') || b;
+          var t0 = tx.textContent;
+          tx.textContent = '불러오는 중…';
           Basis.load(true).then(function () {
             Basis.set('live');
             V.home(liveView());
+            var now = el('#homeBasis [data-basis="live"]', view);
+            if (now) now.focus();
           }).catch(function () {
-            b.disabled = false; b.textContent = t0;
+            b.disabled = false; tx.textContent = t0;
             toast('실시간 값을 다시 읽지 못했습니다.');
           });
           return;
         }
         Basis.set('close');
         V.home(liveView());
+        var nc = el('#homeBasis [data-basis="close"]', view);
+        if (nc) nc.focus();
       });
     });
 
@@ -1094,6 +1129,9 @@
   /* ------------------------------------------------ 홈: 내 종목 시세 }/>
   /* 보유 + 관심 종목 가격을 고른 기준으로 보여 준다. 색은 앱 규칙(국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강). */
   function priceStrip(basis, t) {
+    /* 장중 정규장 기준도 지금 체결가로 보여 준다(매수 지표·위 카드와 같은 규칙) */
+    var regNow = !!(w.Basis && Basis.marketClock && Basis.marketClock().session === 'regular');
+    var showLive = basis === 'live' || regNow;
     /* 로그아웃 — 보유·관심 종목(개인 목록)은 그리지 않는다 */
     if (!signedIn()) {
       return '<section class="panel tight" style="margin-bottom:12px">' +
@@ -1147,7 +1185,7 @@
       } else {
         var q = w.Basis ? Basis.quote(sym) : null;
         var closePx = (q && (q.close || q.prevClose)) || snapClose(sym);
-        var useLive = basis === 'live' && q;
+        var useLive = showLive && q;
         px = useLive ? q.price : closePx;
         chg = useLive ? q.changePct : null;
         tag = useLive

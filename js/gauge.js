@@ -1,8 +1,8 @@
 /* 매수 지표 탭 — 원본 앱 GaugeScreen(밸류게이지) 을 웹으로 옮긴 화면.
  *
  * 구성(위에서 아래로, 2026-11-28 무아 님 지시): 대상 칩·가격 → 기준 줄 → 밸류게이지 카드(머리 줄 오른쪽에
- * 정규장/프리마켓 토글) → 매수 지표 입력·지표 추적(기본 접힘) → 희귀도 설명 → 문턱 통계 → 육각 레이더 →
- * 최근 한 달 두 차트 → 전체 흐름 → 폭락 비교(접힘).
+ * 정규장/프리마켓 동그라미 라디오, 프리마켓은 프리마켓 시간에만) → 매수 지표 입력·지표 추적(기본 접힘) →
+ * 희귀도 설명 → 문턱 통계 → 육각 레이더 → 최근 한 달 두 차트 → 전체 흐름 → 폭락 비교(접힘).
  * 맨 아래 '지표 기록 · 버블 · 산식' 섹션은 2026-11-28 무아 님 지시로 화면에서 없앴다(자료 파일은 그대로).
  * 두 밸류게이지 차트는 최고 점수(빨간 점)와 오늘(초록 점)을 세로 점선·값 라벨로 찍는다.
  *
@@ -311,10 +311,11 @@
 
   /* 지금 화면이 쓰는 값 한 벌.
      · 수동 — 내가 넣은 값이 최우선(실시간·확정이 덮어쓰지 않는다).
-     · 자동 + 프리마켓 — live.json 의 지금 값으로 다시 낸 여섯 지표(없으면 확정 종가).
-     · 자동 + 정규장 — 마지막 확정 종가의 여섯 지표. */
+     · 자동 + 프리마켓 — 지금 프리마켓 체결가로 다시 낸 여섯 지표(없으면 확정 종가).
+     · 자동 + 정규장 — 장중(09:30~15:59 ET)에는 지금 정규장 체결가로 다시 낸 여섯 지표,
+       장 밖에서는 마지막 확정 종가의 여섯 지표(무아 님 지시 2026-12-11). */
   function curValues(t, basis, pair) {
-    var key = t + '|' + basis + '|' + ST.mode;
+    var key = t + '|' + basis + '|' + ST.mode + '|' + (pair && pair.values ? 'live' : 'fix');
     if (CUR.key === key && CUR.values) return CUR.values;
     var v;
     if (ST.mode === 'manual' && ST.manual[t]) {
@@ -323,7 +324,7 @@
         var x = ST.manual[t][spec.key];
         if (x !== null && x !== undefined && !isNaN(x)) v[spec.key] = Number(x);
       });
-    } else if (basis === 'live' && pair && pair.values) {
+    } else if (pair && pair.values) {
       v = {};
       IND.forEach(function (spec) {
         var x = pair.values[spec.key];
@@ -336,9 +337,30 @@
     return v;
   }
 
+  /* 기준별 '지금 값' 한 벌 — 정규장은 장중에만 지금 체결가를 쓴다.
+     · 프리마켓 — 20초 갱신(FRESH) → live.json 이 계산해 둔 지금 값 → live.json 시세로 다시 낸 값
+     · 정규장 — 장중(09:30~15:59 ET)이 아니면 null(직전 확정 종가). live.json 값은 그 값이
+       정규장 중에 계산된 것(scoreLiveBasis=regular)일 때만 쓴다 — 프리마켓에 만든 값을 정규장으로
+       부르지 않기 위해서다. */
+  function livePairFor(t) {
+    return (w.Basis && Basis.liveFor) ? Basis.liveFor(t) : null;
+  }
+
+  function regularLivePair(t) {
+    if (ST.mode === 'manual' || !w.Basis || !Basis.liveFor) return null;
+    if (marketClock().session !== 'regular') return null;
+    var p = Basis.liveFor(t);
+    if (!p) return null;
+    if (p.file) {
+      var m = Basis.meta ? Basis.meta(t) : null;
+      if (!m || m.basis !== 'regular') return null;
+    }
+    return p;
+  }
+
   function valuesRef(t) {
     var basis = w.Basis ? Basis.get() : 'close';
-    var pair = (basis === 'live' && w.Basis && Basis.liveFor) ? Basis.liveFor(t) : null;
+    var pair = basis === 'live' ? livePairFor(t) : (basis === 'close' ? regularLivePair(t) : null);
     return curValues(t, basis, pair);
   }
 
@@ -350,15 +372,17 @@
   function snapshot(t) {
     var L = latest(t);
     var basis = w.Basis ? Basis.get() : 'close';
-    var pair = (basis === 'live' && w.Basis && Basis.liveFor) ? Basis.liveFor(t) : null;
+    /* 장중 정규장 기준이면 큰 점수도 지금 체결가로 낸다(프리마켓이 아니면 정규장 고정) */
+    var pair = (basis === 'live' && w.Basis && Basis.liveFor) ? Basis.liveFor(t)
+      : (basis === 'close' ? regularLivePair(t) : null);
     var values = curValues(t, basis, pair);
     var calc = scoreOf(values, t);
     var shown;
     if (ST.mode === 'manual' || ST.edited) {
       shown = calc.score;
-    } else if (basis === 'live' && pair && pair.score !== null && pair.score !== undefined) {
+    } else if (pair && pair.score !== null && pair.score !== undefined) {
       shown = pair.score;
-    } else if (basis === 'live' && pair) {
+    } else if (pair) {
       /* live.json 에 실시간 점수가 없어도(장 마감 등) 화면의 여섯 값으로 같은 식으로 낸다 —
          값·레이더만 바뀌고 점수가 확정 종가에 머무는 어긋남을 만들지 않는다(홈과 같은 식) */
       shown = calc.score;
@@ -409,12 +433,14 @@
       else if (pGap) { px = pGap; kind = 'gap'; }
       else if (ST.priceVal) { px = ST.priceVal; kind = 'price'; }
       else { px = Number(d.close); kind = 'close'; }
-    } else if (snap.basis === 'live' && snap.pair && snap.pair.price) {
+    } else if (snap.pair && snap.pair.price) {
       px = Number(snap.pair.price); kind = 'live';
     } else {
       px = Number(d.close); kind = 'close';
     }
-    var tag = { dd: '역산 · 낙폭', gap: '역산 · 200일선', price: '직접 입력', live: '실시간 체결', close: '확정 종가' }[kind];
+    var tag = (kind === 'live')
+      ? (snap.basis === 'live' ? '프리마켓 체결' : '정규장 체결')
+      : { dd: '역산 · 낙폭', gap: '역산 · 200일선', price: '직접 입력', close: '확정 종가' }[kind];
     var cls = { dd: 'amber', gap: 'amber', price: 'blue', live: 'live', close: 'grey' }[kind];
     return { price: px, kind: kind, tag: tag, badgeCls: cls, ddPrice: pDd, gapPrice: pGap, peak: peak, ma200: ma200, close: Number(d.close) };
   }
@@ -433,9 +459,10 @@
     } else if (info.kind === 'price') {
       head = '내가 넣은 가격' + (info.ddPrice ? ' · 낙폭 ' + ddTxt : '') + (info.gapPrice ? ' · 200일선 이격 ' + gapTxt : '');
     } else if (info.kind === 'live') {
+      var word = snap.basis === 'live' ? '프리마켓' : '정규장';
       head = snap.pair && snap.pair.fresh
-        ? '실시간 체결가 · 20초마다(' + glRouteName(snap.pair.route) + ')'
-        : '실시간 체결가 · 5분마다 data/live.json 이 갱신';
+        ? word + ' 체결가 · 20초마다(' + glRouteName(snap.pair.route) + ')'
+        : word + ' 체결가 · 5분마다 data/live.json 이 갱신';
     } else {
       head = '확정 종가 · ' + F.day(snap.L.as_of);
     }
@@ -449,17 +476,20 @@
 
   function duoHtml(snap, meta) {
     var L = snap.L;
-    var out = '<span class="pair ' + (snap.basis === 'close' && !snap.manual ? 'on' : '') + '">' +
+    /* '지금 화면' 표시 — 정규장 기준이라도 장중에 큰 점수가 지금 체결가면 실시간 쪽이 지금 화면이다 */
+    var onLive = !snap.manual && (snap.basis === 'live' || (snap.basis === 'close' && !!snap.pair));
+    var onClose = !snap.manual && snap.basis === 'close' && !snap.pair;
+    var out = '<span class="pair ' + (onClose ? 'on' : '') + '">' +
       '<span>확정</span><b>' + (L.score === null || L.score === undefined ? '—' : trim1(L.score)) + '</b>' +
-      '<i>' + F.day(L.as_of) + ' 종가' + (snap.basis === 'close' && !snap.manual ? ' · 지금 화면' : '') + '</i></span>';
+      '<i>' + F.day(L.as_of) + ' 종가' + (onClose ? ' · 지금 화면' : '') + '</i></span>';
     if (meta) {
       /* 실시간 점수는 live.json 이 계산해 둔 값이 우선, 없으면 지금 화면의 여섯 값으로 낸 점수 */
       var liveSc = (meta.score === null || meta.score === undefined)
         ? (snap.manual ? null : (snap.pair ? snap.result.score : null))
         : meta.score;
-      out += '<span class="pair ' + (snap.basis === 'live' && !snap.manual ? 'on' : '') + '">' +
+      out += '<span class="pair ' + (onLive ? 'on' : '') + '">' +
         '<span>실시간(추정)</span><b>' + (liveSc === null || liveSc === undefined ? '—' : trim1(liveSc)) + '</b>' +
-        '<i>' + esc(etPart(meta) || '값 없음') + (snap.basis === 'live' && !snap.manual ? ' · 지금 화면' : '') + '</i></span>';
+        '<i>' + esc(etPart(meta) || '값 없음') + (onLive ? ' · 지금 화면' : '') + '</i></span>';
     }
     if (snap.manual) {
       out += '<span class="pair on"><span>직접 입력</span><b>' + trim1(snap.result.score) + '</b><i>내가 넣은 값 · 지금 화면</i></span>';
@@ -473,10 +503,10 @@
     if (meta.ageMin !== null && meta.ageMin > 30) {
       stale = ' <span class="warn">· ' + meta.ageMin + '분째 그대로 — 자동 갱신이 멈췄을 수 있습니다</span>';
     }
-    /* 실시간 갱신 스위치로 브라우저가 직접 받은 시세가 있으면 그 경로·시각을 먼저 적는다 */
+    /* 20초 실시간 갱신으로 브라우저가 직접 받은 시세가 있으면 그 경로·시각을 먼저 적는다 */
     if (meta.fresh) {
       var line = '<b>실시간 시세</b> · ' + esc(glRouteName(meta.fresh.route)) + ' · ' + esc(meta.fresh.updatedKst || '') +
-        ' KST · 20초마다 · 브라우저 계산(1점 안팎 차이)';
+        ' KST · 20초마다 · 브라우저 재계산값(파이프라인 값과 다를 수 있습니다)';
       /* 파이프라인 파일이 오래됐을 때만 바탕 자료 시각을 덧붙인다 — 평소엔 한 줄로 둔다 */
       if (stale) line += '<br>바탕 data/live.json · 갱신 ' + esc(meta.updatedAtKst || '—') + ' KST' + stale;
       return line;
@@ -496,25 +526,103 @@
     '</span>';
   }
 
-  /* 정규장(확정 종가) / 프리마켓(실시간) — 증시 탭 위쪽과 같은 모양·같은 저장값(Basis).
-     무아 님 지시(2026-11-28)로 밸류게이지 카드 머리 줄 오른쪽에 두고, 입력 섹션(접힌 아코디언)에는 두지 않는다. */
-  function basisSegHtml(snap) {
-    var b = snap.basis;
-    return '<div class="mkt-tabs mini g-baseseg" id="gBaseSeg" role="group" aria-label="시세 기준">' +
-      '<button class="tab' + (b === 'close' ? ' on' : '') + '" type="button" data-basis="close" aria-pressed="' + (b === 'close') + '">정규장</button>' +
-      '<button class="tab' + (b === 'live' ? ' on' : '') + '" type="button" data-basis="live" aria-pressed="' + (b === 'live') + '">프리마켓</button>' +
+  /* ------------------------------------------------------------ 미국 장 시각·세션
+   * 프리마켓 동그라미를 보일지 정하려면 '지금이 프리마켓인가'를 알아야 한다.
+   *  ① live.json 의 market.session('pre'|'regular'|'post'|'closed')을 먼저 쓴다 — 파이프라인이 같은 규칙으로 판정한다.
+   *  ② 다만 그 파일은 5분에 한 번이라 장 경계(04:00·09:30·16:00 ET)에서 최대 5분 낡을 수 있고, 10분 넘게 묵으면
+   *     믿지 않는다. 시계(미 동부)로 낸 값과 어긋나면 **시계를 따른다** — 둘은 같은 규칙이고 시계가 더 새롭다.
+   *  ③ 서머타임은 Intl 의 America/New_York 으로 처리하고, Intl 이 없으면 고정 −5시간(표준시)으로 떨어진다.
+   *  ④ 반일장(isHalfDay)은 정규장 마감만 13:00 으로 당긴다 — 프리마켓 창(04:00~09:29)은 그대로다.
+   * 규칙(무아 님 2026-12-11): 프리마켓 04:00~09:29 / 정규장 09:30~15:59 / 애프터 16:00~19:59 ET, 주말은 장 없음. */
+  function etClock() {
+    var now = new Date();
+    try {
+      var f = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      });
+      var p = {};
+      f.formatToParts(now).forEach(function (x) { p[x.type] = x.value; });
+      var h = Number(p.hour) % 24;
+      return { wd: p.weekday, min: h * 60 + Number(p.minute) };
+    } catch (e) {
+      try {
+        var et = new Date(now.getTime() - 5 * 3600 * 1000);
+        return { wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][et.getUTCDay()],
+          min: et.getUTCHours() * 60 + et.getUTCMinutes() };
+      } catch (e2) { return null; }
+    }
+  }
+
+  function clockSession(c) {
+    if (!c) return null;
+    if (c.wd === 'Sat' || c.wd === 'Sun') return 'closed';
+    if (c.min >= 240 && c.min < 570) return 'pre';        /* 04:00~09:29 */
+    if (c.min >= 570 && c.min < 960) return 'regular';   /* 09:30~15:59 */
+    if (c.min >= 960 && c.min < 1200) return 'post';     /* 16:00~19:59 */
+    return 'closed';
+  }
+
+  function marketClock() {
+    var j = LIVE.json, mk = (j && j.market) || {};
+    var ageMin = null;
+    if (j && j.updatedAt) {
+      var ts = Date.parse(j.updatedAt);
+      if (!isNaN(ts)) ageMin = (Date.now() - ts) / 60000;
+    }
+    var sess = mk.session;
+    var known = sess === 'pre' || sess === 'regular' || sess === 'post' || sess === 'closed';
+    var fresh = ageMin === null || ageMin <= 10;
+    var s = clockSession(etClock());
+    if (s && !(known && fresh && sess === s)) return { session: s, from: 'clock', label: null, halfDay: !!(mk.isHalfDay && fresh) };
+    if (known && fresh) return { session: sess, from: 'live', label: mk.sessionLabel || null, halfDay: !!mk.isHalfDay };
+    if (known) return { session: sess, from: 'live-stale', label: mk.sessionLabel || null, halfDay: !!mk.isHalfDay };
+    return { session: 'closed', from: 'none', label: null, halfDay: false };
+  }
+
+  function preMarketNow() { return marketClock().session === 'pre'; }
+
+  /* 기준 저장값이 지금 장과 맞는지 — 프리마켓이 아니면 'live'를 'close'로 되돌리고 정규장으로 고정한다.
+     (예전 스위치 시절에 '프리마켓'이 저장된 브라우저도 그대로 정규장으로 돌아온다.) */
+  function basisFixed() {
+    if (!w.Basis) return 'close';
+    if (!preMarketNow()) {
+      if (Basis.get() === 'live') Basis.set('close');
+      return 'close';
+    }
+    return Basis.get();
+  }
+
+  /* 정규장(디폴트) / 프리마켓 — 증시 탭 위쪽과 같은 저장값(Basis)을 쓰는 동그라미 라디오.
+     무아 님 지시(2026-12-11 새벽 통화): 탭 버튼 대신 동그라미, '프리마켓' 동그라미는 프리마켓 시간에만 그린다.
+     프리마켓이 아니면 아예 그리지 않고(회색 비활성으로 남기지 않는다) 기준은 정규장으로 고정된다(basisFixed). */
+  function basisRadiosHtml(snap) {
+    var b = snap.basis, pre = preMarketNow();
+    function one(val, label, on) {
+      return '<button type="button" class="g-rad' + (on ? ' on' : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') +
+        '" data-basis="' + val + '" tabindex="' + (on ? '0' : '-1') + '">' +
+        '<i class="g-rad-dot" aria-hidden="true"></i><span class="g-rad-tx">' + label + '</span></button>';
+    }
+    return '<div class="g-radios" id="gBaseSeg" role="radiogroup" aria-label="시세 기준">' +
+      one('close', '정규장', b !== 'live') +
+      (pre ? one('live', '프리마켓', b === 'live') : '') +
     '</div>';
   }
 
-  /* 지금 화면이 어느 기준인지 한 줄 — 토글 바로 아래에 둔다(실시간이면 ET 시각·세션까지) */
+  /* 지금 화면이 어느 기준인지 한 줄 — 라디오 바로 아래에 둔다(실시간이면 ET 시각·세션까지).
+     장중에 큰 점수가 지금 체결가로 움직이면 '정규장 · 실시간', 장 밖(직전 종가)이면 '정규장 · 종가'로 적어
+     확정 종가와 헷갈리지 않게 한다(무아 님 지시 2026-12-11). */
   function basisLineText(snap, meta) {
     if (snap.manual) return '직접 입력값으로 계산 중 — 기준은 값에 영향이 없습니다';
     if (snap.basis === 'live') {
       return snap.pair
-        ? '프리마켓 · 실시간(추정) ' + (etPart(meta) || '시각 없음')
+        ? '프리마켓 · 실시간(추정) ' + ((meta && meta.atEt) || '시각 없음') + (meta && meta.fresh ? ' · 20초 갱신' : ' · 5분 갱신')
         : '프리마켓 값 없음 — 정규장 종가로 계산';
     }
-    return '정규장 · 확정 종가 ' + F.day(snap.L.as_of);
+    if (snap.pair) {
+      var at = (meta && meta.atEt) || '';
+      return '정규장 · 실시간' + (at ? ' ' + at : ' 지금 체결가') + (meta && meta.fresh ? ' · 20초 갱신' : ' · 5분 갱신');
+    }
+    return '정규장 · 종가 ' + F.day(snap.L.as_of);
   }
 
   /* ------------------------------------------------------------ 그리기 도구 */
@@ -885,7 +993,8 @@
 
     var t = ST.target, T = G.targets[t];
     CT = t;   /* 폭락 비교도 같은 대상을 본다 — 반도체면 SOX 8사례 */
-    glSync(t);   /* 기준이 정규장으로 바뀌었는데 토글이 켜져 있으면 멈춘다(숫자와 기준을 어긋나게 두지 않는다) */
+    /* 기준은 장에 맞춘다 — 프리마켓이 아니면 정규장 고정(저장된 'live'도 되돌린다) */
+    basisFixed();
     var snap = snapshot(t);
     var L = snap.L, values = snap.values, result = snap.result, axes = snap.axes;
     var v = verdictFor(t, result.score, snap.verdict, values);
@@ -913,7 +1022,7 @@
     var rar = rarityOf(t);
     var gaugeCard =
       '<article class="panel g-card">' +
-        '<div class="g-head"><h2>매수지표 · 밸류게이지</h2><span class="spacer"></span>' + basisSegHtml(snap) + '</div>' +
+        '<div class="g-head"><h2>매수지표 · 밸류게이지</h2><span class="spacer"></span>' + basisRadiosHtml(snap) + '</div>' +
         glHtml(snap.t) +
         '<div class="g-head2"><span class="note">(높을수록 저평가·공포)</span>' +
           '<span class="badge ' + (result.score >= BUY ? (brakeState(t, values) && !brakeState(t, values).pass ? 'amber' : 'good') : 'grey') + '" id="gBadge">' + badgeFor(t, result.score, values) + '</span></div>' +
@@ -1253,9 +1362,9 @@
     if (snap.manual) {
       return '수동 — 내가 넣은 값이 우선입니다. 기준을 바꿔도 값은 그대로이고, <b>자동</b>으로 돌리면 고른 기준(확정/실시간)의 값으로 돌아옵니다.';
     }
-    return '자동 — ' + (snap.basis === 'live'
-      ? 'data/live.json 의 실시간 값(프리마켓·애프터 포함)'
-      : '마지막 확정 종가') + '입니다. 기준을 바꾸면 여섯 값·가격·레이더가 그 기준으로 채워집니다.';
+    return '자동 — ' + (snap.pair
+      ? (snap.basis === 'live' ? '지금 프리마켓 체결가' : '지금 정규장 체결가(20초마다 갱신)')
+      : '직전 정규장 종가') + '로 낸 여섯 값입니다. 기준을 바꾸면 여섯 값·가격·레이더가 그 기준으로 채워집니다.';
   }
 
   /* 매수 지표 탭 아래(밸류게이지 뒤) — 지표 추적(여섯 지표 조작)이 곧 입력부다.
@@ -1263,9 +1372,9 @@
      가격을 따로 넣는 칸은 두지 않는다: 실시간 모드면 live.json 값, 손댔으면 낙폭·200일선 이격 역산값. */
   function inputHeadText(snap, meta) {
     var basisTxt = snap.manual ? '직접 입력값'
-      : (snap.basis === 'live'
-        ? '실시간' + (etPart(meta) ? ' ' + etPart(meta) : ' 값 없음')
-        : '확정 ' + F.day(snap.L.as_of) + ' 종가');
+      : (snap.pair
+        ? (snap.basis === 'live' ? '프리마켓 실시간' : '정규장 실시간') + (etPart(meta) ? ' ' + etPart(meta) : '')
+        : '종가 ' + F.day(snap.L.as_of));
     /* 자동이라도 슬라이더를 만졌으면 값은 내가 조정한 것 — 머리 줄에서 그걸 숨기지 않는다 */
     var modeTxt = snap.manual ? '수동' : (ST.edited ? '자동·값 조정' : '자동');
     return '지금 ' + trim1(snap.result.score) + '점 · ' + modeTxt + ' · ' + basisTxt;
@@ -1682,7 +1791,7 @@
 
   function ovDateToday(tSnap) {
     var meta = liveInfo(tSnap.t);
-    var live = ST.mode === 'manual' || ST.edited || (w.Basis && Basis.get() === 'live');
+    var live = ST.mode === 'manual' || ST.edited || !!tSnap.pair;
     /* 확정 모드면 확정 종가 날짜, 실시간·수동이면 지금 날짜 — 라벨과 값이 같은 쪽에서 나온다 */
     var iso = live ? ((meta && meta.barLive) || F.today()) : (tSnap.L.as_of || F.today());
     var ms = Date.parse(String(iso) + 'T00:00:00Z');
@@ -1733,7 +1842,7 @@
     if (!pts.length) return [];
     var snap = snapshot(ST.target);
     var meta = liveInfo(ST.target);
-    var live = ST.mode === 'manual' || ST.edited || (w.Basis && Basis.get() === 'live');
+    var live = ST.mode === 'manual' || ST.edited || !!snap.pair;
     if (live) {
       var iso = (meta && meta.barLive) || F.today();
       var ms2 = Date.parse(iso + 'T00:00:00Z');
@@ -2584,6 +2693,7 @@
     if (ptag) { ptag.textContent = info.tag; ptag.className = 'badge ' + info.badgeCls; }
     var pnote = el('#gPriceNote', view); if (pnote) pnote.innerHTML = priceNoteHtml(snap, info);
     var duo = el('#gDuo', view); if (duo) duo.outerHTML = duoHtml(snap, meta);   /* innerHTML 로 넣으면 같은 id 가 안에 한 번 더 생긴다 */
+    var baseLine = el('#gBaseLine', view); if (baseLine) baseLine.innerHTML = '보는 값 — ' + esc(basisLineText(snap, meta)) + ' · 홈·증시와 같은 기준';
     var srcEl = el('#gSrc', view); if (srcEl) srcEl.innerHTML = srcNoteHtml(meta);
     var six = el('#gSix', view); if (six) six.innerHTML = sixLine(values);
     var mnote = el('#gModeNote', view); if (mnote) mnote.innerHTML = modeNote(snap);
@@ -2790,39 +2900,34 @@
     });
   }
 
-  /* ------------------------------------------------------------ 실시간 갱신 스위치(대상별)
-   * 무아 님 지시(2026-12-03): 나스닥(TQQQ)과 반도체(SOXL) 밸류게이지 카드에 각각 따로 켜고 끄는
-   * '실시간 갱신' 스위치를 둔다. 켜면 프리마켓(실시간) 기준으로 바뀌고 20초마다 지금 체결가를 받아
-   * 여섯 지표·점수·레이더·가격·추적 표를 다시 계산한다. 끄면 폴링을 멈추고 화면 값을 그대로 둔다.
-   * 저장은 대상별로 따로 한다(stockrebal.gauge.live.ndx / .sox) — 한쪽을 켠 것이 다른 쪽을 켜지 않는다.
+  /* ------------------------------------------------------------ 실시간 갱신(20초마다 · 대상별)
+   * 무아 님 지시(2026-12-11 새벽): 예전의 '실시간 갱신' ON/OFF 스위치를 없애고 **늘 켜 둔다**.
+   * 켜면 프리마켓으로 기준이 옮겨가던 것도 없앤다 — 기준(정규장·프리마켓 라디오)은 그대로 두고
+   * 20초마다 지금 체결가를 받아 여섯 지표·점수·레이더·가격·추적 표만 다시 계산한다.
+   * 정규장 시간대에는 정규장 기준의 큰 점수가, 프리마켓에는 프리마켓 기준의 점수가 이 값으로 움직인다.
+   * 나스닥(TQQQ)과 반도체(SOXL)를 따로 받는다 — 화면에 보는 대상만 돈다(탭이 숨으면 멈춘다).
    *
    * 시세 경로 — 되는 것을 순서대로 시도하고, 실패하면 지어내지 않고 줄에 그대로 적는다
    *   ① 야후 차트 API 를 브라우저가 직접(사이트 간 요청 차단이면 여기서 실패한다)
    *   ② 같은 주소를 r.jina.ai 프록시로(차단 우회 · 느리고 분당 호출 제한이 있다)
    *   ③ 둘 다 실패하면 값은 그대로 두고 '못 받았습니다 · N초마다 다시'를 적는다
-   * VIX 는 원본 규칙대로 '확정 종가'(live.json 의 scoreDetail.vix.last)를 쓴다 — 장중에도 확정 봉만 쓴다.
-   * 점수는 브라우저가 계산하므로 확정 종가·5분 파이프라인 값과 1점 안팎 다를 수 있다(줄에 적는다).
+   * VIX 는 확정 종가가 아니라 **장중 최신 VIX**(live.json 의 symbols["^VIX"].vix.live — 파이프라인이 5분마다
+   * 최신 VIX 로 계산한 vixr·vixp)를 쓴다. 전일 VIX 로 다시 계산하면 점수가 실제보다 낮게 깎인다(2026-12-11 수정).
+   * 점수는 브라우저가 계산하므로 5분 파이프라인 값과 조금 다를 수 있다(줄에 적는다).
    */
   var GL_MS = 20000;                 /* 20초마다 */
   var GL_OLD = 120000;               /* 마지막 성공이 2분을 넘기면 화면 값을 파이프라인 값으로 되돌린다 */
   var GL_NAME = { ndx: '나스닥(TQQQ)', sox: '반도체(SOXL)' };
   var GL_SYM = { ndx: 'TQQQ', sox: 'SOXL' };
-  var GL_DEFAULT_NOTE = '꺼짐 · 5분 갱신 값 그대로';
   var GL = { ndx: glNew(), sox: glNew() };
   var FRESH = { ndx: null, sox: null };   /* 브라우저가 방금 받은 시세로 다시 낸 값(대상별) */
   var GL_TIMER = null;
+  var GL_PRE = null;                 /* 20초 타이머가 본 프리마켓 여부 — 장 경계에서 라디오를 다시 그린다 */
+  var GL_LAST_ROUTE = -1;            /* 마지막으로 성공한 시세 경로(GL_ROUTES 인덱스) */
 
   function glNew() {
-    return { on: false, busy: false, ok: null, at: null, got: null, bar: null, route: null, err: null, note: null, n: 0 };
+    return { on: true, busy: false, ok: null, at: null, got: null, bar: null, route: null, err: null, note: null, n: 0 };
   }
-
-  function glLoad() {
-    ['ndx', 'sox'].forEach(function (t) {
-      GL[t].on = S.get('gauge.live.' + t, false) === true;
-    });
-  }
-  function glSave(t) { S.set('gauge.live.' + t, !!GL[t].on); }
-  glLoad();
 
   function glPad(n) { return (n < 10 ? '0' : '') + n; }
   /* KST 시각 — 화면의 다른 시각과 같은 표기(hh:mm:ss) */
@@ -2849,10 +2954,9 @@
     return r === 'direct' ? '야후 직접' : (r === 'proxy' ? '프록시' : '시세');
   }
 
-  /* 줄에 적는 상태 — 켜짐/꺼짐·경로·마지막으로 받은 시각·나이·실패 사유 */
+  /* 줄에 적는 상태 — 경로·마지막으로 받은 시각·나이·실패 사유(스위치가 없어져 켜짐/꺼짐은 적지 않는다) */
   function glStateText(t) {
     var g = GL[t];
-    if (!g.on) return g.note || GL_DEFAULT_NOTE;
     if (g.ok === false) {
       return '못 받았습니다' + (g.at ? ' · ' + g.at : '') +
         ' · ' + Math.round(GL_MS / 1000) + '초마다 다시 시도' + (g.err ? ' (' + g.err + ')' : '');
@@ -2874,24 +2978,22 @@
   }
 
   function glHintText(t) {
-    if (!GL[t].on) return '켜면 프리마켓 기준으로 바뀌고 20초마다 지금 체결가로 점수를 다시 계산합니다.';
-    return '브라우저 계산값입니다 — 확정 종가·5분 파이프라인과 1점 안팎 다를 수 있습니다.';
+    return '20초마다 지금 체결가로 여섯 지표·점수를 다시 계산합니다. 기준(정규장·프리마켓)은 위에서 고릅니다 — 이 갱신은 기준을 바꾸지 않습니다.';
   }
 
+  /* 실시간 갱신 줄 — 스위치·ON/OFF 글자 없이 상태만 적는다(무아 님 지시 2026-12-11) */
   function glHtml(t) {
     var g = GL[t];
-    var dot = !g.on ? 'off' : (g.ok === false ? 'err' : 'on');
-    return '<div class="g-glr' + (g.on ? ' is-on' : '') + '" id="gGlr" data-glive="' + t + '">' +
+    var dot = g.ok === false ? 'err' : 'on';
+    return '<div class="g-glr is-on" id="gGlr" data-glive="' + t + '">' +
       '<span class="g-glr-dot ' + dot + '" id="gGlrDot" aria-hidden="true"></span>' +
       '<span class="g-glr-name">실시간 갱신</span>' +
-      '<button type="button" class="g-sw" id="gSw" role="switch" aria-checked="' + (g.on ? 'true' : 'false') +
-        '" aria-label="' + esc(GL_NAME[t] + ' 실시간 갱신') + '"><i aria-hidden="true"></i><span class="g-sw-tx">' + (g.on ? 'ON' : 'OFF') + '</span></button>' +
       '<span class="g-glr-state" id="gGlrState" role="status" aria-live="polite">' + esc(glStateText(t)) + '</span>' +
     '</div>' +
     '<p class="g-glr-hint" id="gGlrHint">' + esc(glHintText(t)) + '</p>';
   }
 
-  /* 화면을 다시 그리지 않고 스위치·상태 줄만 고친다(스크롤·입력 상태를 건드리지 않는다) */
+  /* 화면을 다시 그리지 않고 상태 줄만 고친다(스크롤·입력·포커스를 건드리지 않는다) */
   function glPaint(t) {
     if (ST && ST.target !== t) return;
     var view = liveView();
@@ -2899,15 +3001,9 @@
     var row = el('#gGlr', view);
     if (!row) return;
     var g = GL[t];
-    row.className = 'g-glr' + (g.on ? ' is-on' : '');
-    var sw = el('#gSw', view);
-    if (sw) {
-      sw.setAttribute('aria-checked', g.on ? 'true' : 'false');
-      var tx = sw.querySelector('.g-sw-tx');
-      if (tx) tx.textContent = g.on ? 'ON' : 'OFF';
-    }
+    row.className = 'g-glr is-on';
     var dot = el('#gGlrDot', view);
-    if (dot) dot.className = 'g-glr-dot ' + (!g.on ? 'off' : (g.ok === false ? 'err' : 'on'));
+    if (dot) dot.className = 'g-glr-dot ' + (g.ok === false ? 'err' : 'on');
     var st = el('#gGlrState', view);
     if (st) st.textContent = glStateText(t);
     var hi = el('#gGlrHint', view);
@@ -2984,37 +3080,65 @@
     var u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) +
       '?range=1d&interval=1m&includePrePost=true&_=' + Date.now();
     var errs = [];
-    function step(i) {
-      if (i >= GL_ROUTES.length) throw new Error(errs.join(' / ') || '시세를 받지 못했습니다');
-      var R = GL_ROUTES[i];
+    /* 지난번 성공한 경로를 먼저 시도한다 — 죽은 프록시를 20초마다 세 번씩 두드리면
+       느려지고 콘솔에 실패 기록만 쌓인다(스위치를 없애 늘 켜 두게 되어 2026-12-11에 추가). */
+    var order = [];
+    if (GL_LAST_ROUTE >= 0) order.push(GL_LAST_ROUTE);
+    for (var n = 0; n < GL_ROUTES.length; n++) if (n !== GL_LAST_ROUTE) order.push(n);
+    function step(k) {
+      if (k >= order.length) throw new Error(errs.join(' / ') || '시세를 받지 못했습니다');
+      var i = order[k], R = GL_ROUTES[i];
       return glGet(R.url(u), R.ms).then(function (txt) {
+        GL_LAST_ROUTE = i;
         return { q: glParse(txt), route: R.name };
       }).catch(function (e) {
         errs.push((i === 3 ? '직접' : '프록시' + (i + 1)) + ': ' + ((e && e.message) || '실패'));
-        return step(i + 1);
+        return step(k + 1);
       });
     }
     return Promise.resolve().then(function () { return step(0); });
   }
 
-  /* 받은 시세 → 여섯 지표(원본과 같은 식) → 화면이 쓸 값. VIX 는 확정 종가를 쓴다. */
+  /* 받은 시세 → 여섯 지표(원본과 같은 식) → 화면이 쓸 값. VIX 는 지금 VIX(glVixNow)를 쓴다. */
+  /* 지금 VIX — 확정 종가(전일)가 아니라 장중 최신을 쓴다(무아 님 지시 2026-12-11, 20초 갱신이 전일 VIX로
+     점수를 깎던 문제). 순서: ① live.json 의 symbols["^VIX"].vix.live(파이프라인이 최신 VIX로 계산한
+     vixr·vixp — 5분마다 새로 온다) ② 그 블록의 last 가격 ③ ^VIX 의 지금 체결가(sessionPrice/last)
+     ④ 마지막 수단으로 종목의 scoreLiveVix ⑤ 그것도 없으면 scoreDetail.vix(전일 확정). */
+  function glVixNow(t) {
+    var j = (w.Basis && Basis.json) ? Basis.json() : null;
+    var syms = (j && j.symbols) || {};
+    var ve = syms['^VIX'] || syms.VIX || null;
+    var lv = (ve && ve.vix && ve.vix.live) || null;
+    if (lv && lv.last !== null && lv.last !== undefined && !isNaN(lv.last)) return { price: Number(lv.last), block: lv };
+    var own = (syms[GL_SYM[t]] && syms[GL_SYM[t]].scoreLiveVix) || null;
+    var p = (ve && num(ve.sessionPrice)) || (ve && num(ve.last)) || (own && num(own.last)) || null;
+    if (p !== null) return { price: Number(p), block: (own && own.basis === 'live') ? own : lv };
+    var d = (syms[GL_SYM[t]] && syms[GL_SYM[t]].scoreDetail) || null;
+    if (d && d.vix && num(d.vix.last) !== null) return { price: Number(d.vix.last), block: null };
+    return null;
+  }
+
   function glApply(t, q, route) {
     var T = (Data.gauge && Data.gauge.targets) ? Data.gauge.targets[t] : null;
     if (!T || !T.recompute) return false;
-    var vix = null;
-    var c = (w.Basis && Basis.confirmed) ? Basis.confirmed(t) : null;
-    if (c && c.vix !== null && c.vix !== undefined) vix = Number(c.vix);
-    if (vix === null) {
-      var j = (w.Basis && Basis.json) ? Basis.json() : null;
-      var d = (j && j.symbols && j.symbols[GL_SYM[t]] && j.symbols[GL_SYM[t]].scoreDetail) || null;
-      if (d && d.vix && d.vix.last !== null && d.vix.last !== undefined) vix = Number(d.vix.last);
+    var vx = glVixNow(t);
+    /* 최신 VIX 를 못 찾을 때만 확정 종가로 돌아간다 */
+    if (!vx) {
+      var c = (w.Basis && Basis.confirmed) ? Basis.confirmed(t) : null;
+      if (c && c.vix !== null && c.vix !== undefined) vx = { price: Number(c.vix), block: null };
     }
-    if (vix === null) return false;
-    var values = valuesFromInputs(T.recompute, q.price, vix);
+    if (!vx || vx.price === null) return false;
+    var values = valuesFromInputs(T.recompute, q.price, vx.price);
     if (!values) return false;
+    /* VIX 두 축은 파이프라인이 최신 VIX 로 계산해 둔 값이 있으면 그것을 그대로 쓴다 —
+       50일 평균·백분위 창이 확정 봉 기준이라 브라우저가 다시 세면 어긋난다. */
+    if (vx.block) {
+      if (num(vx.block.ratio) !== null) values.vixr = Number(vx.block.ratio);
+      if (num(vx.block.pctile) !== null) values.vixp = Number(vx.block.pctile);
+    }
     var got = Date.now();
     FRESH[t] = {
-      values: values, price: q.price, prevClose: q.prevClose, vix: vix,
+      values: values, price: q.price, prevClose: q.prevClose, vix: vx.price,
       at: q.at, bar: q.ts, got: got, route: route || 'proxy'
     };
     return true;
@@ -3054,79 +3178,32 @@
     });
   }
 
-  /* 20초 타이머는 하나만 — 켜진 대상만 돈다. 꺼진 것이 있으면 타이머도 지운다. */
-  function glAnyOn() { return !!(GL.ndx.on || GL.sox.on); }
+  /* 20초 타이머는 하나만 — 지금 보는 대상만 돈다(화면이 숨거나 다른 화면이면 쉰다).
+     장 경계(프리마켓 진입·이탈)를 지나면 기준 라디오를 다시 그린다 — 숨은 '프리마켓' 동그라미가
+     나타나거나 사라지는 순간이다(저장된 'live'는 basisFixed 가 'close'로 되돌린다). */
   function glTimerEnsure() {
-    if (!glAnyOn()) {
-      if (GL_TIMER) { clearInterval(GL_TIMER); GL_TIMER = null; }
-      return;
-    }
     if (GL_TIMER) return;
+    GL_PRE = preMarketNow();
     GL_TIMER = setInterval(function () {
       if (document.hidden) return;
       if (location.hash.indexOf('#/gauge') !== 0) return;
       ['ndx', 'sox'].forEach(function (t) { if (GL[t].on) glPoll(t); });
+      var pre = preMarketNow();
+      if (pre !== GL_PRE) {
+        GL_PRE = pre;
+        basisFixed();
+        var v = liveView();
+        if (v) rerender(v, null);
+      }
     }, GL_MS);
   }
 
-  /* 켠 상태로 들어오면(화면 다시 그리기·새로고침) 바로 한 번 받아 온다 */
+  /* 화면에 들어오면(다시 그리기·새로고침) 바로 한 번 받아 온다 */
   function glBoot(t) {
-    if (!GL[t].on) return;
     glTimerEnsure();
     if (GL[t].busy) return;
     if (GL[t].got && (Date.now() - GL[t].got) < GL_MS) return;
     glPoll(t);
-  }
-
-  /* 기준(정규장/프리마켓)을 옮겼을 때 — 정규장이면 실시간 갱신을 멈춘다 */
-  function glOnBasis(want) {
-    if (want !== 'close') return;
-    ['ndx', 'sox'].forEach(function (t) {
-      if (!GL[t].on) return;
-      GL[t].on = false; GL[t].ok = null; GL[t].err = null; GL[t].got = null;
-      GL[t].note = '꺼짐 · 기준을 정규장으로 바꿔 멈췄습니다';
-      FRESH[t] = null;
-      glSave(t);
-    });
-    glTimerEnsure();
-    dropValues();
-    toast('실시간 갱신을 껐습니다 — 정규장 기준입니다.');
-  }
-
-  /* 화면을 그릴 때 — 토글은 켜져 있는데 기준이 정규장이면(다른 화면에서 바뀐 경우) 멈춘다 */
-  function glSync(t) {
-    if (!GL[t].on || !w.Basis) return;
-    if (Basis.get() === 'live') return;
-    GL[t].on = false; GL[t].ok = null; GL[t].err = null; GL[t].got = null;
-    GL[t].note = '꺼짐 · 기준이 정규장이라 멈췄습니다';
-    FRESH[t] = null;
-    glSave(t);
-    glTimerEnsure();
-  }
-
-  function glBind(view, t, detailId) {
-    var sw = el('#gSw', view);
-    if (!sw) return;
-    sw.addEventListener('click', function () {
-      var on = !GL[t].on;
-      GL[t].on = on;
-      GL[t].ok = null; GL[t].err = null; GL[t].note = null;
-      if (!on) { GL[t].got = null; GL[t].bar = null; FRESH[t] = null; }
-      glSave(t);
-      if (on && w.Basis && Basis.get() !== 'live') Basis.set('live');   /* 켜면 프리마켓(실시간) 기준 */
-      dropValues();
-      rerender(view, detailId);
-      glTimerEnsure();
-      if (on) {
-        glPoll(t);
-        toast(GL_NAME[t] + ' 실시간 갱신을 켰습니다 — 프리마켓 기준, 20초마다.');
-      } else {
-        GL[t].note = '꺼짐 · 지금 화면 값 그대로 (5분 파이프라인)';
-        glPaint(t);
-        toast(GL_NAME[t] + ' 실시간 갱신을 껐습니다.');
-      }
-    });
-    glBoot(t);
   }
 
   function bind(view, t, detailId) {
@@ -3212,19 +3289,34 @@
       });
     });
 
-    /* 확정 종가 / 실시간(프리마켓) — 홈과 같은 Basis 저장값을 쓴다 */
-    els(view, '[data-basis]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (!w.Basis) return;
-        var want = b.getAttribute('data-basis');
-        if (want === Basis.get()) return;
-        Basis.set(want);
-        glOnBasis(want);   /* 정규장으로 돌리면 실시간 갱신도 멈춘다 */
-        simReset();
-        ST.edited = false;
-        ST.priceSrc = null;
-        dropValues();
-        rerender(view, detailId);
+    /* 정규장 / 프리마켓 — 동그라미 라디오(홈과 같은 Basis 저장값).
+       화살표 키로도 옮길 수 있게 한다(role=radio 의 기본 동작: 이동 = 선택).
+       프리마켓이 아닐 때는 '프리마켓' 동그라미가 없으므로 정규장만 남는다. */
+    var rads = els(view, '#gBaseSeg [role="radio"]');
+    function pickBasis(want) {
+      if (!w.Basis || want === Basis.get()) return;
+      Basis.set(want);
+      simReset();
+      ST.edited = false;
+      ST.priceSrc = null;
+      dropValues();
+      rerender(view, detailId);
+      var now = el('#gBaseSeg [data-basis="' + (Basis.get() === 'live' ? 'live' : 'close') + '"]', view);
+      if (now) now.focus();
+    }
+    rads.forEach(function (b, i) {
+      b.addEventListener('click', function () { pickBasis(b.getAttribute('data-basis')); });
+      b.addEventListener('keydown', function (e) {
+        var k = e.key, j = -1;
+        if (k === 'ArrowRight' || k === 'ArrowDown') j = (i + 1) % rads.length;
+        else if (k === 'ArrowLeft' || k === 'ArrowUp') j = (i - 1 + rads.length) % rads.length;
+        else if (k === 'Home') j = 0;
+        else if (k === 'End') j = rads.length - 1;
+        else if (k === ' ' || k === 'Enter') { e.preventDefault(); pickBasis(b.getAttribute('data-basis')); return; }
+        if (j < 0) return;
+        e.preventDefault();
+        var nb = rads[j];
+        if (nb) { nb.focus(); pickBasis(nb.getAttribute('data-basis')); }
       });
     });
 
@@ -3232,8 +3324,8 @@
        live.js 의 같은 5분 경로를 부른다(새 타이머 없음). 새 값은 'stockrebal:live' 신호로 이 화면에 다시 그려진다. */
     bindLiveRefresh(view, detailId);
 
-    /* 실시간 갱신 스위치 — 나스닥·반도체 각각 따로 켜고 끈다(저장도 따로) */
-    glBind(view, t, detailId);
+    /* 실시간 갱신 — 스위치가 없어져 늘 켜진다. 화면에 들어올 때 한 번 받아 온다 */
+    glBoot(t);
 
     /* 여섯 지표 펼치기/접기 */
     var ib = el('#gIndsBtn', view);
@@ -3670,6 +3762,14 @@
   };
 
   w.Basis = Basis;
+
+  /* 다른 화면(홈·증시)이 장 시간과 '지금 기준의 값'을 같은 규칙으로 보게 열어 둔다 */
+  Basis.preMarket = preMarketNow;
+  Basis.marketClock = marketClock;
+  Basis.forceBasis = basisFixed;
+  Basis.currentPair = function (t) {
+    return Basis.get() === 'live' ? livePairFor(t) : regularLivePair(t);
+  };
 
   if (!Data.loadLive) {
     Data.loadLive = function () { return Basis.load(); };
