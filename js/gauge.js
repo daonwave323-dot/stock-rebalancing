@@ -584,19 +584,15 @@
   /* 기준 저장값이 지금 장과 맞는지 — 프리마켓이 아니면 'live'를 'close'로 되돌리고 정규장으로 고정한다.
      (예전 스위치 시절에 '프리마켓'이 저장된 브라우저도 그대로 정규장으로 돌아온다.) */
   function basisFixed() {
-    if (!w.Basis) return 'close';
-    if (!preMarketNow()) {
-      if (Basis.get() === 'live') Basis.set('close');
-      return 'close';
-    }
-    return Basis.get();
+    /* 2026-12-11 되돌림 — 프리마켓 단추는 장 시간과 상관없이 늘 있고, 고른 기준을 그대로 쓴다. */
+    return w.Basis ? Basis.get() : 'close';
   }
 
   /* 정규장(디폴트) / 프리마켓 — 증시 탭 위쪽과 같은 저장값(Basis)을 쓰는 동그라미 라디오.
      무아 님 지시(2026-12-11 새벽 통화): 탭 버튼 대신 동그라미, '프리마켓' 동그라미는 프리마켓 시간에만 그린다.
      프리마켓이 아니면 아예 그리지 않고(회색 비활성으로 남기지 않는다) 기준은 정규장으로 고정된다(basisFixed). */
   function basisRadiosHtml(snap) {
-    var b = snap.basis, pre = preMarketNow();
+    var b = snap.basis;
     function one(val, label, on) {
       return '<button type="button" class="g-rad' + (on ? ' on' : '') + '" role="radio" aria-checked="' + (on ? 'true' : 'false') +
         '" data-basis="' + val + '" tabindex="' + (on ? '0' : '-1') + '">' +
@@ -604,7 +600,7 @@
     }
     return '<div class="g-radios" id="gBaseSeg" role="radiogroup" aria-label="시세 기준">' +
       one('close', '정규장', b !== 'live') +
-      (pre ? one('live', '프리마켓', b === 'live') : '') +
+      one('live', '프리마켓', b === 'live') +
     '</div>';
   }
 

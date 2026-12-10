@@ -710,12 +710,9 @@
     /* 기준 — 정규장(디폴트) / 프리마켓(프리마켓 시간에만). 원본 MarketScreen 의 두 탭과 같은 구분이고,
        고른 기준은 홈·매수 지표가 함께 쓴다(Basis 한 곳에 저장).
        무아 님 지시(2026-12-11): 프리마켓이 아니면 '프리마켓'은 그리지 않고 기준도 정규장으로 고정한다. */
-    var preNow = !!(w.Basis && Basis.preMarket && Basis.preMarket());
+    /* 2026-12-11 되돌림 — 프리마켓 단추는 장 시간과 상관없이 늘 보이고, 고른 기준을 그대로 쓴다. */
+    var preNow = true;
     var basis = w.Basis ? Basis.get() : 'close';
-    if (basis === 'live' && !preNow) {
-      try { if (w.Basis && Basis.set) Basis.set('close'); } catch (e) {}
-      basis = 'close';
-    }
     var liveNote = w.Basis ? Basis.status() : null;
     /* 장중(정규장)에는 큰 점수도 지금 체결가로 낸다 — 매수 지표와 같은 규칙(무아 님 2026-12-11) */
     var sessNow = (w.Basis && Basis.marketClock) ? Basis.marketClock().session : null;
