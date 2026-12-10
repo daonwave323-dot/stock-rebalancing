@@ -1087,8 +1087,15 @@ def build_symbol(now_et, symbol, quote, series, meta, fx):
     return out
 
 
-def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, close_minutes=16 * 60):
-    """확정(종가) 점수와 실시간(추정) 점수."""
+def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, close_minutes=16 * 60,
+               vix_live_px=None):
+    """확정(종가) 점수와 실시간(추정) 점수.
+
+    VIX 신선도(2026-12-11 수정) — 예전에는 VIX 를 장중에도 확정 봉까지만 써서, 실시간 점수의
+    vixr·vixp 만 하루 전 VIX(20.73)에 멈춰 있었다. 카드 옆에는 지금 VIX(25.26)를 적어 두고
+    점수는 옛 VIX 로 낸 셈이라, 실시간 점수의 VIX 두 축이 실제와 어긋났다.
+    지금은 확정 점수만 확정 봉을 쓰고, 실시간 점수는 VIX 도 지금 값(sessionPrice)을 fold 해 쓴다.
+    """
     # 오늘(ET)보다 뒤 날짜의 봉은 쓰지 않는다 — 시각대에 따라 생길 수 있는 미래 봉을 막는다
     series = [x for x in series if x[0] <= now_et.date()]
     vix_series = [x for x in vix_series if x[0] <= now_et.date()]
@@ -1097,7 +1104,7 @@ def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, c
         raise RuntimeError(symbol + ": 일봉이 200개 미만이라 지표를 낼 수 없습니다")
     vconf = confirmed_series(vix_series, now_et, close_minutes)
     vc = vix_stats([c for _, c in vconf])
-    # 원본 규칙: VIX 는 장외에 거의 안 움직인다 — 장중이라도 확정 봉까지만 쓴다.
+    vix_asof = vconf[-1][0].isoformat() if vconf else None
 
     def values_for(seq, vstats, target):
         """지표 값 — **반올림하지 않은 원값**으로 점수를 낸다.
@@ -1125,7 +1132,8 @@ def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, c
         "peak": js_round(cst["peak"], 2), "ma200": js_round(cst["ma200"], 2),
         "values": values,
         "vix": {"last": js_round(vc["last"], 2), "ma50": js_round(vc["ma50"], 2), "ratio": js_round(vc["ratio"], 3),
-                "pctile": js_round(vc["pctile"], 2), "samples": vc["samples"]} if vc else None,
+                "pctile": js_round(vc["pctile"], 2), "samples": vc["samples"],
+                "asOf": vix_asof, "basis": "close"} if vc else None,
     }
 
     live = None
@@ -1136,7 +1144,12 @@ def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, c
             bar_date = None  # 주말엔 새 봉을 만들지 않는다
         if bar_date is not None:
             seq = fold(conf, live_px, bar_date)
-            values_l, lst = values_for(seq, vc, key)
+            # VIX 도 지금 값을 오늘 봉으로 얹는다 — 실시간 점수의 vixr·vixp·ma50 이 지금 VIX 로 계산된다.
+            # (지금 VIX 값을 못 받았으면 확정 봉 그대로 쓴다. 없는 값을 지어내지 않는다.)
+            vl = None
+            if vix_live_px:
+                vl = vix_stats([c for _, c in fold(vconf, vix_live_px, bar_date)])
+            values_l, lst = values_for(seq, vl or vc, key)
             score_l, rows_l = singular_score(values_l, key)
             live = {
                 "score": score_l, "verdict": verdict(score_l), "rows": rows_l,
@@ -1145,6 +1158,11 @@ def scores_for(symbol, series, now_et, key, vix_series, live_px, live_session, c
                 "peak": js_round(lst["peak"], 2), "ma200": js_round(lst["ma200"], 2),
                 "values": values_l,
                 "priceUsed": round(live_px, 4),
+                "vix": {"last": js_round((vl or vc)["last"], 2), "ma50": js_round((vl or vc)["ma50"], 2),
+                        "ratio": js_round((vl or vc)["ratio"], 3), "pctile": js_round((vl or vc)["pctile"], 2),
+                        "asOf": vl and bar_date.isoformat() or vix_asof,
+                        "basis": "live" if vl else "close",
+                        "priceUsed": js_round(vix_live_px, 2) if (vl and vix_live_px) else None} if (vl or vc) else None,
             }
     return confirmed, live
 
@@ -1603,6 +1621,40 @@ def main(argv=None):
     vix_series = daily["^VIX"]
     symbols_out = {}
     partial = []
+    index_candles = {}
+
+    # ^VIX — 점수 대상 두 심볼보다 **먼저** 만든다.
+    #   실시간 점수가 '지금 VIX'를 써야 하므로(2026-12-11 수정) 그 세션 체결가를 아래 루프에 넘긴다.
+    try:
+        vq = quotes.get("^VIX") or {}
+        vmeta = metas.get("^VIX") or {}
+        v = build_symbol(now_et, "^VIX", vq, vix_series, vmeta, fxinfo)
+        if charts.get("^VIX"):
+            v["dayBars"] = ohlc_tail(charts["^VIX"], 126)
+            index_candles["^VIX"] = ohlc_rows(charts["^VIX"])
+        vconf = confirmed_series(vix_series, now_et, session_close_minutes(vmeta, now_et))
+        vst = vix_stats([c for _, c in vconf])
+        if vst:
+            v["vix"] = {"last": round(vst["last"], 2), "ma50": round(vst["ma50"], 2),
+                        "ratio": round(vst["ratio"], 3), "pctile": round(vst["pctile"], 2),
+                        "samples": vst["samples"],
+                        "asOf": vconf[-1][0].isoformat(), "basis": "close"}
+            # 장중이면 '지금 VIX' 로 낸 한 벌을 옆에 같이 둔다 — 파일 안에서 마지막 값(last)과
+            # vix 지표가 서로 다른 날짜를 가리키지 않게 라벨을 달아 둔다.
+            if v.get("session") in ("pre", "regular", "post") and v.get("sessionPrice") \
+                    and now_et.weekday() < 5:
+                lv = vix_stats([c for _, c in fold(vconf, v["sessionPrice"], now_et.date())])
+                if lv:
+                    v["vix"]["live"] = {"last": round(lv["last"], 2), "ma50": round(lv["ma50"], 2),
+                                         "ratio": round(lv["ratio"], 3), "pctile": round(lv["pctile"], 2),
+                                         "samples": lv["samples"], "asOf": now_et.date().isoformat(),
+                                         "basis": "live", "sessionPrice": round(v["sessionPrice"], 4)}
+        symbols_out["^VIX"] = v
+    except Exception as e:  # noqa: BLE001
+        print("실패: ^VIX — " + str(e)[:160], file=sys.stderr)
+        print("기존 파일을 그대로 두었습니다: " + args.out, file=sys.stderr)
+        return 1
+    vix_live_px = v.get("sessionPrice") if v.get("session") in ("pre", "regular", "post") else None
 
     # 점수 대상 두 심볼
     for key, sym in SCORE_SYMBOLS.items():
@@ -1612,7 +1664,8 @@ def main(argv=None):
             base = build_symbol(now_et, sym, q, daily[sym], meta, fxinfo)
             close_min = session_close_minutes(meta, now_et)
             conf, live = scores_for(sym, daily[sym], now_et, key, vix_series,
-                                    base["sessionPrice"], base["session"], close_min)
+                                    base["sessionPrice"], base["session"], close_min,
+                                    vix_live_px=vix_live_px)
             base["score"] = conf["score"]
             base["scoreAsOf"] = conf["asOf"]
             base["scoreBasis"] = "close"
@@ -1628,6 +1681,7 @@ def main(argv=None):
             base["scoreLiveRows"] = live["rows"] if live else None
             base["scoreLivePrice"] = live["priceUsed"] if live else None
             base["scoreLiveValues"] = live["values"] if live else None
+            base["scoreLiveVix"] = live.get("vix") if live else None
             base["dayBars"] = tails.get(sym) or []
             base["target"] = key
             symbols_out[sym] = base
@@ -1637,7 +1691,6 @@ def main(argv=None):
             return 1
 
     # ^NDX — 점수는 없지만 지금 지수와 낙폭을 담는다
-    index_candles = {}
     try:
         js = fx.chart("^NDX", rng="5y", interval="1d")
         bars, meta = bars_from_chart(js)
@@ -1650,25 +1703,6 @@ def main(argv=None):
     except Exception as e:  # noqa: BLE001
         errors.append("^NDX: " + str(e)[:120])
         partial.append("^NDX")
-
-    # ^VIX
-    try:
-        vq = quotes.get("^VIX") or {}
-        vmeta = metas.get("^VIX") or {}
-        v = build_symbol(now_et, "^VIX", vq, vix_series, vmeta, fxinfo)
-        if charts.get("^VIX"):
-            v["dayBars"] = ohlc_tail(charts["^VIX"], 126)
-            index_candles["^VIX"] = ohlc_rows(charts["^VIX"])
-        vst = vix_stats([c for _, c in confirmed_series(vix_series, now_et)])
-        if vst:
-            v["vix"] = {"last": round(vst["last"], 2), "ma50": round(vst["ma50"], 2),
-                        "ratio": round(vst["ratio"], 3), "pctile": round(vst["pctile"], 2),
-                        "samples": vst["samples"]}
-        symbols_out["^VIX"] = v
-    except Exception as e:  # noqa: BLE001
-        print("실패: ^VIX — " + str(e)[:160], file=sys.stderr)
-        print("기존 파일을 그대로 두었습니다: " + args.out, file=sys.stderr)
-        return 1
 
     # 관심 종목 — 일봉 없이 지금 값만. 실패한 심볼은 이전 값을 이어 쓴다.
     for sym in symbols:
