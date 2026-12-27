@@ -1519,7 +1519,8 @@ def maybe_daily_snapshot(root, now_et, symbols_out, daily, errors):
             changed.append("data/calendar.json")
     if extend_score_history(root, daily, now_et, errors):
         changed.append("data/scores.json")
-    # 거시·업황 숫자 카드(data/macro.json) — 자료가 12시간 넘게 묵었을 때만 다시 받는다.
+    # 거시·업황 숫자 카드(data/macro.json) — 자료가 12시간 넘게 묵었거나, 평일 19시(KST)가 넘어
+    # 오늘 아직 저녁 갱신을 안 했으면 다시 받는다(장 마감 뒤 VKOSPI 종가·예탁금·디램 현물가를 그날 저녁에 올린다).
     # 실패해도 나머지 갱신을 막지 않고, 해당 항목은 null→화면에 '데이터 준비 중'으로 남는다.
     mp = os.path.join(root, "data", "macro.json")
     try:
@@ -1530,7 +1531,13 @@ def maybe_daily_snapshot(root, now_et, symbols_out, daily, errors):
             mt = datetime.fromisoformat(upd.replace("Z", "+00:00"))
             if mt.tzinfo is None:
                 mt = mt.replace(tzinfo=timezone.utc)
-            stale = (datetime.now(tz=timezone.utc) - mt).total_seconds() > 12 * 3600
+            now_utc = datetime.now(tz=timezone.utc)
+            stale = (now_utc - mt).total_seconds() > 12 * 3600
+            if not stale:
+                nk = now_utc.astimezone(KST)
+                mkst = mt.astimezone(KST)
+                if nk.weekday() < 5 and nk.hour >= 19 and (mkst.date() < nk.date() or mkst.hour < 19):
+                    stale = True
         if stale and time.time() - t0 < DAILY_BUDGET - 20:
             if _run(root, ["tools/macro_update.py"], 90, errors):
                 changed.append("data/macro.json")
