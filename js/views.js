@@ -16,6 +16,7 @@
   var journalFocus = null;     /* 일지에서 방금 누른 매매 — 줄을 강조한다 */
   var verifyTradeFocus = null; /* 검증 섹션에서 강조할 매매(일지 ↔ 검증 연결) */
   var journalOnlyBad = false;  /* 원칙 위반 매매만 보기 */
+  var journalForeFilter = 'all';  /* 예측 채점 현황 필터 — 'all' | 'wait' | 'done' */
   var journalMarket = 'us';    /* 판단일지 '매매 기록 추가'의 시장 탭 — 미국(달러)/국내(원). 저장 시 기록의 market 이 된다 */
   /* 2026-12-08 — 새 판단 입력은 실전 탭 ③(오늘 판단 남기기)에서 남긴다. 판단일지의 입력 폼은
      수정하거나 수량·체결가까지 적는 매매 기록을 추가할 때만 연다(중복 섹션 정리). */
@@ -568,7 +569,7 @@
     return out.length ? out.join(' · ') : '기록 없음';
   }
 
-  var GRADE_TEXT = { ok: '○ 적중', no: '✕ 빗나감', wait: '대기 중' };
+  var GRADE_TEXT = { ok: '○ 적중', no: '✕ 빗나감', wait: '대기 중', flat: '– 보합' };
   /* 증권사 선택지 — 기록 입력의 '선택' 칸에만 쓰는 후보 목록(별도 관리 화면은 두지 않는다).
      목록에 없으면 직접 입력해도 된다. 계좌는 자유 텍스트(별칭·뒷자리). */
   var BROKERS = ['토스증권', '키움증권', '미래에셋증권', '한국투자증권', '삼성증권', 'NH투자증권',
@@ -590,12 +591,66 @@
 
   var CALLS = ['매수', '관망', '매도'];
 
-  /* 채점: 30거래일 뒤 지수 수익률. 매수>0, 매도<0, 관망=|수익률|<3% */
+  /* 채점: 30거래일 뒤 지수 수익률. 매수>0, 매도<0, 관망=|수익률|<3%
+     등락률이 정확히 0.00%면 매수·매도는 '보합' — 적중·오답 어느 쪽으로도 세지 않는다. */
   function gradeOf(call, ret) {
     if (ret === null || ret === undefined) return 'wait';
+    if ((call === '매수' || call === '매도') && ret === 0) return 'flat';
     if (call === '매수') return ret > 0 ? 'ok' : 'no';
     if (call === '매도') return ret < 0 ? 'ok' : 'no';
     return Math.abs(ret) < 3 ? 'ok' : 'no';
+  }
+
+  /* 예측 마감 — 기록일(또는 그 전 마지막 거래일)부터 30거래일 뒤 ^NDX 종가.
+     종가 줄은 Data.gradeIndex(scores.json 5년 + candles-index.json 최근 1년 ^NDX)를 쓴다.
+     그 날짜가 아직 줄에 없으면 to=null, left=남은 거래일. */
+  function gradeSeries() {
+    if (w.Data && Data.gradeIndex) return Data.gradeIndex;
+    return (w.Data && Data.scores && Data.scores.index) ? Data.scores.index : [];
+  }
+  function gradeSlot(date, horizon) {
+    var s = gradeSeries();
+    if (!s || !s.length || !date) return null;
+    var i0 = -1;
+    for (var i = 0; i < s.length; i++) { if (s[i][0] <= date) i0 = i; else break; }
+    if (i0 < 0) return null;
+    var n = horizon || 30, i1 = i0 + n, last = s.length - 1;
+    var out = { i0: i0, i1: i1, last: last, startDate: s[i0][0], startClose: s[i0][1], to: null, close: null, left: 0 };
+    if (i1 <= last) { out.to = s[i1][0]; out.close = s[i1][1]; }
+    else out.left = i1 - last;
+    return out;
+  }
+  /* 미국 동부 서머타임 — 3월 둘째 일요일 ~ 11월 첫째 일요일. 그 달의 ^NDX 종가(NY 날짜) 마감 시각을 KST 로 옮긴다. */
+  function nthSundayUtc(y, monthIndex, nth) {
+    var first = new Date(Date.UTC(y, monthIndex, 1)).getUTCDay();
+    var day = 1 + ((7 - first) % 7) + (nth - 1) * 7;
+    return Date.UTC(y, monthIndex, day);
+  }
+  function isUsDst(dateStr) {
+    var p = String(dateStr).split('-');
+    if (p.length < 3) return false;
+    var y = Number(p[0]), t = Date.UTC(y, Number(p[1]) - 1, Number(p[2]));
+    return t >= nthSundayUtc(y, 2, 2) && t < nthSundayUtc(y, 10, 1);
+  }
+  /* '2026-12-24 (목) 06:00 KST' — ^NDX 종가의 미국 날짜(to) 16:00 마감은 한국 시간으로는 다음 날 아침이라
+     한국 날짜·시각으로 적는다. (종가는 그 하루 전 미국 날짜의 정규장 종가) */
+  function deadlineLabel(to) {
+    if (!to) return '';
+    var p = String(to).split('-');
+    if (p.length < 3) return to;
+    var next = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + 1));
+    var np = function (n) { return (n < 10 ? '0' : '') + n; };
+    var kstDate = next.getUTCFullYear() + '-' + np(next.getUTCMonth() + 1) + '-' + np(next.getUTCDate());
+    var wd = ['일', '월', '화', '수', '목', '금', '토'][next.getUTCDay()];
+    var kst = isUsDst(to) ? '05:00' : '06:00';
+    return kstDate + ' (' + wd + ') ' + kst + ' KST';
+  }
+  /* 기록일(입력 날짜) 기준 마감 안내 — 예측 입력 칸 아래에 붙인다 */
+  function foreDeadlineText(date) {
+    var sl = gradeSlot(date, FORE_RULE.horizon);
+    if (!sl) return '마감 시각을 계산할 거래일 자료가 없습니다.';
+    if (sl.to) return '이 날짜 예측의 마감: ' + deadlineLabel(sl.to) + ' — 그날 ^NDX 정규장 마감 종가로 채점합니다.';
+    return '이 날짜 예측의 마감: 기록일(' + sl.startDate + ')부터 30거래일 뒤 — 거래일 달력에 아직 없어 남은 거래일 ' + sl.left + '일로 표시합니다.';
   }
   function gradeBadge(call, ret) {
     var g = gradeOf(call, ret);
@@ -608,6 +663,105 @@
       var ret = f ? f.ret : null;
       return { r: r, f: f, ret: ret, grade: gradeOf(r.call, ret) };
     }).sort(function (a, b) { return a.r.date < b.r.date ? 1 : -1; });
+  }
+
+  /* 예측 선기록 채점 현황 (2026-12-27) — 잠긴 예측의 마감 시각·대기/채점 완료 필터·자동 채점 요약을 판 하나에.
+     기존 기록 구조(rec.fore = { call, note, at, rule, locked })를 그대로 읽기만 한다 — 새 저장 키 없음. */
+  function foreRows(list) {
+    var out = [];
+    (list || []).forEach(function (r) {
+      var f = foreOf(r);
+      if (!f) return;
+      var n = (f.rule && f.rule.horizon) || 30;
+      var fr = foreResult(r);
+      var sl = gradeSlot(r.date, n);
+      out.push({ r: r, f: f, fr: fr, n: n, slot: sl, grade: fr ? fr.grade : 'wait' });
+    });
+    out.sort(function (a, b) {
+      var aw = a.grade === 'wait' ? 0 : 1, bw = b.grade === 'wait' ? 0 : 1;
+      if (aw !== bw) return aw - bw;
+      return a.r.date < b.r.date ? 1 : (a.r.date > b.r.date ? -1 : 0);
+    });
+    return out;
+  }
+  function forePanelHtml(list) {
+    var rows = foreRows(list);
+    var cnt = { all: rows.length, wait: 0, done: 0, ok: 0, no: 0, flat: 0 };
+    rows.forEach(function (x) {
+      if (x.grade === 'wait') cnt.wait++;
+      else {
+        cnt.done++;
+        if (x.grade === 'ok') cnt.ok++; else if (x.grade === 'no') cnt.no++; else cnt.flat++;
+      }
+    });
+    var rate = (cnt.ok + cnt.no) > 0 ? Math.round(cnt.ok / (cnt.ok + cnt.no) * 100) : null;
+    var series = gradeSeries();
+    var lastDate = series.length ? series[series.length - 1][0] : null;
+    var head = '<div class="panel-h"><h2>예측 채점</h2>' +
+      '<span class="note">기록일부터 30거래일 뒤 ^NDX 정규장 마감(미국 16:00 ET) 종가로 자동 채점 — 매수·매도는 방향, 관망은 |등락| 3% 안이면 적중</span></div>';
+    var footNote = '<p class="note jg-foot">마감 시각은 미국장 16:00 마감을 한국 시간으로 옮겨 적습니다(서머타임 05:00 · 그 밖 06:00 KST, 다음 날 아침) — 한국 날짜로 적고, 종가는 그 하루 전 미국 날짜의 정규장 종가입니다. ' +
+      '보합은 등락률 0.00%인 매수·매도 예측으로 적중·오답 어느 쪽으로도 세지 않습니다. ' +
+      '채점에 쓰는 ^NDX 종가는 ' + (lastDate ? '<b>' + F.day(lastDate) + '</b>' : '—') + '까지 반영됐습니다.</p>';
+    if (!rows.length) {
+      return '<article class="panel jg" id="jGrade">' + head +
+        '<div class="empty" style="padding:14px 10px">아직 예측을 적은 기록이 없습니다 — <b>매매 기록 추가</b>에서 ‘예측(한 줄)’을 적으면 저장할 때 잠기고, 30거래일 뒤에 여기서 채점됩니다.</div>' +
+        footNote + '</article>';
+    }
+    var shown = rows.filter(function (x) {
+      if (journalForeFilter === 'wait') return x.grade === 'wait';
+      if (journalForeFilter === 'done') return x.grade !== 'wait';
+      return true;
+    });
+    function chip(key, label, n) {
+      return '<button class="chip' + (journalForeFilter === key ? ' on' : '') + '" type="button" data-forefilter="' + key + '">' +
+        label + ' <b>' + n + '</b></button>';
+    }
+    var items = shown.map(function (x) {
+      var r = x.r, f = x.f, fr = x.fr, sl = x.slot;
+      var cls = x.grade === 'ok' ? 'good' : x.grade === 'no' ? 'red' : 'grey';
+      var nm = r.name || rebNameOf({ sym: r.sym, name: '' }) || r.sym;
+      var resTxt;
+      if (x.grade === 'wait') {
+        if (sl && sl.to) {
+          resTxt = '기록일 종가 <span class="mono">' + fmt2(sl.startClose) + '</span> · 마감 <b>' + esc(deadlineLabel(sl.to)) + '</b>';
+        } else if (sl) {
+          resTxt = '기록일 종가 <span class="mono">' + fmt2(sl.startClose) + '</span> · 30거래일 뒤 마감 — 남은 거래일 <b>' + sl.left + '일</b>';
+        } else {
+          resTxt = '<span class="dim">마감일을 계산할 거래일 자료가 없습니다.</span>';
+        }
+      } else if (sl && sl.close !== null) {
+        var ret = fr ? fr.ret : null;
+        var tone = ret > 0 ? 'pos' : ret < 0 ? 'neg' : 'dim';
+        resTxt = '^NDX <span class="mono">' + fmt2(sl.startClose) + '</span> → <span class="mono">' + fmt2(sl.close) + '</span> ' +
+          '<b class="' + tone + '">' + F.pct(ret, 2) + '</b> · 마감 ' + esc(deadlineLabel(sl.to));
+      } else {
+        resTxt = '<span class="dim">채점 결과를 거래일 자료에서 찾지 못했습니다.</span>';
+      }
+      return '<li class="jg-item">' +
+        '<div class="jg-top">' +
+          '<span class="badge ' + (f.call === '매수' ? 'blue' : f.call === '매도' ? 'amber' : 'grey') + '">' + esc(f.call) + '</span>' +
+          '<b class="jg-nm">' + esc(nm) + ' <span class="mono jg-sym">' + esc(r.sym) + '</span></b>' +
+          '<span class="jg-dt mono">' + F.day(r.date) + '</span>' +
+          '<span class="spacer"></span>' +
+          '<span class="badge ' + cls + '">' + GRADE_TEXT[x.grade] + '</span>' +
+          '<button class="linkbtn" type="button" data-hist="' + esc(r.id) + '">이력' + ((r.history && r.history.length) ? ' ' + r.history.length : '') + '</button>' +
+        '</div>' +
+        (f.note ? '<div class="jg-note">' + esc(f.note) + '</div>' : '') +
+        '<div class="jg-res">' + resTxt + '</div>' +
+      '</li>';
+    }).join('');
+    var empty = journalForeFilter === 'wait' ? '대기 중인 예측이 없습니다.' : '채점이 끝난 예측이 없습니다 — 30거래일이 지나면 자동으로 채점됩니다.';
+    return '<article class="panel jg" id="jGrade">' + head +
+      '<div class="jg-sum">' +
+        '<span class="jg-rate">적중률 <b>' + (rate === null ? '—' : rate + '%') + '</b></span>' +
+        '<span class="badge good">' + GRADE_TEXT.ok + ' ' + cnt.ok + '</span>' +
+        '<span class="badge red">' + GRADE_TEXT.no + ' ' + cnt.no + '</span>' +
+        '<span class="badge grey">' + GRADE_TEXT.flat + ' ' + cnt.flat + '</span>' +
+        '<span class="badge grey">' + GRADE_TEXT.wait + ' ' + cnt.wait + '</span>' +
+      '</div>' +
+      '<div class="jg-filter">' + chip('all', '전체', cnt.all) + chip('wait', '대기 중', cnt.wait) + chip('done', '채점 완료', cnt.done) + '</div>' +
+      '<ul class="jg-list">' + (items || '<li class="empty" style="padding:12px 6px">' + empty + '</li>') + '</ul>' +
+      footNote + '</article>';
   }
 
   /* ------------------------------------------------------------ 보유·리밸런싱 계산 */
@@ -4449,13 +4603,21 @@
       var recFr = recFore ? foreResult(r) : null;
       var histN = (r.history && r.history.length) || 0;
       if (!recFore && !histN) return '';
+      var dlTxt = '';
+      if (recFore) {
+        var hl = (recFore.rule && recFore.rule.horizon) || 30;
+        var sl = gradeSlot(r.date, hl);
+        if (sl) dlTxt = sl.to ? ' <span class="j-dl">마감 ' + esc(deadlineLabel(sl.to)) + '</span>'
+          : ' <span class="j-dl">남은 거래일 ' + sl.left + '일</span>';
+      }
       return '<div class="j-fore">' +
         (recFore
           ? '<b>예측</b> ' + esc(foreText(recFore)) + '<span class="j-lock">잠김</span>' +
             (recFr ? (recFr.grade === 'wait'
-              ? '<span class="badge grey">대기</span>'
-              : '<span class="badge ' + (recFr.grade === 'ok' ? 'good' : 'red') + '">' + GRADE_TEXT[recFr.grade] + '</span>' +
-                (recFr.ret === null ? '' : ' <span class="mono j-dim">' + F.pct(recFr.ret, 1) + '</span>')) : '')
+              ? '<span class="badge grey">' + GRADE_TEXT.wait + '</span>'
+              : '<span class="badge ' + (recFr.grade === 'ok' ? 'good' : recFr.grade === 'no' ? 'red' : 'grey') + '">' + GRADE_TEXT[recFr.grade] + '</span>' +
+                (recFr.ret === null ? '' : ' <span class="mono j-dim">' + F.pct(recFr.ret, 1) + '</span>')) : '') +
+            dlTxt
           : '<b>이력</b> ') +
         '<button class="linkbtn j-tr-link" type="button" data-hist="' + r.id + '">이력' + (histN ? ' ' + histN : '') + ' 보기</button></div>';
     }
@@ -4563,10 +4725,10 @@
               ' <span class="j-dim">(이후 고치지 않음)</span></li>'
             : '<li><b>저장 시점 스냅샷</b> — <span class="j-dim">기록 없음</span></li>') +
           (hf ? '<li><b>예측 잠금 ' + stampOf(hf.at) + '</b> — ' + esc(foreText(hf)) +
-            (hfr ? (hfr.grade === 'wait' ? ' <span class="badge grey">대기</span>'
-              : ' <span class="badge ' + (hfr.grade === 'ok' ? 'good' : 'red') + '">' + GRADE_TEXT[hfr.grade] + '</span>' +
-                (hfr.ret === null ? '' : ' <span class="mono">' + F.pct(hfr.ret, 1) + '</span>') +
-                (hfr.to ? ' <span class="j-dim">' + F.day(hfr.to) + ' 종가까지</span>' : '')) : '') + '</li>' : '') +
+            (hfr ? (hfr.grade === 'wait' ? ' <span class="badge grey">' + GRADE_TEXT.wait + '</span>'
+              : '<span class="badge ' + (hfr.grade === 'ok' ? 'good' : hfr.grade === 'no' ? 'red' : 'grey') + '">' + GRADE_TEXT[hfr.grade] + '</span>' +
+                (hfr.ret === null ? '' : ' <span class="mono">' + F.pct(hfr.ret, 1) + '</span>')) : '') +
+            (hfr && hfr.to ? ' <span class="j-dim">마감 ' + esc(deadlineLabel(hfr.to)) + '</span>' : '') + '</li>' : '') +
           (trail || '<li class="j-dim">아직 고치거나 지운 적이 없습니다.</li>') +
         '</ul>' +
         '<p class="note">예측은 저장할 때 잠깁니다. 잠금을 풀거나 값을 고치면 그 사실과 원래 값이 위에 차례로 쌓입니다 — 나중에 고쳐 적중을 손볼 수 없습니다.</p>' +
@@ -4641,6 +4803,8 @@
         '</div>' +
       '</div>' +
 
+      forePanelHtml(list) +
+
       (showForm ? '' : ctaPanel()) +
       (showForm ?
       '<div class="panel">' +
@@ -4679,6 +4843,7 @@
             '<span class="note">' + (editFore
               ? '등록 ' + stampOf(editFore.at) + ' · 잠김 — 고치려면 잠금을 풀어야 하고, 풀었다는 사실과 바뀐 내용이 이력에 남습니다.'
               : '저장하면 등록 시각과 채점 규칙이 함께 잠깁니다 — ' + FORE_RULE.text) + '</span>' +
+            '<span class="note j-fore-dl" id="jForeDeadline">' + esc(foreDeadlineText(editRec ? editRec.date : F.today())) + '</span>' +
           '</div>' +
           '<details class="j-more"' + (editOpen ? ' open' : '') + '><summary><b>자세히</b><span>메모 · 예측 · 근거 등급 · 원칙 ' + pr.length + '개</span></summary>' +
           '<div class="j-more-in">' +
@@ -5072,6 +5237,17 @@
     el('#badFilter', view).addEventListener('click', function () {
       journalOnlyBad = !journalOnlyBad;
       V.journal(liveView(), 'journal');
+    });
+    /* 예측 채점 필터 — 전체 · 대기 중 · 채점 완료 */
+    on(view, 'click', '[data-forefilter]', function (e, t) {
+      journalForeFilter = t.getAttribute('data-forefilter') || 'all';
+      V.journal(liveView());
+    });
+    /* 기록 날짜를 바꾸면 예측 마감 시각 안내를 다시 계산한다 */
+    var jDateInput = el('#jDate', view);
+    if (jDateInput) jDateInput.addEventListener('change', function () {
+      var dlEl = el('#jForeDeadline', view);
+      if (dlEl) dlEl.textContent = foreDeadlineText(jDateInput.value);
     });
     /* 판단 줄 펼치기 — 담은 종목을 한 줄씩 */
     on(view, 'click', '[data-jexpand]', function (e, t) {

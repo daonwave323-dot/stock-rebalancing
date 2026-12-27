@@ -259,6 +259,81 @@
     return '<div class="note" style="margin:0">' + esc(txt) + '</div>';
   }
 
+  /* ------------------------------------------------------------ 국내 수급·심리 (2026-12-27)
+     코스피200 변동성지수(VKOSPI) · 고객예탁금 · 신용잔고 — 증시 홈 지수 카드 아래의 참고 숫자 패널.
+     자료: data/macro.json (tools/macro_update.py). 점수 계산에는 들어가지 않는다.
+     VKOSPI 는 장중에 움직이지만 무료 공개 창구(KRX 정보데이터시스템)가 브라우저의 교차 출처 요청에
+     응답 헤더를 주지 않아 종가 기준으로 보여 주고, 증시 탭을 열 때마다 새 파일을 확인한다. */
+  function fmtEokM(v) {
+    if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+    var eok = Math.round(Number(v));
+    var sign = eok < 0 ? '-' : '';
+    eok = Math.abs(eok);
+    var jo = Math.floor(eok / 10000), rest = eok - jo * 10000;
+    return sign + (jo ? jo + '조 ' : '') + F.int(rest) + '억';
+  }
+  function macroPctBadge(v) {
+    if (v === null || v === undefined || isNaN(v)) return '<span class="badge grey">—</span>';
+    var n = Number(v), cls = n > 0 ? 'good' : n < 0 ? 'red' : 'grey';
+    var arrow = n > 0 ? '▲' : n < 0 ? '▼' : '—';
+    return '<span class="badge ' + cls + '">' + arrow + ' ' + F.fixed(Math.abs(n), 2) + '%</span>';
+  }
+  function macroEokBadge(v) {
+    if (v === null || v === undefined || v === '' || isNaN(v)) return '<span class="badge grey">—</span>';
+    var n = Number(v), cls = n > 0 ? 'good' : n < 0 ? 'red' : 'grey';
+    var arrow = n > 0 ? '▲' : n < 0 ? '▼' : '—';
+    return '<span class="badge ' + cls + '">' + arrow + ' ' + fmtEokM(Math.abs(n)) + '</span>';
+  }
+  /* 화면에 그린 자료의 표 — 새로 받은 파일과 다르면 한 번 다시 그린다 */
+  function macroStamp() {
+    var M = (w.Data && Data.macro) ? Data.macro : null;
+    if (!M) return '';
+    return String(M.updatedAt || '') + '|' + String((M.vkospi && M.vkospi.date) || '') + '|' +
+      String((M.liquidity && M.liquidity.date) || '');
+  }
+  function macroPanelHtml() {
+    var M = (w.Data && Data.macro) ? Data.macro : null;
+    var h = '<section class="panel mkt-macro" id="mMacro">' +
+      '<div class="card-h"><h2>국내 수급·심리</h2><span class="right"><span class="src">data/macro.json</span></span></div>' +
+      '<div class="note" style="margin-top:2px">코스피200 변동성지수(VKOSPI)와 고객예탁금·신용잔고 — 국내 시장의 심리·수급을 보는 참고 숫자입니다. 점수 계산에는 들어가지 않습니다.</div>';
+    if (!M) {
+      return h + '<div class="empty" style="padding:14px 0">데이터 준비 중</div></section>';
+    }
+    var vk = M.vkospi, lq = M.liquidity;
+    var vkHtml;
+    if (vk && vk.close !== null && vk.close !== undefined) {
+      vkHtml = '<section class="macro-card">' +
+        '<div class="macro-h">VKOSPI<span class="macro-when">' + (vk.date ? esc(F.day(vk.date)) + ' 종가' : '기준일 —') + '</span></div>' +
+        '<ul class="macro-rows"><li class="macro-row"><span class="macro-nm">코스피200 변동성지수</span>' +
+          '<b class="mono">' + F.fixed(vk.close, 2) + '</b>' + macroPctBadge(vk.chg) + '</li></ul>' +
+        '<div class="macro-src">KRX 정보데이터시스템 · 종가 기준 · 높을수록 변동성 확대</div></section>';
+    } else {
+      vkHtml = '<section class="macro-card"><div class="macro-h">VKOSPI</div>' +
+        '<div class="empty" style="padding:12px 6px">데이터 준비 중</div></section>';
+    }
+    var lqHtml;
+    if (lq && lq.deposit !== null && lq.deposit !== undefined) {
+      var ratio = (lq.deposit > 0 && lq.credit !== null && lq.credit !== undefined)
+        ? (Number(lq.credit) / Number(lq.deposit) * 100) : null;
+      lqHtml = '<section class="macro-card">' +
+        '<div class="macro-h">수급<span class="macro-when">' + (lq.date ? esc(F.day(lq.date)) + ' 기준' : '기준일 —') + '</span></div>' +
+        '<ul class="macro-rows">' +
+          '<li class="macro-row"><span class="macro-nm">고객예탁금</span><b class="mono">' + fmtEokM(lq.deposit) + '</b>' + macroEokBadge(lq.depositDiff) + '</li>' +
+          '<li class="macro-row"><span class="macro-nm">신용잔고</span><b class="mono">' + fmtEokM(lq.credit) + '</b>' + macroEokBadge(lq.creditDiff) + '</li>' +
+          (ratio === null ? '' : '<li class="macro-row"><span class="macro-nm">신용잔고 ÷ 예탁금 <i>계산</i></span><b class="mono">' + F.num(ratio, 1) + '%</b><span></span></li>') +
+        '</ul>' +
+        '<div class="macro-src">네이버페이 증권 증시자금동향(금융투자협회 통계) · ▲▼는 전일 대비 · 영업일 하루 뒤 공개</div></section>';
+    } else {
+      lqHtml = '<section class="macro-card"><div class="macro-h">수급</div>' +
+        '<div class="empty" style="padding:12px 6px">데이터 준비 중</div></section>';
+    }
+    h += '<div class="macro-grid">' + vkHtml + lqHtml + '</div>';
+    h += '<p class="note macro-foot">' + (M.updatedAtKst ? '자료 받은 시각 ' + esc(M.updatedAtKst) + ' KST · ' : '') +
+      'VKOSPI는 KRX 정보데이터시스템 종가(장 마감 뒤 반영), 고객예탁금·신용잔고는 금융투자협회 통계입니다. ' +
+      'VKOSPI는 장중 실시간 공개 창구가 없어 종가 기준이며, 이 탭을 열 때마다 새 자료를 확인합니다.</p></section>';
+    return h;
+  }
+
   /* ------------------------------------------------------------ 홈 */
   function home(view) {
     var market = st.market, basis = st.basis;
@@ -270,6 +345,17 @@
     /* ① 주요 지수 — 미국/한국 전환 카드 3장 + '전체 보기 >' (2026-12-05 개편, 위 idxPanel) */
     h += idxPanel(market);
     h += statusLine();   // 아래 표(관심 종목·마켓맵·순위)의 스냅샷 기준일 — 지수 카드와 섞이지 않게 뒤에 둔다
+
+    /* 국내 수급·심리 — VKOSPI·고객예탁금·신용잔고. 증시 탭을 열 때마다 새 파일을 확인하고,
+       받은 값이 화면에 그린 것과 다르면 한 번 다시 그린다. */
+    h += macroPanelHtml();
+    if (w.Data && Data.loadMacro) {
+      var mStamp = macroStamp();
+      Data.loadMacro().then(function () {
+        if (macroStamp() !== mStamp && st.market === market && !typingInView() && document.body.contains(view) &&
+            location.hash.replace(/^#/, '').split('/').filter(Boolean).join('/') === 'market') home(view);
+      });
+    }
 
     /* 시장 브리핑 — 홈에서 옮겨 온 목록(주별·한 달, 제목을 누르면 본문 펼치기).
        자료는 data/briefings.json, 실패하면 내장 대체본. 로그인 여부와 무관하게 그린다.

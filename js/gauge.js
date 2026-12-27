@@ -984,6 +984,48 @@
     });
   }
 
+  /* ---------------------------------------------------------------- 디램 현물가 참고 카드 (2026-12-27)
+     매수 지표(반도체 SOXL) 옆에 두는 참고 숫자 — 디램 현물가(TrendForce 공개 페이지)만.
+     국내 수급·심리(VKOSPI·고객예탁금·신용잔고)는 증시 탭(#/market)에 있다.
+     자료: data/macro.json (tools/macro_update.py). 점수 계산에는 들어가지 않는다.
+     값이 없는 항목은 지어내지 않고 '데이터 준비 중'으로 적는다. */
+  function macroChgBadge(v) {
+    if (v === null || v === undefined || isNaN(v)) return '<span class="badge grey">—</span>';
+    var n = Number(v), cls = n > 0 ? 'good' : n < 0 ? 'red' : 'grey';
+    var arrow = n > 0 ? '▲' : n < 0 ? '▼' : '—';
+    return '<span class="badge ' + cls + '">' + arrow + ' ' + F.fixed(Math.abs(n), 2) + '%</span>';
+  }
+  function dramCardHtml() {
+    var M = (w.Data && Data.macro) ? Data.macro : null;
+    var head = '<div class="g-sub">거시·업황 숫자 <span class="badge grey">점수 계산에 넣지 않음</span></div>' +
+      '<div class="g-cap">반도체 업황(디램 현물가)을 점수 옆에 두는 참고 숫자입니다. 하루 한 번 갱신되고, 점수 계산에는 들어가지 않습니다.</div>';
+    if (!M) {
+      return '<article class="panel g-macro" id="gMacro">' + head +
+        '<div class="empty" style="padding:14px 10px">데이터 준비 중</div></article>';
+    }
+    var dram = M.dram, card;
+    if (dram && dram.rows && dram.rows.length) {
+      var drows = dram.rows.map(function (r) {
+        var nm = String(r.name || '').replace(' (2Gx8)', '').replace(' (1Gx8)', '');
+        return '<li class="macro-row"><span class="macro-nm">' + esc(nm) + '</span>' +
+          '<b class="mono">$' + F.fixed(r.avg, 2) + '</b>' + macroChgBadge(r.chg) + '</li>';
+      }).join('');
+      card = '<section class="macro-card">' +
+        '<div class="macro-h">D램 현물가<span class="macro-when">' + (dram.updated ? '기준 ' + esc(dram.updated) + ' (GMT+8)' : '기준 시각 —') + '</span></div>' +
+        '<ul class="macro-rows">' + drows + '</ul>' +
+        '<div class="macro-src">TrendForce DRAM Spot Price · 세션 평균 · 단위 USD · ▲▼는 전 세션 대비 · 하루 1회 갱신</div>' +
+      '</section>';
+    } else {
+      card = '<section class="macro-card"><div class="macro-h">D램 현물가</div>' +
+        '<div class="empty" style="padding:12px 6px">데이터 준비 중</div></section>';
+    }
+    var foot = '<p class="note macro-foot">' + (M.updatedAtKst ? '자료 받은 시각 ' + esc(M.updatedAtKst) + ' KST · ' : '') +
+      'D램 현물가는 TrendForce 공개 페이지의 장중 세션 평균(현지 시각 GMT+8 기준)이고, 하루 한 번 갱신됩니다. ' +
+      '이 숫자는 반도체 점수에 자동으로 들어가지 않습니다 — 점수 옆에서 업황을 견줘 보는 참고용이며, 코스피200 변동성지수(VKOSPI)·고객예탁금·신용잔고는 증시 탭에 있습니다.</p>';
+    return '<article class="panel g-macro" id="gMacro">' + head +
+      '<div class="macro-grid one">' + card + '</div>' + foot + '</article>';
+  }
+
   V.gauge = function (view, detailId) {
     if (!ST_LOADED) { loadState(); ST_LOADED = true; }
     var G = Data.gauge;
@@ -1129,6 +1171,7 @@
       topPanel +
       rarityNote +
       soxNote +
+      dramCardHtml() +
       statBlock +
       planPanelHtml(t, result.score) +
       backtestHtml(t) +

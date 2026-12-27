@@ -160,7 +160,7 @@
       else if (parts[0] === 'gauge') {
         var detailId = parts[1] === 'crash' ? parts[2] : null;
         var path = parsed.path;
-        Data.loadGauge().then(function () {
+        Promise.all([Data.loadGauge(), (Data.loadMacro ? Data.loadMacro() : null)]).then(function () {
           if (parse().path !== path) return;
           Views.gauge(fresh, detailId || null);
         }).catch(function (e) {
@@ -232,6 +232,8 @@
       /* 실시간(live.json)만 먼저 읽는다. 매수 지표 자료(gauge.json)는 그 탭을 열 때 받는다. */
       var pre = [];
       if (Data.loadLive) pre.push(Data.loadLive());
+      /* 자동 채점용 ^NDX 종가 — 오늘 마감까지 이어 붙인다(기록 탭·홈 채점). 작은 파일이라 함께 읽는다. */
+      if (Data.loadGrade) pre.push(Data.loadGrade());
       return Promise.all(pre).then(function () {
         route();
         w.addEventListener('hashchange', route);

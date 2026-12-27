@@ -284,3 +284,32 @@ table.tbl.wrap1{min-width:0}
 }
 #gBuyPlan .plan-scroll{display:none}
 @media (max-width:680px){ #gBuyPlan .plan-scroll{display:block} }
+
+/* 거시·업황 숫자 카드 (2026-12-27) — 매수 지표엔 디램 현물가 한 장, 증시 탭엔 국내 수급·심리 두 장.
+   색은 기존 변수와 badge 톤만 그대로 쓴다. 좁은 화면에서는 한 줄로 쌓는다. */
+.g-macro{padding-bottom:14px}
+.g-macro .g-sub .badge{margin-left:6px;font-size:10.5px;vertical-align:1px}
+.macro-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;align-items:start}
+.macro-grid.one{grid-template-columns:minmax(0,640px)}
+.macro-card{display:flex;flex-direction:column;background:var(--sunken);border:1px solid var(--line);border-radius:12px;padding:11px 13px 10px;min-width:0}
+.macro-h{font-size:13.5px;font-weight:700;letter-spacing:-.1px;color:var(--tx);margin:0}
+.macro-h .macro-when{font-weight:500;font-size:11px;color:var(--dim);margin-left:6px;white-space:nowrap}
+.macro-rows{list-style:none;margin:6px 0 0;padding:0}
+.macro-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:12.5px;color:var(--tx2)}
+.macro-rows .macro-row:first-child{border-top:0}
+.macro-nm{min-width:0;color:var(--tx);word-break:keep-all;line-height:1.4}
+.macro-nm i{font-style:normal;color:var(--dim);font-size:11px;margin-left:4px}
+.macro-row b{font-size:14px;color:var(--tx);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.macro-row .badge{font-size:11px;min-width:64px;justify-content:center;white-space:nowrap}
+.macro-sub{font-size:11.5px;color:var(--dim);margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+.macro-sub:first-of-type{margin-top:6px;padding-top:0;border-top:0}
+.macro-sub i{font-style:normal}
+.macro-src{margin:8px 0 0;font-size:10.5px;color:var(--dim);line-height:1.5;word-break:keep-all}
+.macro-card .macro-src{margin-top:auto;padding-top:8px}
+.g-macro .macro-foot,.mkt-macro .macro-foot{margin:10px 0 0;font-size:11.5px}
+@media (max-width:680px){
+  .macro-grid,.macro-grid.one{grid-template-columns:1fr}
+  .macro-row{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+  .macro-row .badge{min-width:58px}
+  .macro-h .macro-when{display:block;margin:2px 0 0}
+}

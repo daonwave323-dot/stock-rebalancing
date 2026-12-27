@@ -1519,6 +1519,23 @@ def maybe_daily_snapshot(root, now_et, symbols_out, daily, errors):
             changed.append("data/calendar.json")
     if extend_score_history(root, daily, now_et, errors):
         changed.append("data/scores.json")
+    # 거시·업황 숫자 카드(data/macro.json) — 자료가 12시간 넘게 묵었을 때만 다시 받는다.
+    # 실패해도 나머지 갱신을 막지 않고, 해당 항목은 null→화면에 '데이터 준비 중'으로 남는다.
+    mp = os.path.join(root, "data", "macro.json")
+    try:
+        mj = read_json(mp) if os.path.exists(mp) else {}
+        upd = mj.get("updatedAt") or ""
+        stale = True
+        if upd:
+            mt = datetime.fromisoformat(upd.replace("Z", "+00:00"))
+            if mt.tzinfo is None:
+                mt = mt.replace(tzinfo=timezone.utc)
+            stale = (datetime.now(tz=timezone.utc) - mt).total_seconds() > 12 * 3600
+        if stale and time.time() - t0 < DAILY_BUDGET - 20:
+            if _run(root, ["tools/macro_update.py"], 90, errors):
+                changed.append("data/macro.json")
+    except Exception as e:  # noqa: BLE001
+        errors.append("macro: " + str(e)[:120])
     if changed:
         publish_data(root, changed + ["data/watchlist.json", "data/names-kr.json"],
                      "자료 갱신 " + sess + " (" + ", ".join(os.path.basename(p) for p in changed) + ")", errors)

@@ -304,3 +304,27 @@ table.jtbl{min-width:1080px;table-layout:auto}
 .j-evrow{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px}
 .j-evrow .badge{font-size:10px;padding:0 6px}
 .j-evrow b{font-variant-numeric:tabular-nums}
+
+/* 예측 채점 현황 (2026-12-27) — 마감 시각·대기/채점 완료 필터·자동 채점 요약.
+   기존 변수·badge 톤만 쓴다. */
+.jg-sum{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 10px}
+.jg-sum .jg-rate{font-size:13px;color:var(--tx2);margin-right:4px}
+.jg-sum .jg-rate b{font-size:17px;font-weight:800;color:var(--tx);font-variant-numeric:tabular-nums;margin-left:2px}
+.jg-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.jg-filter .chip b{font-variant-numeric:tabular-nums}
+.jg-list{list-style:none;margin:0;padding:0}
+.jg-item{padding:9px 0;border-top:1px dashed var(--line)}
+.jg-item:first-child{border-top:0;padding-top:2px}
+.jg-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.jg-top .jg-nm{font-size:13px;font-weight:700;color:var(--tx);letter-spacing:-.1px;min-width:0}
+.jg-top .jg-sym{font-weight:500;font-size:11.5px;color:var(--dim);margin-left:2px}
+.jg-top .jg-dt{font-size:11.5px;color:var(--dim)}
+.jg-top .badge{font-size:11px}
+.jg-top .linkbtn{font-size:11.5px}
+.jg-note{margin:3px 0 0;font-size:12px;color:var(--tx2);line-height:1.5;word-break:keep-all}
+.jg-res{margin:4px 0 0;font-size:12px;color:var(--tx2);line-height:1.55;font-variant-numeric:tabular-nums}
+.jg-res b.pos{color:var(--green)}
+.jg-res b.neg{color:var(--red)}
+.jg-foot{margin:10px 0 0}
+.j-fore .j-dl{display:inline-block;margin-left:2px;font-size:10px;color:var(--dim);white-space:nowrap}
+.j-fore-dl{display:block;margin-top:3px;color:var(--tx2)}
