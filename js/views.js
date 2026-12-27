@@ -2815,6 +2815,12 @@
           '<div class="reb-donut-card"><h3>현재 비중</h3><div id="rebDonutNow"></div><div class="reb-dl" id="rebDlNow"></div></div>' +
           '<div class="reb-donut-card"><h3>목표 비중</h3><div id="rebDonutTarget"></div><div class="reb-dl" id="rebDlTarget"></div></div>' +
         '</div>' +
+        /* 보유 히트맵 — 칸 넓이 = 현재 비중, 색 = 최근 등락률 (js/rebal-heatmap.js) */
+        '<div class="reb-heat" id="rebHeat">' +
+          '<div class="reb-heat-h"><h3>보유 히트맵</h3><span class="note" id="rebHeatNote">칸 넓이 = 현재 비중 · 색 = 최근 등락률</span></div>' +
+          '<div class="reb-heat-box" id="rebHeatBox" role="group" aria-label="보유 히트맵 — 칸을 누르면 강조합니다"></div>' +
+          '<div class="reb-heat-legend" id="rebHeatLegend"></div>' +
+        '</div>' +
       '</div>' +
 
       '<div class="panel">' +
@@ -2970,6 +2976,18 @@
         var baseT = 0;
         dn.tgt.forEach(function (x) { baseT += x.value; });
         el('#rebDlTarget', view).innerHTML = li(dn.tgt, function (x) { return baseT > 0 ? x.value / baseT * 100 : 0; });
+      }
+
+      /* 보유 히트맵 — 표·도넛과 같은 현재 비중(plan.rows)을 그대로 넓이로, 등락률은 data/live.json 에서 */
+      if (w.RebalHeat && RebalHeat.draw) {
+        var hLive = liveDocNow();
+        var hItems = plan.rows.map(function (p) {
+          var q = p.cash ? null : RebalHeat.quote(p.sym, market, hLive);
+          return { id: p.id, sym: p.cash ? '현금' : p.sym, name: p.cash ? '현금' : nameOf(p), cash: p.cash,
+            weight: p.weight, value: p.value, chg: q ? q.chg : null, asOf: q ? q.asOf : null };
+        });
+        RebalHeat.draw(el('#rebHeatBox', view), el('#rebHeatLegend', view), el('#rebHeatNote', view), hItems,
+          { market: market, updatedAtKst: (hLive && hLive.updatedAtKst) || '' });
       }
 
       el('#rebTotals', view).innerHTML =
