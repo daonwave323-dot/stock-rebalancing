@@ -102,9 +102,36 @@
 
   /* ---------------------------------------------------------------- 받아 오기 */
 
+  /* live.json 에 담긴 종목까지 3분 조회에 얹는다 — 국장 개별 종목(005930.KS)과 미국 개별 종목(NVDA).
+     파일에 있는 종목만 더한다. 파일에 없는 종목은 모른다(지어내지 않는다). */
+  function extraMap() {
+    var doc = (w.Live && w.Live.data) ? w.Live.data() : null;
+    var out = {};
+    if (!doc) return out;
+    var kr = (doc.kr && doc.kr.symbols) || [];
+    kr.forEach(function (s) {
+      var m = /^(\d{6})\.(KS|KQ)$/.exec(String(s).toUpperCase());
+      if (m) out[m[1] + '.' + m[2]] = ['KRX:' + m[1]];
+    });
+    Object.keys(doc.symbols || {}).forEach(function (k) {
+      if (MAP[k] || /^\.?(\d{6})\.(KS|KQ)$/i.test(k) || /^\^/.test(k) || k === 'USDKRW') return;
+      out[k] = ['NASDAQ:' + k, 'NYSE:' + k, 'AMEX:' + k, 'CBOE:' + k];
+    });
+    return out;
+  }
+
+  function allMap() {
+    var m = {}, ex = extraMap();
+    Object.keys(MAP).forEach(function (k) { m[k] = MAP[k]; });
+    Object.keys(ex).forEach(function (k) { if (!m[k]) m[k] = ex[k]; });
+    return m;
+  }
+
   function candidates() {
-    var out = [];
-    Object.keys(MAP).forEach(function (k) { out = out.concat(MAP[k]); });
+    var out = [], seen = {};
+    Object.keys(allMap()).forEach(function (k) {
+      allMap()[k].forEach(function (t) { if (!seen[t]) { seen[t] = 1; out.push(t); } });
+    });
     return out;
   }
 
@@ -119,11 +146,12 @@
 
     var now = Date.now();
     var quotes = {};
-    Object.keys(MAP).forEach(function (key) {
+    var ALL = allMap();
+    Object.keys(ALL).forEach(function (key) {
       var got = null, used = null;
-      for (var i = 0; i < MAP[key].length && !got; i++) {
-        var r = bySym[MAP[key][i].toUpperCase()];
-        if (r && num(r.close) !== null) { got = r; used = MAP[key][i]; }
+      for (var i = 0; i < ALL[key].length && !got; i++) {
+        var r = bySym[ALL[key][i].toUpperCase()];
+        if (r && num(r.close) !== null) { got = r; used = ALL[key][i]; }
       }
       if (!got) return;
       var close = num(got.close);
@@ -300,6 +328,31 @@
       doc.fx.source = 'tradingview(직접 조회)';
       doc.fx.direct = true;
     }
+
+    /* ⑤ 국장 개별 종목·미국 개별 종목 — 파일의 같은 칸을 새 가격으로 덮는다.
+       파일에 있는 칸만 바꾼다. 없는 종목을 새로 만들지 않는다. */
+    var syms = doc.symbols || {};
+    Object.keys(syms).forEach(function (k) {
+      if (MAP[k]) return;                 /* TQQQ·^NDX 등은 위에서 이미 덮었다 */
+      var r = q[k], e = syms[k];
+      if (!r || !e || r.close === null) return;
+      e.last = r.price;
+      e.lastTime = at;
+      e.lastTimeKst = st;
+      e.changePct = r.chgPct;
+      e.previousClose = r.prevClose;
+      e.regularClose = r.close;
+      e.regularChangePct = r.regChg;
+      e.regularCloseTime = at;
+      e.regularCloseKst = st;
+      e.session = r.session;
+      e.sessionLabel = r.sessionLabel;
+      e.sessionPrice = r.price;
+      e.sessionChangePct = r.chgPct;
+      e.sessionKst = st;
+      e.direct = true;
+      e.directAtKst = st;
+    });
 
     return doc;
   }
