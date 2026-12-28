@@ -27,12 +27,16 @@
   'use strict';
 
   var SCAN = 'https://scanner.tradingview.com/global/scan';
-  var EVERY_MS = 3 * 60 * 1000;   /* 3분 — 파일(한 시간에 한 번)보다 촘촘하게 */
+  var NAVER_PROXY = 'https://sr-naver-proxy.sibssae101.workers.dev/quote';
+  var EVERY_MS = 60 * 1000;       /* 1분 — 네이버 실시간 프록시(캐시 10초) */
   var RETRY_MS = 45 * 1000;       /* 실패하면 45초 뒤 한 번 더(성공하면 원래 간격) */
   var TIMEOUT_MS = 9000;
   var COLS = ['name', 'close', 'change', 'change_abs', 'update_mode', 'current_session',
     'postmarket_close', 'postmarket_change', 'premarket_close', 'premarket_change',
     'volume', 'currency', 'exchange'];
+
+  /* 미국 종목 → 네이버 reutersCode (2026-12-28 64/64 확인) */
+  var NAVER_US = {"TSM":"TSM","CRM":"CRM","DIS":"DIS","BA":"BA","JPM":"JPM","XOM":"XOM","LLY":"LLY","UNH":"UNH","SPY":"SPY","VOO":"VOO","VTI":"VTI","IWM":"IWM","DIA":"DIA","QLD":"QLD","TMF":"TMF","GLD":"GLD","SLV":"SLV","USO":"USO","VXX":"VXX","TQQQ":"TQQQ.O","NVDA":"NVDA.O","AMD":"AMD.O","MU":"MU.O","AVGO":"AVGO.O","INTC":"INTC.O","ASML":"ASML.O","AMAT":"AMAT.O","LRCX":"LRCX.O","KLAC":"KLAC.O","ARM":"ARM.O","SMCI":"SMCI.O","MRVL":"MRVL.O","QCOM":"QCOM.O","TSLA":"TSLA.O","AAPL":"AAPL.O","MSFT":"MSFT.O","GOOGL":"GOOGL.O","AMZN":"AMZN.O","META":"META.O","NFLX":"NFLX.O","ADBE":"ADBE.O","PLTR":"PLTR.O","COIN":"COIN.O","MSTR":"MSTR.O","HOOD":"HOOD.O","RKLB":"RKLB.O","ASTS":"ASTS.O","SOFI":"SOFI.O","QQQ":"QQQ.O","SOXX":"SOXX.O","SQQQ":"SQQQ.O","TLT":"TLT.O","SMH":"SMH.O","ANT":"ANT.O","SOXL":"SOXL.K","ORCL":"ORCL.K","IONQ":"IONQ.K","ACHR":"ACHR.K","UBER":"UBER.K","SOXS":"SOXS.K","TECL":"TECL.K","SPXL":"SPXL.K","UPRO":"UPRO.K","ARKK":"ARKK.K"};
 
   /* 화면이 쓰는 이름 → TradingView 심볼 후보(왼쪽부터 시도, 응답에 있는 것만 쓴다) */
   var MAP = {
@@ -74,7 +78,129 @@
 
   function iso(ms) { return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z'); }
 
-  function num(v) { return (v === null || v === undefined || isNaN(v)) ? null : Number(v); }
+  function num(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'string') v = v.replace(/,/g, '').trim();
+    if (v === '' || isNaN(v)) return null;
+    return Number(v);
+  }
+
+  function fetchNaver() {
+    var doc = (w.Live && w.Live.data) ? w.Live.data() : null;
+    var krCodes = [], krMap = {};
+    if (doc && doc.kr && doc.kr.symbols) {
+      doc.kr.symbols.forEach(function (s) {
+        var m = /^(\d{6})\.(KS|KQ)$/.exec(String(s).toUpperCase());
+        if (m) { krCodes.push(m[1]); krMap[m[1]] = m[1] + '.' + m[2]; }
+      });
+    }
+    var usCodes = [];
+    var symKeys = doc && doc.symbols ? Object.keys(doc.symbols) : [];
+    Object.keys(NAVER_US).forEach(function (k) {
+      if (!symKeys.length || (doc.symbols && doc.symbols[k])) usCodes.push(NAVER_US[k]);
+    });
+    var url = NAVER_PROXY + '?idx=KOSPI,KOSDAQ' +
+      (krCodes.length ? '&kr=' + krCodes.join(',') : '') +
+      (usCodes.length ? '&us=' + usCodes.join(',') : '');
+    var ctl = (typeof w.AbortController === 'function') ? new w.AbortController() : null;
+    var timer = null;
+    var p = w.fetch(url, { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+    if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, TIMEOUT_MS);
+    return p.then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error('Naver HTTP ' + r.status);
+      return r.json();
+    }).then(function (js) {
+      if (!js || !js.ok) throw new Error('Naver proxy not ok');
+      return { raw: js, krMap: krMap };
+    }).catch(function (e) {
+      if (timer) clearTimeout(timer);
+      return null;
+    });
+  }
+
+  function parseNaver(res) {
+    var quotes = {};
+    if (!res || !res.raw) return quotes;
+    var js = res.raw, krMap = res.krMap || {};
+
+    (js.idx || []).forEach(function (x) {
+      var code = String(x.itemCode || '').toUpperCase();
+      if (!code) return;
+      var close = num(x.closePrice);
+      var diff = num(x.compareToPreviousClosePrice);
+      var chg = num(x.fluctuationsRatio);
+      if (close === null) return;
+      var open = String(x.marketStatus || '').toUpperCase() === 'OPEN';
+      quotes[code] = {
+        price: close, chgPct: chg, prevClose: diff !== null ? close - diff : null,
+        close: close, regChg: chg,
+        session: open ? 'regular' : 'closed',
+        sessionLabel: open ? '정규장' : '장 마감',
+        post: null, pre: null, volume: null,
+        source: 'naver', delayMin: 0
+      };
+    });
+
+    (js.kr || []).forEach(function (x) {
+      var code = String(x.itemCode || '');
+      var key = krMap[code] || (code + '.KS');
+      var close = num(x.closePrice);
+      var diff = num(x.compareToPreviousClosePrice);
+      var chg = num(x.fluctuationsRatio);
+      if (close === null) return;
+      var open = String(x.marketStatus || '').toUpperCase() === 'OPEN';
+      var om = x.overMarketPriceInfo || {};
+      var sess = open ? 'regular' : 'closed';
+      var label = open ? '정규장' : '장 마감';
+      var price = close, priceChg = chg;
+      if (!open && om.overMarketStatus === 'OPEN' && num(om.overPrice) !== null) {
+        price = num(om.overPrice);
+        priceChg = num(om.fluctuationsRatio) !== null ? num(om.fluctuationsRatio) : chg;
+        sess = 'post'; label = '시간외';
+      }
+      quotes[key] = {
+        price: price, chgPct: priceChg, prevClose: diff !== null ? close - diff : null,
+        close: close, regChg: chg,
+        session: sess, sessionLabel: label, post: num(om.overPrice), pre: null,
+        volume: num(x.accumulatedTradingVolume),
+        source: 'naver', delayMin: 0
+      };
+    });
+
+    (js.us || []).forEach(function (x) {
+      var key = String(x.symbolCode || '').toUpperCase();
+      if (!key) return;
+      var close = num(x.closePrice);
+      var diff = num(x.compareToPreviousClosePrice);
+      var chg = num(x.fluctuationsRatio);
+      if (close === null) return;
+      var open = String(x.marketStatus || '').toUpperCase() === 'OPEN';
+      var om = x.overMarketPriceInfo || {};
+      var t = String(om.tradingSessionType || '').toUpperCase();
+      var omOpen = String(om.overMarketStatus || '').toUpperCase() === 'OPEN';
+      var omPrice = num(om.overPrice);
+      var omChg = num(om.fluctuationsRatio);
+      var price = close, priceChg = chg, sess = open ? 'regular' : 'closed', label = open ? '정규장' : '장 마감';
+      var pre = null, post = null;
+      if (!open && omPrice !== null && (omOpen || t === 'PRE_MARKET' || t === 'AFTER_MARKET' || t === 'OVERNIGHT')) {
+        price = omPrice;
+        priceChg = omChg !== null ? omChg : chg;
+        if (t === 'PRE_MARKET') { sess = 'pre'; label = '프리마켓'; pre = omPrice; }
+        else if (t === 'OVERNIGHT') { sess = 'post'; label = '주간·야간'; post = omPrice; }
+        else { sess = 'post'; label = '애프터마켓'; post = omPrice; }
+      }
+      quotes[key] = {
+        price: price, chgPct: priceChg, prevClose: diff !== null ? close - diff : null,
+        close: close, regChg: chg,
+        session: sess, sessionLabel: label, post: post, pre: pre,
+        volume: num(x.accumulatedTradingVolume),
+        source: 'naver', delayMin: 0
+      };
+    });
+
+    return quotes;
+  }
 
   function httpPost(body) {
     var ctl = (typeof w.AbortController === 'function') ? new w.AbortController() : null;
@@ -193,27 +319,37 @@
       symbols: { tickers: candidates() },
       columns: COLS
     };
-    return httpPost(body).then(function (js) {
-      var p = parse(js);
-      var got = Object.keys(p.quotes).length;
+    var pTv = httpPost(body).then(parse).catch(function () { return null; });
+    var pNv = fetchNaver().then(parseNaver).catch(function () { return null; });
+    return Promise.all([pTv, pNv]).then(function (res) {
+      var tv = res[0], nv = res[1] || {};
+      var merged = {};
+      if (tv && tv.quotes) {
+        Object.keys(tv.quotes).forEach(function (k) { merged[k] = tv.quotes[k]; });
+      }
+      var nvCount = 0;
+      Object.keys(nv).forEach(function (k) { merged[k] = nv[k]; nvCount++; });
+      var got = Object.keys(merged).length;
       if (!got) throw new Error('받은 종목이 없습니다');
+      var now = Date.now();
       LAST = {
-        ok: true, at: p.at, atKst: kstStamp(p.at), quotes: p.quotes,
-        count: got, reason: reason || '', error: null
+        ok: true, at: now, atKst: kstStamp(now), quotes: merged,
+        count: got, naverCount: nvCount, naverOk: nvCount > 0,
+        reason: reason || '', error: null
       };
       BUSY = false;
       if (w.Live && w.Live.apply) w.Live.apply();
       return LAST;
     }).catch(function (e) {
       BUSY = false;
-      if (!LAST) LAST = { ok: false, at: null, atKst: null, quotes: {}, count: 0, error: '' };
+      if (!LAST) LAST = { ok: false, at: null, atKst: null, quotes: {}, count: 0, naverCount: 0, naverOk: false, error: '' };
       LAST.ok = false;
       LAST.failedAt = Date.now();
       LAST.failedAtKst = kstStamp(Date.now());
       LAST.error = String((e && e.message) || e);
       /* 실패해도 화면 값은 그대로 둔다 — 파일 사본과 마지막으로 받은 값이 남아 있다. */
       if (w.Live && w.Live.apply) w.Live.apply();
-      /* 한 번 실패했다고 3분을 기다리지 않는다 — 45초 뒤 한 번 더 시도한다 */
+      /* 한 번 실패했다고 1분을 기다리지 않는다 — 45초 뒤 한 번 더 시도한다 */
       if (STARTED && !RETRYING) {
         RETRYING = true;
         setTimeout(function () { RETRYING = false; tick('retry'); }, RETRY_MS);
@@ -238,11 +374,14 @@
       failedAtKst: D.failedAtKst || null,
       error: D.error || null,
       count: D.count || 0,
-      delayUsMin: DELAY_US,
-      delayKrMin: DELAY_KR,
-      source: 'TradingView 공개 시세(scanner.tradingview.com)',
-      note: '미국 주식·지수는 ' + DELAY_US + '분, 한국 주식은 ' + DELAY_KR + '분 지연된 값입니다. ' +
-        '코스피·코스닥 지수와 원/달러 환율은 실시간입니다. 점수는 live.json 계산값 그대로입니다.'
+      naverCount: D.naverCount || 0,
+      delayUsMin: D.naverOk ? 0 : DELAY_US,
+      delayKrMin: D.naverOk ? 0 : DELAY_KR,
+      source: D.naverOk ? '네이버 증권 실시간(Cloudflare 프록시) · 지수/환율 TradingView' : 'TradingView 공개 시세(scanner.tradingview.com)',
+      note: D.naverOk
+        ? '국장·미장 종목은 네이버 증권 실시간(0분 지연, 미장 주간·프리·애프터 포함)입니다. 점수는 live.json 계산값 그대로입니다.'
+        : ('미국 주식·지수는 ' + DELAY_US + '분, 한국 주식은 ' + DELAY_KR + '분 지연된 값입니다. ' +
+          '코스피·코스닥 지수와 원/달러 환율은 실시간입니다. 점수는 live.json 계산값 그대로입니다.')
     };
     if (!D.ok || !D.quotes) return doc;   /* 값은 지난 성공분을 그대로 쓴다(파일 위에 이미 얹혀 있다) */
 
