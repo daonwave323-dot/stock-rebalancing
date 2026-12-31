@@ -346,18 +346,11 @@
     h += idxPanel(market);
     h += statusLine();   // 아래 표(관심 종목·마켓맵·순위)의 스냅샷 기준일 — 지수 카드와 섞이지 않게 뒤에 둔다
 
-    /* 국내 수급·심리 — VKOSPI·고객예탁금·신용잔고. 증시 탭을 열 때마다 새 파일을 확인하고,
-       받은 값이 화면에 그린 것과 다르면 한 번 다시 그린다. */
-    h += macroPanelHtml();
-    if (w.Data && Data.loadMacro) {
-      var mStamp = macroStamp();
-      Data.loadMacro().then(function () {
-        if (macroStamp() !== mStamp && st.market === market && !typingInView() && document.body.contains(view) &&
-            location.hash.replace(/^#/, '').split('/').filter(Boolean).join('/') === 'market') home(view);
-      });
-    }
+    /* 국내 수급·심리(구 #mMacro — VKOSPI·고객예탁금·신용잔고) 섹션은 2026-12-31 윤창 님 지시로
+       증시 탭에서 뺐다. data/macro.json · tools/macro_update.py · Data.loadMacro · #/gauge D램 현물가
+       · 위 macroPanelHtml() 은 새 '국내 수급' 1안과 매수 지표가 계속 쓸 것이므로 그대로 둔다. */
 
-    /* 시장 브리핑 섹션은 2026-12-31 윤창 님 지시로 증시 탭에서 뺐다.
+    /* 시장 브리핑 섹션도 2026-12-31 윤창 님 지시로 증시 탭에서 뺐다.
        자료(data/briefings.json)와 홈 한 줄(브리핑 제목)은 그대로 둔다. */
 
     /* ② 보유 및 관심 종목 — r2 컨테이너 형식 그대로(차트 6칸만 제외, 우리 보유 정보는 끝에 덧붙임) */
