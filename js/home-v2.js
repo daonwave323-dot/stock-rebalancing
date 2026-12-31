@@ -2,7 +2,7 @@
  * · 홈(#/)은 views.js 의 원래 홈 그대로다. 여기서는 그 맨 위에 ① 시장 전광판
  *   (코스피·나스닥 · 국장 4대 트리거 · 내 현금 비중 + 일정·브리핑 한 줄)만 얹는다.
  * · 실전 탭(#/board)은 ② 내 종목 · 분할 매수 → ③ 오늘 판단 남기기.
- * · 브리핑 목록은 증시 탭(#/market)의 한 섹션으로 붙는다(Views.briefs).
+ * · 브리핑은 홈 전광판의 한 줄(제목)로만 둔다 — 증시 탭의 목록 섹션은 2026-12-31 에 뺐다.
  * · 값은 기존 data/*.json(Data.scores · Data.now · Live)과 이 브라우저 저장값으로만 만든다.
  *   지어낸 수치는 없다 — 자료가 없으면 '—' 로 둔다.
  * · 개인 입력(현금 비중, 트리거 체크, 종목·단계·체결, 추가 일정, 판단)은 모두
@@ -612,7 +612,8 @@
         '</button>' +
       '</div>' +
 
-      /* 한 줄 — 다음 일정(누르면 전체) / 최신 브리핑(증시 탭에서 더 보기). */
+      /* 한 줄 — 다음 일정(누르면 전체) / 최신 브리핑(제목만, 누르는 줄 아니다).
+         증시 탭에서 브리핑 목록을 뺐으므로(2026-12-31) '증시에서 더 보기 →' 링크는 걷어냈다. */
       '<div class="h2-rows">' +
         '<button type="button" class="h2-row' + (UI.drawer === 'ev' ? ' open' : '') + '" data-h2="drawer:ev" aria-expanded="' + (UI.drawer === 'ev') + '">' +
           '<span class="h2-rk">일정</span>' +
@@ -620,11 +621,10 @@
           '<span class="h2-rs">이번 주 ' + wkEvs.length + '건 · 한 달 ' + evs.length + '건</span>' +
           '<span class="h2-rv">' + (UI.drawer === 'ev' ? '접기 ▴' : '전체 ▾') + '</span>' +
         '</button>' +
-        '<a class="h2-row" href="#/market">' +
+        '<div class="h2-row static">' +
           '<span class="h2-rk">브리핑</span>' +
           '<span class="h2-rt">' + (br ? esc(br.title) : (BRIEF_TRY ? '브리핑을 불러오지 못했습니다' : '브리핑을 불러오는 중…')) + '</span>' +
-          '<span class="h2-rv">증시에서 더 보기 →</span>' +
-        '</a>' +
+        '</div>' +
       '</div>' +
       (UI.drawer === 'ev' ? drawerHtml(tg, cash, ab) : '');
   }

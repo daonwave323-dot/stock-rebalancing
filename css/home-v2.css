@@ -111,6 +111,9 @@ button.h2-cell:hover { border-color: var(--line2); background: #2a3240; }
 .h2-rows > *:last-child { border-bottom: 0; }
 .h2-row:hover { background: #2a3240; text-decoration: none; }
 .h2-row.open { background: #2a3240; }
+/* 제목만 보여 주는 줄(최신 브리핑) — 누르는 줄이 아니다 */
+.h2-row.static { cursor: default; }
+.h2-row.static:hover { background: none; }
 .h2-rk { flex: 0 0 auto; font-size: 11px; color: var(--dim); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 7px; }
 .h2-rt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h2-rs { flex: 0 0 auto; color: var(--dim); font-size: 11.5px; }

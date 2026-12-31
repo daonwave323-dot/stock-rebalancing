@@ -104,6 +104,28 @@
     return D._macroP;
   };
 
+  /* 국내 수급 — data/flows.json. 증시 탭 '국내 수급'(외국인·개인·기관계 순매수, 코스피|코스닥 × 일간|주간|월간).
+     tools/macro_update.py 가 macro.json 과 함께 만든다. 탭을 열 때마다 새 파일을 확인하고(캐시 우회),
+     같은 화면을 다시 그릴 때는 1분 안에 받은 값을 그대로 쓴다. 실패하면 마지막으로 받은 값(없으면 null). */
+  D.flows = null;
+  D.flowsAt = 0;
+  D.loadFlows = function (force) {
+    if (D._flowsP) return D._flowsP;
+    var now = Date.now();
+    if (!force && D.flows && now - D.flowsAt < 60000) return Promise.resolve(D.flows);
+    D._flowsP = fetch('data/flows.json?t=' + now, { cache: 'no-cache' }).then(function (r) {
+      if (!r.ok) throw new Error('data/flows.json ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      D.flows = j; D.flowsAt = Date.now();
+      return D.flows;
+    }).catch(function () {
+      D.flowsAt = Date.now();   /* 실패해도 1분 안에는 다시 묻지 않는다 */
+      return D.flows || null;
+    }).then(function (v) { D._flowsP = null; return v; });
+    return D._flowsP;
+  };
+
   /* 지수 기준 n거래일 뒤 수익률(%). 그 날이 없으면 null */
   D.indexForward = function (date, n) {
     var s = D.gradeIndex || D.scores.index;

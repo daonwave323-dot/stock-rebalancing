@@ -25,7 +25,10 @@
     // 이평선 끄기 목록 — 새 기본값(20·200 켜짐, 5·60·120 꺼짐)은 저장 키를 새로 두어 옛 값과 섞이지 않게 한다.
     // null = 저장값 없음 → Candles.defaultOff()(새 기본값)를 쓴다.
     maOff: localStorage.getItem('stockrebal.mkt.maoff2'),
-    timer: null, lastLive: 0, query: '', hits: [], probe: null, note: ''
+    timer: null, lastLive: 0, query: '', hits: [], probe: null, note: '',
+    // 국내 수급 카드의 필터 — 코스피|코스닥 × 일간|주간|월간(고른 값을 이 브라우저에 기억한다)
+    flowsMark: S.get('market.flowsMark', 'kospi') === 'kosdaq' ? 'kosdaq' : 'kospi',
+    flowsPeriod: ['daily', 'weekly', 'monthly'].indexOf(S.get('market.flowsPeriod', 'daily')) >= 0 ? S.get('market.flowsPeriod', 'daily') : 'daily'
   };
 
   /* 큰 차트 기간 — 일봉은 이만큼(거래일) 잘라 넘기고, 주·월·연봉 묶기는 기존 Candles.fold 가 한다.
@@ -334,6 +337,140 @@
     return h;
   }
 
+  /* ------------------------------------------------------------ 국내 수급 (2026-12-31, 1안: 핵심 통합형)
+     증시 탭 홈(#/market) 지수 카드 아래의 '국내 수급' 카드 — 승인된 시안(downloads/sr-investor-flows-mockup-*.png) 그대로.
+     자료: data/flows.json — tools/macro_update.py 가 네이버 증권 투자자별 매매동향(코스피|코스닥 × 일간|주간|월간)을
+     받아 만든다. 바로 아래 요약 바(투자자예탁금·신용잔고·신용비율·VKOSPI)는 data/macro.json.
+     점수 계산에는 들어가지 않는 참고 숫자다. */
+  var FLOW_ACTS = [['foreign', '외국인'], ['retail', '개인'], ['inst', '기관']];
+  var FLOW_MARKS = [['kospi', '코스피'], ['kosdaq', '코스닥']];
+  var FLOW_PERIODS = [['daily', '일간'], ['weekly', '주간'], ['monthly', '월간']];
+
+  function mdDay(s) {   // '2026-12-30' → '12.30', '2026-12-02' → '12.02'
+    if (!s) return '';
+    var p = String(s).split('-');
+    return p.length === 3 ? (p[1] + '.' + p[2]) : '';
+  }
+  function flowSigned(v) {   // 원 → '+1조 1,490억' / '−2,408억' (fmtEokM 과 같은 억 단위 반올림)
+    if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+    var n = Number(v);
+    if (!n) return '0억';
+    return (n > 0 ? '+' : '−') + fmtEokM(Math.abs(n) / 1e8);
+  }
+  function flowCardHtml(name, a) {
+    if (!a || a.buy === undefined || a.buy === null) {
+      return '<article class="fl-card flat"><div class="fl-top"><h3 class="fl-name">' + name + '</h3></div>' +
+        '<div class="fl-amt">—</div></article>';
+    }
+    var buy = Number(a.buy) || 0, sell = Number(a.sell) || 0;
+    var net = (a.net === null || a.net === undefined || isNaN(a.net)) ? (buy - sell) : Number(a.net);
+    var tot = buy + sell;
+    var bp = tot > 0 ? Math.round(buy / tot * 1000) / 10 : 0;
+    var sp = tot > 0 ? Math.round((100 - bp) * 10) / 10 : 0;
+    var tone = net > 0 ? 'pos' : (net < 0 ? 'neg' : 'flat');
+    var badge = net > 0 ? '<span class="badge good">순매수</span>' :
+      (net < 0 ? '<span class="badge red">순매도</span>' : '<span class="badge grey">보합</span>');
+    return '<article class="fl-card ' + tone + '">' +
+      '<div class="fl-top"><h3 class="fl-name">' + name + '</h3>' + badge + '</div>' +
+      '<div class="fl-amt">' + flowSigned(net) + '</div>' +
+      '<div class="fl-bar" role="img" aria-label="매수 ' + bp.toFixed(1) + '% · 매도 ' + sp.toFixed(1) + '%">' +
+        '<span class="b" style="width:' + bp.toFixed(1) + '%"></span>' +
+        '<span class="s" style="width:' + sp.toFixed(1) + '%"></span></div>' +
+      '<div class="fl-rl"><span class="b"><i class="fl-dot b"></i>매수 ' + bp.toFixed(1) + '%</span>' +
+        '<span class="s">매도 ' + sp.toFixed(1) + '%<i class="fl-dot s"></i></span></div>' +
+      '<div class="fl-bs"><span>매수<b>' + fmtEokM(buy / 1e8) + '</b></span>' +
+        '<span>매도<b>' + fmtEokM(sell / 1e8) + '</b></span></div>' +
+      '</article>';
+  }
+  /* 바로 아래 요약 바 — data/macro.json 의 최신 값(예탁금·신용잔고·신용비율·VKOSPI), 각각 기준일을 붙인다. */
+  function flowsBarHtml() {
+    var M = (w.Data && Data.macro) ? Data.macro : null;
+    if (!M) return '';
+    var vk = M.vkospi, lq = M.liquidity, it = [];
+    if (lq && lq.deposit !== null && lq.deposit !== undefined) {
+      it.push('<span class="fl-mi"><span class="fl-ml">투자자예탁금<i>' + mdDay(lq.date) + '</i></span>' +
+        '<b class="fl-mv">' + fmtEokM(lq.deposit) + '</b>' + macroEokBadge(lq.depositDiff) + '</span>');
+      if (lq.credit !== null && lq.credit !== undefined) {
+        it.push('<span class="fl-mi"><span class="fl-ml">신용잔고<i>' + mdDay(lq.date) + '</i></span>' +
+          '<b class="fl-mv">' + fmtEokM(lq.credit) + '</b>' + macroEokBadge(lq.creditDiff) + '</span>');
+        var ratio = Number(lq.deposit) > 0 ? Number(lq.credit) / Number(lq.deposit) * 100 : null;
+        if (ratio !== null) it.push('<span class="fl-mi"><span class="fl-ml">신용비율</span>' +
+          '<b class="fl-mv">' + F.num(ratio, 1) + '%</b></span>');
+      }
+    }
+    if (vk && vk.close !== null && vk.close !== undefined) {
+      var vc = (vk.chg === null || vk.chg === undefined || isNaN(vk.chg)) ? null : Number(vk.chg);
+      var arrow = vc === null || vc === 0 ? '—' : (vc > 0 ? '▲' : '▼');
+      it.push('<span class="fl-mi fl-vk"><span class="badge amber fl-vkb">VKOSPI <b>' + F.fixed(vk.close, 2) + '</b>' +
+        '<span class="fl-vkd">' + arrow + (vc === null ? '' : ' ' + Math.abs(vc).toFixed(2) + '%') + '</span></span>' +
+        '<span class="fl-vkw">' + mdDay(vk.date) + ' 종가</span></span>');
+    }
+    if (!it.length) return '';
+    return '<div class="fl-macro" aria-label="예탁금·신용·변동성 요약">' + it.join('') + '</div>';
+  }
+  function flowsStamp() {
+    var F2 = (w.Data && Data.flows) ? Data.flows : null;
+    if (!F2) return '';
+    var m = F2.markets || {};
+    return [F2.updatedAt || '', ((m.kospi || {}).daily || {}).bizdate || '', ((m.kosdaq || {}).daily || {}).bizdate || '',
+      ((m.kospi || {}).weekly || {}).bizdate || '', ((m.kosdaq || {}).monthly || {}).bizdate || ''].join('|');
+  }
+  function flowsPanelHtml() {
+    var F2 = (w.Data && Data.flows) ? Data.flows : null;
+    var mk = st.flowsMark === 'kosdaq' ? 'kosdaq' : 'kospi';
+    var pd = ['daily', 'weekly', 'monthly'].indexOf(st.flowsPeriod) >= 0 ? st.flowsPeriod : 'daily';
+    var entry = (F2 && F2.markets && F2.markets[mk]) ? F2.markets[mk][pd] : null;
+    var when = '—';
+    if (entry && entry.to) {
+      when = pd === 'daily' ? mdDay(entry.to) + ' 마감 · 네이버 증권'
+        : mdDay(entry.from) + '~' + mdDay(entry.to) + ' · 네이버 증권';
+    }
+    var h = '<section class="panel fl-panel" id="mFlows" aria-label="국내 수급">' +
+      '<div class="fl-head"><h2>국내 수급</h2><span class="badge fl-when">' + esc(when) + '</span></div>' +
+      '<div class="fl-filters" role="group" aria-label="시장·기간 고르기">' +
+        '<span class="fl-seg" role="group" aria-label="시장">';
+    FLOW_MARKS.forEach(function (o) {
+      var on = o[0] === mk;
+      h += '<button class="fl-btn' + (on ? ' on' : '') + '" type="button" data-fl-mkt="' + o[0] + '" aria-pressed="' + on + '">' + o[1] + '</button>';
+    });
+    h += '</span><span class="fl-seg fl-period" role="group" aria-label="기간">';
+    FLOW_PERIODS.forEach(function (o) {
+      var on = o[0] === pd;
+      h += '<button class="fl-btn' + (on ? ' on' : '') + '" type="button" data-fl-period="' + o[0] + '" aria-pressed="' + on + '">' + o[1] + '</button>';
+    });
+    h += '</span></div>';
+    if (!F2) {
+      h += '<div class="empty" style="padding:14px 0">불러오는 중…</div>';
+    } else if (!entry) {
+      h += '<div class="empty" style="padding:14px 0">데이터 준비 중</div>';
+    } else {
+      h += '<div class="fl-grid">' + FLOW_ACTS.map(function (o) { return flowCardHtml(o[1], entry[o[0]]); }).join('') + '</div>';
+    }
+    h += flowsBarHtml();
+    h += '<p class="fl-foot">기관은 금융투자·보험·투신·사모·은행·기타금융·연기금 합계 · 점수 계산 미포함</p></section>';
+    return h;
+  }
+  /* 필터 버튼 — 카드 한 장만 다시 그리고 새 카드에 다시 건다(화면 전체를 다시 그리지 않는다). */
+  function bindFlows(view) {
+    var panel = view.querySelector('#mFlows');
+    if (!panel) return;
+    panel.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('[data-fl-mkt],[data-fl-period]') : null;
+      if (!t || !panel.contains(t)) return;
+      var m = t.getAttribute('data-fl-mkt'), p = t.getAttribute('data-fl-period');
+      if (m && m !== st.flowsMark) { st.flowsMark = m; S.set('market.flowsMark', m); }
+      if (p && p !== st.flowsPeriod) { st.flowsPeriod = p; S.set('market.flowsPeriod', p); }
+      var box = document.createElement('div');
+      box.innerHTML = flowsPanelHtml();
+      var fresh = box.firstElementChild;
+      if (!fresh || !panel.parentNode) return;
+      panel.parentNode.replaceChild(fresh, panel);
+      bindFlows(view);
+      var keep = fresh.querySelector(m ? '[data-fl-mkt="' + m + '"]' : '[data-fl-period="' + p + '"]');
+      if (keep) keep.focus({ preventScroll: true });
+    });
+  }
+
   /* ------------------------------------------------------------ 홈 */
   function home(view) {
     var market = st.market, basis = st.basis;
@@ -346,9 +483,16 @@
     h += idxPanel(market);
     h += statusLine();   // 아래 표(관심 종목·마켓맵·순위)의 스냅샷 기준일 — 지수 카드와 섞이지 않게 뒤에 둔다
 
-    /* 국내 수급·심리(구 #mMacro — VKOSPI·고객예탁금·신용잔고) 섹션은 2026-12-31 윤창 님 지시로
-       증시 탭에서 뺐다. data/macro.json · tools/macro_update.py · Data.loadMacro · #/gauge D램 현물가
-       · 위 macroPanelHtml() 은 새 '국내 수급' 1안과 매수 지표가 계속 쓸 것이므로 그대로 둔다. */
+    /* 국내 수급 (2026-12-31, 1안: 핵심 통합형) — 외국인·개인·기관계 순매수 카드 + 예탁금·신용·VKOSPI 요약 바.
+       증시 탭을 열 때마다 새 파일(flows.json·macro.json)을 확인하고, 받은 값이 그린 것과 다르면 한 번 다시 그린다. */
+    h += flowsPanelHtml();
+    if (w.Data && (Data.loadFlows || Data.loadMacro)) {
+      var flStamp = flowsStamp(), mcStamp = macroStamp();
+      Promise.all([Data.loadFlows ? Data.loadFlows() : null, Data.loadMacro ? Data.loadMacro() : null]).then(function () {
+        if ((flowsStamp() !== flStamp || macroStamp() !== mcStamp) && st.market === market && !typingInView() &&
+            document.body.contains(view) && location.hash.replace(/^#/, '').split('/').filter(Boolean).join('/') === 'market') home(view);
+      });
+    }
 
     /* 시장 브리핑 섹션도 2026-12-31 윤창 님 지시로 증시 탭에서 뺐다.
        자료(data/briefings.json)와 홈 한 줄(브리핑 제목)은 그대로 둔다. */
@@ -579,6 +723,7 @@
 
     view.innerHTML = h;
     bindTop(view, true);
+    bindFlows(view);
     bindWatch(view);
     bindHw(view);
     bindHomeRows(view);

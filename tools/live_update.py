@@ -1539,8 +1539,11 @@ def maybe_daily_snapshot(root, now_et, symbols_out, daily, errors):
                 if nk.weekday() < 5 and nk.hour >= 19 and (mkst.date() < nk.date() or mkst.hour < 19):
                     stale = True
         if stale and time.time() - t0 < DAILY_BUDGET - 20:
-            if _run(root, ["tools/macro_update.py"], 90, errors):
+            # macro_update.py 는 macro.json 과 함께 국내 수급 data/flows.json 도 다시 받는다(2026-12-31).
+            if _run(root, ["tools/macro_update.py"], 120, errors):
                 changed.append("data/macro.json")
+                if os.path.exists(os.path.join(root, "data", "flows.json")):
+                    changed.append("data/flows.json")
     except Exception as e:  # noqa: BLE001
         errors.append("macro: " + str(e)[:120])
     if changed:
