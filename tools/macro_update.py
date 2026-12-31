@@ -14,6 +14,9 @@
   3) 고객예탁금 · 신용잔고 — 네이버페이 증권 '증시자금동향' 화면이 쓰는 조회 주소(금융투자협회 통계).
        GET https://stock.naver.com/api/domestic/market/trendDeposit?startIdx=0&pageSize=5
        (금융투자협회 FreeSIS 직접 조회는 이 실행 환경에서 연결이 막혀 대안으로 쓴다.)
+     같은 주소를 pageSize=200 으로 넘겨(페이지 번호 = startIdx, 0 부터) 2002-05-03 부터의 일별 잔액
+     전체를 받아 data/flows.json 의 liquidityHistory(차트용 시계열)에 넣는다. 2026-12-31 확인:
+     전체 6,070영업일, 빠진 날 없음. 이전 파일에 이미 있는 날짜까지 오면 멈추므로 평소엔 요청 1번(200건)이다.
 
   4) 국내 수급 — data/flows.json. 네이버페이 증권 '투자자별 매매동향' 화면이 쓰는 조회 주소(2026-12-31 검증).
        일간  GET https://stock.naver.com/api/domestic/market/trend/daily?tradeType=KRX&marketType=KOSPI|KOSDAQ
@@ -36,6 +39,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -48,6 +52,8 @@ UA_CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 TRENDFORCE_URL = "https://www.trendforce.com/price/dram/dram_spot"
 KRX_URL = "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
 NAVER_DEPOSIT_URL = "https://stock.naver.com/api/domestic/market/trendDeposit"
+NAVER_DEPOSIT_PAGE_SIZE = 200      # 이 주소가 받는 최대 쪽 크기(400 은 400 오류)
+NAVER_DEPOSIT_MAX_PAGES = 40       # 200건×40쪽 = 8,000영업일 — 2002년 시작부터 6,070일을 덮는다
 NAVER_FLOW_DAILY_URL = "https://stock.naver.com/api/domestic/market/trend/daily"
 NAVER_FLOW_CHART_URL = "https://stock.naver.com/api/domestic/market/trend/chart/daily"
 NAVER_FLOW_REFERER = "https://stock.naver.com/market/stock/kr/trend/trader"
@@ -174,6 +180,78 @@ def fetch_deposit():
     }
 
 
+# ---------------------------------------------------------------- 3b) 예탁금·신용잔고 일별 시계열 (차트용)
+
+def _int_or_none(v):
+    try:
+        f = float(str(v).replace(",", "").strip())
+        if f != f:  # NaN
+            return None
+        return int(round(f))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _deposit_row(c):
+    """증시자금동향 한 줄 → [bizdate 'YYYYMMDD', 고객예탁금(억원), 신용잔고(억원)]. 값이 없으면 None."""
+    bd = str(c.get("bizdate") or "").strip()
+    if len(bd) != 8 or not bd.isdigit():
+        return None
+    dep = _int_or_none(c.get("customerDeposit"))
+    cre = _int_or_none(c.get("creditLoan"))
+    if dep is None or cre is None:
+        return None
+    return [bd, dep, cre]
+
+
+def fetch_deposit_history(prev=None):
+    """투자자예탁금·신용잔고 일별 잔액 시계열 — 오래된 날 → 최신 날 순.
+
+    이전 파일(prev)의 가장 최근 날짜까지 들어 있는 쪽을 받으면 멈추고 prev 와 합친다.
+    평소에는 1쪽(최근 200영업일)만 받으므로 요청 1번이고, 처음 받을 때만 끝까지(31쪽) 넘긴다.
+    """
+    prev_rows = []
+    if isinstance(prev, dict) and isinstance(prev.get("rows"), list):
+        for r in prev["rows"]:
+            if isinstance(r, (list, tuple)) and len(r) >= 3 and str(r[0]).isdigit() and len(str(r[0])) == 8:
+                prev_rows.append([str(r[0]), _int_or_none(r[1]), _int_or_none(r[2])])
+    prev_rows = [r for r in prev_rows if r[1] is not None and r[2] is not None]
+    prev_max = max((r[0] for r in prev_rows), default="")
+    merged = {r[0]: r for r in prev_rows}
+    pages = 0
+    for page in range(0, NAVER_DEPOSIT_MAX_PAGES):
+        url = "%s?startIdx=%d&pageSize=%d" % (NAVER_DEPOSIT_URL, page, NAVER_DEPOSIT_PAGE_SIZE)
+        txt = http_get(url, headers={"Accept": "application/json",
+                                     "Referer": "https://stock.naver.com/market/stock/kr/deposit"})
+        j = json.loads(txt)
+        content = (j.get("content") if isinstance(j, dict) else None) or []
+        if not content:
+            break
+        pages += 1
+        rows = [r for r in (_deposit_row(c) for c in content) if r]
+        for r in rows:
+            merged[r[0]] = r
+        oldest = min((r[0] for r in rows), default="")
+        if not oldest:
+            break
+        if prev_max and oldest <= prev_max:
+            break                     # 이전 파일이 이미 가진 날짜까지 왔다 — 그 앞은 저장돼 있다
+        if (isinstance(j, dict) and j.get("last") is True) or len(content) < NAVER_DEPOSIT_PAGE_SIZE:
+            break
+        time.sleep(0.1)
+    if not merged:
+        raise ValueError("네이버 증시자금동향 응답에 값이 없습니다")
+    allrows = [merged[k] for k in sorted(merged.keys())]
+
+    def iso(s):
+        return s[:4] + "-" + s[4:6] + "-" + s[6:8]
+
+    return {"src": "네이버페이 증권 증시자금동향 (금융투자협회 통계)",
+            "url": "https://stock.naver.com/market/stock/kr/deposit",
+            "unit": "억원", "from": iso(allrows[0][0]), "to": iso(allrows[-1][0]),
+            "count": len(allrows), "rows": allrows}
+
+
 # ---------------------------------------------------------------- 4) 국내 수급 (flows.json)
 
 def _flow_get(url):
@@ -267,6 +345,13 @@ def fetch_flows(doc_meta, prev=None):
                 rowset[period] = old
                 errors.append(key + ": " + str(e)[:140])
         out["markets"][mk] = rowset
+    # 투자자예탁금·신용잔고 일별 시계열(증시 '국내 수급' 카드의 접기·펼치기 차트).
+    # 실패하면 이전 파일의 시계열을 그대로 두고 errors 에 적는다.
+    try:
+        out["liquidityHistory"] = fetch_deposit_history((prev or {}).get("liquidityHistory"))
+    except Exception as e:  # noqa: BLE001
+        out["liquidityHistory"] = (prev or {}).get("liquidityHistory")
+        errors.append("liquidityHistory: " + str(e)[:140])
     out["errors"] = errors
     return out
 

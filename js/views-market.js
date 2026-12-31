@@ -28,7 +28,16 @@
     timer: null, lastLive: 0, query: '', hits: [], probe: null, note: '',
     // 국내 수급 카드의 필터 — 코스피|코스닥 × 일간|주간|월간(고른 값을 이 브라우저에 기억한다)
     flowsMark: S.get('market.flowsMark', 'kospi') === 'kosdaq' ? 'kosdaq' : 'kospi',
-    flowsPeriod: ['daily', 'weekly', 'monthly'].indexOf(S.get('market.flowsPeriod', 'daily')) >= 0 ? S.get('market.flowsPeriod', 'daily') : 'daily'
+    flowsPeriod: ['daily', 'weekly', 'monthly'].indexOf(S.get('market.flowsPeriod', 'daily')) >= 0 ? S.get('market.flowsPeriod', 'daily') : 'daily',
+    // 잔고 추이 접기·펼치기와 단위 탭 — 기본은 접힘(펼친 것과 고른 탭만 이 브라우저에 기억한다)
+    flowsOpen: {
+      deposit: S.get('market.flowsOpen.deposit', false) === true,
+      credit: S.get('market.flowsOpen.credit', false) === true
+    },
+    flowsTab: {
+      deposit: ['day', 'week', 'month', 'year'].indexOf(S.get('market.flowsTab.deposit', 'day')) >= 0 ? S.get('market.flowsTab.deposit', 'day') : 'day',
+      credit: ['day', 'week', 'month', 'year'].indexOf(S.get('market.flowsTab.credit', 'day')) >= 0 ? S.get('market.flowsTab.credit', 'day') : 'day'
+    }
   };
 
   /* 큰 차트 기간 — 일봉은 이만큼(거래일) 잘라 넘기고, 주·월·연봉 묶기는 기존 Candles.fold 가 한다.
@@ -340,11 +349,27 @@
   /* ------------------------------------------------------------ 국내 수급 (2026-12-31, 1안: 핵심 통합형)
      증시 탭 홈(#/market) 지수 카드 아래의 '국내 수급' 카드 — 승인된 시안(downloads/sr-investor-flows-mockup-*.png) 그대로.
      자료: data/flows.json — tools/macro_update.py 가 네이버 증권 투자자별 매매동향(코스피|코스닥 × 일간|주간|월간)을
-     받아 만든다. 바로 아래 요약 바(투자자예탁금·신용잔고·신용비율·VKOSPI)는 data/macro.json.
-     점수 계산에는 들어가지 않는 참고 숫자다. */
+     받아 만든다. 요약 바의 신용비율·VKOSPI 는 data/macro.json.
+     점수 계산에는 들어가지 않는 참고 숫자다.
+
+     2026-12-31 윤창 님 요청으로 두 가지를 더했다:
+       ① 투자자예탁금·신용잔고는 접기·펼치기 — 기본은 접힌 요약 숫자(값 + 전일 대비), 누르면 펼쳐져
+          일 / 주 / 월 / 연간 탭의 막대그래프. 자료는 flows.json 의 liquidityHistory
+          (네이버 증권 증시자금동향 · 금융투자협회 일별 잔액, 2002-05-03~ — 지어낸 값 없음).
+       ② 색 규칙 — 상승(+) 숫자만 초록(--green), 하락(−) 숫자만 빨강(--red), 그 밖의 기본 숫자는
+          모두 흰색(--tx). 보합(0)은 흰색. */
   var FLOW_ACTS = [['foreign', '외국인'], ['retail', '개인'], ['inst', '기관']];
   var FLOW_MARKS = [['kospi', '코스피'], ['kosdaq', '코스닥']];
   var FLOW_PERIODS = [['daily', '일간'], ['weekly', '주간'], ['monthly', '월간']];
+  var FLOW_TABS = [['day', '일'], ['week', '주'], ['month', '월'], ['year', '연간']];
+  var FLOW_TAB_NAME = { day: '일별', week: '주간', month: '월간', year: '연도별' };
+  var FLOW_TAB_N = { day: 60, week: 26, month: 24, year: 0 };   // 0 = 가진 연도 전체
+  var FLOW_BALS = [['deposit', '투자자예탁금', 'amber'], ['credit', '신용잔고', 'blue']];
+
+  function flowTabOf(v) {
+    for (var i = 0; i < FLOW_TABS.length; i++) if (FLOW_TABS[i][0] === v) return v;
+    return 'day';
+  }
 
   function mdDay(s) {   // '2026-12-30' → '12.30', '2026-12-02' → '12.02'
     if (!s) return '';
@@ -382,31 +407,190 @@
         '<span>매도<b>' + fmtEokM(sell / 1e8) + '</b></span></div>' +
       '</article>';
   }
-  /* 바로 아래 요약 바 — data/macro.json 의 최신 값(예탁금·신용잔고·신용비율·VKOSPI), 각각 기준일을 붙인다. */
+  /* 요약 바 — 예탁금·신용잔고 두 항목은 위의 접기·펼치기 줄로 옮기고, 여기엔 파생 숫자(신용비율)와 VKOSPI 만 둔다.
+     기본 숫자는 흰색, 오르내린 숫자(VKOSPI 등락)만 초록·빨강. */
   function flowsBarHtml() {
     var M = (w.Data && Data.macro) ? Data.macro : null;
     if (!M) return '';
     var vk = M.vkospi, lq = M.liquidity, it = [];
-    if (lq && lq.deposit !== null && lq.deposit !== undefined) {
-      it.push('<span class="fl-mi"><span class="fl-ml">투자자예탁금<i>' + mdDay(lq.date) + '</i></span>' +
-        '<b class="fl-mv">' + fmtEokM(lq.deposit) + '</b>' + macroEokBadge(lq.depositDiff) + '</span>');
-      if (lq.credit !== null && lq.credit !== undefined) {
-        it.push('<span class="fl-mi"><span class="fl-ml">신용잔고<i>' + mdDay(lq.date) + '</i></span>' +
-          '<b class="fl-mv">' + fmtEokM(lq.credit) + '</b>' + macroEokBadge(lq.creditDiff) + '</span>');
-        var ratio = Number(lq.deposit) > 0 ? Number(lq.credit) / Number(lq.deposit) * 100 : null;
-        if (ratio !== null) it.push('<span class="fl-mi"><span class="fl-ml">신용비율</span>' +
-          '<b class="fl-mv">' + F.num(ratio, 1) + '%</b></span>');
-      }
+    if (lq && lq.deposit !== null && lq.deposit !== undefined && Number(lq.deposit) > 0 &&
+        lq.credit !== null && lq.credit !== undefined) {
+      var ratio = Number(lq.credit) / Number(lq.deposit) * 100;
+      it.push('<span class="fl-mi"><span class="fl-ml">신용비율<i>' + mdDay(lq.date) + '</i></span>' +
+        '<b class="fl-mv">' + F.num(ratio, 1) + '%</b></span>');
     }
     if (vk && vk.close !== null && vk.close !== undefined) {
       var vc = (vk.chg === null || vk.chg === undefined || isNaN(vk.chg)) ? null : Number(vk.chg);
-      var arrow = vc === null || vc === 0 ? '—' : (vc > 0 ? '▲' : '▼');
-      it.push('<span class="fl-mi fl-vk"><span class="badge amber fl-vkb">VKOSPI <b>' + F.fixed(vk.close, 2) + '</b>' +
-        '<span class="fl-vkd">' + arrow + (vc === null ? '' : ' ' + Math.abs(vc).toFixed(2) + '%') + '</span></span>' +
-        '<span class="fl-vkw">' + mdDay(vk.date) + ' 종가</span></span>');
+      var vcls = vc === null || vc === 0 ? 'flat' : (vc > 0 ? 'up' : 'down');
+      var vtxt = vc === null ? '—' : ((vc > 0 ? '▲ ' : vc < 0 ? '▼ ' : '') + Math.abs(vc).toFixed(2) + '%');
+      it.push('<span class="fl-mi fl-vk"><span class="fl-ml">VKOSPI<i>' + mdDay(vk.date) + ' 종가</i></span>' +
+        '<b class="fl-mv">' + F.fixed(vk.close, 2) + '</b><span class="fl-chg ' + vcls + '">' + vtxt + '</span></span>');
     }
     if (!it.length) return '';
-    return '<div class="fl-macro" aria-label="예탁금·신용·변동성 요약">' + it.join('') + '</div>';
+    return '<div class="fl-macro" aria-label="신용비율·VKOSPI 요약">' + it.join('') + '</div>';
+  }
+
+  /* ---------- 잔고 추이 (접기·펼치기) — 투자자예탁금 · 신용잔고
+     자료: data/flows.json 의 liquidityHistory { rows: [['YYYYMMDD', 예탁금(억원), 신용잔고(억원)], ...] } — 오래된 날 → 최신 날.
+     일 = 최근 60영업일, 주 = 최근 26주(그 주 마지막 영업일 잔액), 월 = 최근 24개월(그 달 마지막 영업일),
+     연간 = 가진 연도 전체(그 해 마지막 영업일 잔액, 2002년은 5월 3일부터). */
+  function flowHist() {
+    var F2 = (w.Data && Data.flows) ? Data.flows : null;
+    var h = F2 && F2.liquidityHistory;
+    return (h && h.rows && h.rows.length) ? h : null;
+  }
+  function isoOf(bd) {
+    var s = String(bd || '');
+    return s.length === 8 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : s;
+  }
+  function ymdUtc(bd) {
+    return Date.UTC(+bd.slice(0, 4), +bd.slice(4, 6) - 1, +bd.slice(6, 8));
+  }
+  function flowSeries(item, unit) {
+    var h = flowHist();
+    if (!h) return null;
+    var idx = item === 'credit' ? 2 : 1;
+    var rows = h.rows.filter(function (r) {
+      return r && r[idx] !== null && r[idx] !== undefined && !isNaN(r[idx]);
+    });
+    if (!rows.length) return null;
+    var out = [];
+    if (unit === 'day') {
+      rows.slice(-FLOW_TAB_N.day).forEach(function (r) { out.push({ d: String(r[0]), v: Number(r[idx]) }); });
+      return out;
+    }
+    var keyOf;
+    if (unit === 'year') keyOf = function (r) { return String(r[0]).slice(0, 4); };
+    else if (unit === 'month') keyOf = function (r) { return String(r[0]).slice(0, 6); };
+    else keyOf = function (r) {   // 주 — 월요일로 시작하는 한 주(1970-01-05 월요일 기준 주 번호)
+      return String(Math.floor((ymdUtc(String(r[0])) - Date.UTC(1970, 0, 5)) / 604800000));
+    };
+    var g = {}, order = [];
+    rows.forEach(function (r) {
+      var k = keyOf(r);
+      if (!g[k]) { g[k] = r; order.push(k); }
+      g[k] = r;   // 그 단위의 마지막 영업일 값으로 덮어쓴다
+    });
+    var want = FLOW_TAB_N[unit];
+    if (want > 0) order = order.slice(-want);
+    order.forEach(function (k) { out.push({ d: String(g[k][0]), v: Number(g[k][idx]) }); });
+    return out;
+  }
+  function fmtTick(v) {   // 억원 → '87.2조'(1조 = 10,000억), 1조 미만이면 '8,715억'
+    if (v === null || v === undefined || isNaN(v)) return '—';
+    var n = Number(v);
+    if (Math.abs(n) >= 10000) return (n / 10000).toFixed(1) + '조';
+    return F.int(n) + '억';
+  }
+  function signedEok(v) {   // 억원 → '+1조 3,942억' / '−62억'
+    if (v === null || v === undefined || v === '' || isNaN(v)) return '—';
+    var n = Number(v);
+    if (!n) return '0억';
+    return (n > 0 ? '+' : '−') + fmtEokM(Math.abs(n));
+  }
+  /* 접힌 줄의 요약 숫자 — data/macro.json 의 최신 값(없으면 시계열 끝 두 줄로 전일 대비를 계산). */
+  function balInfo(item) {
+    var M = (w.Data && Data.macro) ? Data.macro : null;
+    var lq = M && M.liquidity;
+    if (lq && lq[item] !== null && lq[item] !== undefined && !isNaN(lq[item])) {
+      var df = item === 'credit' ? lq.creditDiff : lq.depositDiff;
+      return { val: Number(lq[item]), diff: (df === null || df === undefined || isNaN(df)) ? null : Number(df), date: lq.date || '' };
+    }
+    var h = flowHist();
+    if (!h) return null;
+    var rows = h.rows, idx = item === 'credit' ? 2 : 1, last = rows[rows.length - 1], prev = rows[rows.length - 2];
+    if (!last || last[idx] === null || last[idx] === undefined) return null;
+    return { val: Number(last[idx]), diff: prev ? Number(last[idx]) - Number(prev[idx]) : null, date: isoOf(last[0]) };
+  }
+  /* 막대그래프 — 왼쪽 Y 눈금(최대·가운데·최소), 가운데 막대, 아래 날짜 3개.
+     SVG 대신 HTML 막대로 그린다 — 글자가 화면 폭에 따라 커지지 않고 좁은 폰에서도 60개 막대가 또렷하다. */
+  function flowChartHtml(item, unit, name) {
+    var ser = flowSeries(item, unit);
+    if (!ser || !ser.length) return '<div class="empty" style="padding:14px 0">추이 자료가 없습니다</div>';
+    var vals = ser.map(function (p) { return p.v; });
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    var span = mx - mn;
+    if (!(span > 0)) span = Math.max(Math.abs(mx) * 0.02, 1);
+    // 위아래 여유 — 아래쪽은 최소값의 25% 를 넘기지 않아 0 밑으로(잔고는 음수가 없다) 내려가지 않는다
+    var pad = mn > 0 ? Math.min(span * 0.08, mn * 0.25) : span * 0.08;
+    var lo = mn - pad, hi = mx + pad, mid = (lo + hi) / 2;
+    var n = ser.length, dense = n > 40;
+    var hue = item === 'credit' ? 'blue' : 'amber';
+    var bars = ser.map(function (p, i) {
+      var pct = (p.v - lo) / (hi - lo) * 100;
+      pct = Math.max(2, Math.min(100, pct));
+      var lab = unit === 'year' ? p.d.slice(0, 4) : mdDay(isoOf(p.d));
+      return '<span class="fl-b' + (i === n - 1 ? ' last' : '') + '" style="height:' + pct.toFixed(2) + '%" title="' +
+        esc(lab) + ' · ' + esc(fmtEokM(p.v)) + '"></span>';
+    }).join('');
+    function xlab(p) {
+      if (unit === 'year') return p.d.slice(0, 4);
+      if (unit === 'month') return isoOf(p.d).slice(0, 7).replace('-', '.');
+      return mdDay(isoOf(p.d));
+    }
+    var xs = n >= 3 ? [0, Math.floor((n - 1) / 2), n - 1] : (n === 2 ? [0, 1] : [0]);
+    var xhtml = xs.map(function (k) { return '<span>' + esc(xlab(ser[k])) + '</span>'; }).join('');
+    var a11y = name + ' ' + (FLOW_TAB_NAME[unit] || '') + ' 잔액 그래프 — ' + F.day(isoOf(ser[0].d)) + '부터 ' +
+      F.day(isoOf(ser[n - 1].d)) + '까지, 최소 ' + fmtEokM(mn) + ', 최대 ' + fmtEokM(mx) + ', 마지막 ' + fmtEokM(ser[n - 1].v);
+    var ticks = [fmtTick(hi), fmtTick(mid), fmtTick(lo)];
+    // 눈금은 절대 위치라 왼쪽 칸 폭에 잡히지 않는다 — 가장 긴 눈금 글자를 보이지 않게 깔아 칸 폭을 잡는다.
+    var ghost = ticks.slice().sort(function (a, b) { return b.length - a.length; })[0];
+    return '<div class="fl-chart ' + hue + '" role="img" aria-label="' + esc(a11y) + '">' +
+      '<div class="fl-cy"><span class="fl-yt ghost" aria-hidden="true">' + esc(ghost) + '</span>' +
+        '<span class="fl-yt" style="top:0">' + esc(ticks[0]) + '</span>' +
+        '<span class="fl-yt" style="top:50%">' + esc(ticks[1]) + '</span>' +
+        '<span class="fl-yt" style="top:100%">' + esc(ticks[2]) + '</span></div>' +
+      '<div class="fl-plot"><i class="fl-gl t" style="top:0"></i><i class="fl-gl m" style="top:50%"></i>' +
+        '<i class="fl-gl b" style="top:100%"></i>' +
+        '<div class="fl-bars' + (dense ? ' dense' : '') + '">' + bars + '</div></div>' +
+      '<div class="fl-cx">' + xhtml + '</div></div>';
+  }
+  function flowCapText(unit, ser, h) {
+    if (!ser || !ser.length) return '';
+    var a = isoOf(ser[0].d), b = isoOf(ser[ser.length - 1].d);
+    if (unit === 'day') return '일별 잔액 · 최근 ' + ser.length + '영업일(' + F.day(a) + '~' + F.day(b) + ')';
+    if (unit === 'week') return '주간 잔액(그 주 마지막 영업일) · 최근 ' + ser.length + '주(' + F.day(a) + '~' + F.day(b) + ')';
+    if (unit === 'month') return '월간 잔액(그 달 마지막 영업일) · 최근 ' + ser.length + '개월(' +
+      a.slice(0, 7).replace('-', '.') + '~' + b.slice(0, 7).replace('-', '.') + ')';
+    var first = (h && h.rows && h.rows[0]) ? String(h.rows[0][0]) : '';
+    var part = (first.length === 8 && first.slice(4) !== '0101')
+      ? ' · ' + first.slice(0, 4) + '년은 ' + (+first.slice(4, 6)) + '월 ' + (+first.slice(6, 8)) + '일부터' : '';
+    return '연도 말 잔액 · ' + a.slice(0, 4) + '~' + b.slice(0, 4) + ' · ' + ser.length + '개 연도' + part;
+  }
+  /* 접힌 줄 하나 — [색 표시 · 이름 · 기준일 · 추이/접기 ⌄] / [값(흰색) · 전일 대비(초록·빨강)]. */
+  function flowBalHtml(item, name, hue) {
+    var info = balInfo(item);
+    var open = !!(st.flowsOpen && st.flowsOpen[item]);
+    var tab = (st.flowsTab && st.flowsTab[item]) || 'day';
+    var diff = info ? info.diff : null;
+    var chgCls = (diff === null || diff === undefined) ? 'flat' : (diff > 0 ? 'up' : (diff < 0 ? 'down' : 'flat'));
+    var chgTxt = (diff === null || diff === undefined) ? '' : signedEok(diff);
+    var h = '<div class="fl-balitem' + (open ? ' open' : '') + '">' +
+      '<button class="fl-balhead" type="button" data-fl-toggle="' + item + '" aria-expanded="' + open + '" aria-controls="flBal-' + item + '">' +
+        '<span class="fl-baltop"><i class="fl-baldot ' + hue + '"></i><span class="fl-balname">' + name + '</span>' +
+          (info && info.date ? '<span class="fl-baldt">' + mdDay(info.date) + '</span>' : '') +
+          '<span class="fl-balact">' + (open ? '접기' : '추이') +
+            '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '</span></span>' +
+        '<span class="fl-balnum"><b class="fl-balval">' + (info ? fmtEokM(info.val) : '—') + '</b>' +
+          (chgTxt ? '<span class="fl-baldiff ' + chgCls + '"><i>전일 대비</i> ' + chgTxt + '</span>' : '') +
+        '</span>' +
+      '</button>';
+    if (open) {
+      var tabs = '<div class="fl-ctabs" role="group" aria-label="' + name + ' 추이 단위">' + FLOW_TABS.map(function (o) {
+        var on = o[0] === tab;
+        return '<button class="fl-ctab' + (on ? ' on' : '') + '" type="button" data-fl-tab="' + o[0] + '" data-fl-item="' + item +
+          '" aria-pressed="' + on + '">' + o[1] + '</button>';
+      }).join('') + '</div>';
+      var ser = flowSeries(item, tab);
+      var cap = flowCapText(tab, ser, flowHist());
+      h += '<div class="fl-balbody" id="flBal-' + item + '">' + tabs + flowChartHtml(item, tab, name) +
+        (cap ? '<p class="fl-cap">' + esc(cap) + '</p>' : '') + '</div>';
+    } else {
+      h += '<div class="fl-balbody" id="flBal-' + item + '" hidden></div>';
+    }
+    h += '</div>';
+    return h;
   }
   function flowsStamp() {
     var F2 = (w.Data && Data.flows) ? Data.flows : null;
@@ -446,28 +630,46 @@
     } else {
       h += '<div class="fl-grid">' + FLOW_ACTS.map(function (o) { return flowCardHtml(o[1], entry[o[0]]); }).join('') + '</div>';
     }
+    h += '<div class="fl-bal" aria-label="투자자예탁금·신용잔고 잔고 추이 (눌러서 펼치기)">' +
+      FLOW_BALS.map(function (o) { return flowBalHtml(o[0], o[1], o[2]); }).join('') + '</div>';
     h += flowsBarHtml();
-    h += '<p class="fl-foot">기관은 금융투자·보험·투신·사모·은행·기타금융·연기금 합계 · 점수 계산 미포함</p></section>';
+    h += '<p class="fl-foot">기관은 금융투자·보험·투신·사모·은행·기타금융·연기금 합계 · 잔고 추이는 금융투자협회 통계(네이버페이 증권 증시자금동향 · 영업일 하루 뒤 공개) · 점수 계산 미포함</p></section>';
     return h;
   }
-  /* 필터 버튼 — 카드 한 장만 다시 그리고 새 카드에 다시 건다(화면 전체를 다시 그리지 않는다). */
+  /* 필터·접기·펼치기·단위 탭 — 카드 한 장만 다시 그리고 새 카드에 다시 건다(화면 전체를 다시 그리지 않는다). */
   function bindFlows(view) {
     var panel = view.querySelector('#mFlows');
     if (!panel) return;
     panel.addEventListener('click', function (e) {
-      var t = e.target && e.target.closest ? e.target.closest('[data-fl-mkt],[data-fl-period]') : null;
+      var t = e.target && e.target.closest ? e.target.closest('[data-fl-mkt],[data-fl-period],[data-fl-toggle],[data-fl-tab]') : null;
       if (!t || !panel.contains(t)) return;
       var m = t.getAttribute('data-fl-mkt'), p = t.getAttribute('data-fl-period');
-      if (m && m !== st.flowsMark) { st.flowsMark = m; S.set('market.flowsMark', m); }
-      if (p && p !== st.flowsPeriod) { st.flowsPeriod = p; S.set('market.flowsPeriod', p); }
+      var tg = t.getAttribute('data-fl-toggle'), tb = t.getAttribute('data-fl-tab');
+      var focusSel = null;
+      if (m && m !== st.flowsMark) { st.flowsMark = m; S.set('market.flowsMark', m); focusSel = '[data-fl-mkt="' + m + '"]'; }
+      if (p && p !== st.flowsPeriod) { st.flowsPeriod = p; S.set('market.flowsPeriod', p); focusSel = '[data-fl-period="' + p + '"]'; }
+      if (tg) {
+        st.flowsOpen[tg] = !st.flowsOpen[tg];
+        S.set('market.flowsOpen.' + tg, st.flowsOpen[tg]);
+        focusSel = '[data-fl-toggle="' + tg + '"]';
+      }
+      if (tb) {
+        var it = t.getAttribute('data-fl-item') || 'deposit';
+        st.flowsTab[it] = flowTabOf(tb);
+        S.set('market.flowsTab.' + it, st.flowsTab[it]);
+        focusSel = '[data-fl-tab="' + st.flowsTab[it] + '"][data-fl-item="' + it + '"]';
+      }
+      if (!focusSel) return;
       var box = document.createElement('div');
       box.innerHTML = flowsPanelHtml();
       var fresh = box.firstElementChild;
       if (!fresh || !panel.parentNode) return;
+      var y = w.pageYOffset || 0;
       panel.parentNode.replaceChild(fresh, panel);
       bindFlows(view);
-      var keep = fresh.querySelector(m ? '[data-fl-mkt="' + m + '"]' : '[data-fl-period="' + p + '"]');
+      var keep = fresh.querySelector(focusSel);
       if (keep) keep.focus({ preventScroll: true });
+      w.scrollTo(0, y);
     });
   }
 

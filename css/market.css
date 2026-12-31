@@ -488,8 +488,9 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 }
 
 /* ================================================================ 국내 수급 (1안: 핵심 통합형, 2026-12-31)
-   증시 탭 홈(#/market) '국내 수급' 카드 — 승인 시안(tmp/sr-investor-flows-mockup/mock.css)의 .fl-* 규칙 그대로.
-   기존 변수만 쓴다: 초록(--green)=매수·순매수(+), 빨강(--red)=매도·순매도(−). */
+   증시 탭 홈(#/market) '국내 수급' 카드 — 승인 시안(tmp/sr-investor-flows-mockup/mock.css)의 .fl-* 규칙에서 출발.
+   색 규칙(2026-12-31 윤창 님): 오르내린 숫자만 초록(--green)·빨강(--red), 나머지 기본 숫자는 모두 흰색(--tx).
+   *.pos/neg/up = + 초록, *.down/neg = − 빨강, 보합(0) = 흰색. */
 /* ---------- 패널 머리 ---------- */
 .panel.fl-panel{padding:15px 14px 13px}
 .fl-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
@@ -521,9 +522,9 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .fl-top .badge{margin-left:auto;font-weight:700;font-size:11px;padding:2px 8px}
 .fl-amt{margin:7px 0 0;font-size:27px;font-weight:800;letter-spacing:-.8px;line-height:1.15;
   font-variant-numeric:tabular-nums;white-space:nowrap}
-.fl-card.pos .fl-amt{color:#8ce8c7}
-.fl-card.neg .fl-amt{color:#f5b3bd}
-.fl-card.flat .fl-amt{color:var(--tx2)}
+.fl-card.pos .fl-amt{color:var(--green)}
+.fl-card.neg .fl-amt{color:var(--red)}
+.fl-card.flat .fl-amt{color:var(--tx)}
 
 /* 매수 vs 매도 비율 바 — 초록=매수, 빨강=매도 (기존 매크로 배지의 ▲호재=초록/▼악재=빨강 톤과 같게) */
 .fl-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--panel2);
@@ -533,8 +534,8 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .fl-rl{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;
   font-size:11.5px;font-variant-numeric:tabular-nums}
 .fl-rl .b,.fl-rl .s{display:inline-flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap}
-.fl-rl .b{color:#8ce8c7}
-.fl-rl .s{color:#f5b3bd}
+/* 매수·매도 비율(%)은 오르내림 숫자가 아니다 — 글자는 흰색, 뜻은 옆의 색 점이 나른다 */
+.fl-rl .b,.fl-rl .s{color:var(--tx)}
 .fl-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex:0 0 auto}
 .fl-dot.b{background:var(--green)}
 .fl-dot.s{background:var(--red)}
@@ -545,7 +546,63 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .fl-bs b{font-family:var(--mono);font-weight:700;color:var(--tx);font-size:11.5px;margin-left:2px;
   font-variant-numeric:tabular-nums}
 
-/* ---------- 예탁금·신용·VKOSPI 요약 바 ---------- */
+/* ---------- 잔고 추이 — 접기·펼치기 두 줄(투자자예탁금 · 신용잔고) + 일·주·월·연간 막대그래프 ---------- */
+.fl-bal{display:flex;flex-direction:column;gap:8px;margin-top:11px}
+.fl-balitem{background:var(--sunken);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fl-balitem.open{border-color:var(--line2)}
+.fl-balhead{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;width:100%;margin:0;padding:10px 12px;
+  border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fl-balhead:hover{background:rgba(255,255,255,.025)}
+.fl-balhead:focus-visible{outline:2px solid var(--blue);outline-offset:-2px;border-radius:12px}
+.fl-baltop{display:flex;align-items:center;gap:6px;min-width:0}
+.fl-baldot{width:12px;height:3px;border-radius:2px;display:inline-block;flex:0 0 auto}
+.fl-baldot.amber{background:var(--amber)}
+.fl-baldot.blue{background:var(--blue)}
+.fl-balname{font-size:14px;font-weight:700;letter-spacing:-.2px;color:var(--tx)}
+.fl-baldt{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.fl-balact{margin-left:auto;display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;color:var(--tx2);flex:0 0 auto}
+.fl-balact svg{width:12px;height:12px;transition:transform .15s}
+.fl-balitem.open .fl-balact svg{transform:rotate(180deg)}
+.fl-balnum{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;min-width:0}
+.fl-balval{font-size:23px;font-weight:800;letter-spacing:-.6px;line-height:1.15;color:var(--tx);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-baldiff{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-baldiff i{font-style:normal;font-weight:600;font-size:10.5px;color:var(--dim);margin-right:2px}
+.fl-baldiff.up{color:var(--green)}
+.fl-baldiff.down{color:var(--red)}
+.fl-baldiff.flat{color:var(--tx)}
+
+.fl-balbody{border-top:1px dashed var(--line);padding:10px 12px 11px}
+.fl-ctabs{display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden;background:var(--bg);margin:0 0 13px}
+.fl-ctab{appearance:none;flex:1 1 0;min-width:0;border:0;background:none;color:var(--tx2);font-family:inherit;
+  font-size:12px;font-weight:700;line-height:1;padding:8px 6px;cursor:pointer;white-space:nowrap;
+  -webkit-tap-highlight-color:transparent}
+.fl-ctab + .fl-ctab{border-left:1px solid var(--line2)}
+.fl-ctab:hover{color:var(--tx)}
+.fl-ctab.on{background:var(--panel2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--blue)}
+.fl-ctab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* 막대그래프 — 왼쪽 Y 눈금(최대·가운데·최소) · 가운데 막대 · 아래 날짜 3개 */
+.fl-chart{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:7px;row-gap:5px;margin:6px 0 0}
+.fl-cy,.fl-plot{position:relative;height:136px}
+.fl-yt{position:absolute;right:0;transform:translateY(-50%);font-size:10.5px;line-height:1;color:var(--tx);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-yt.ghost{position:static;display:block;transform:none;visibility:hidden}
+.fl-plot{grid-column:2}
+.fl-gl{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--line2);opacity:.85}
+.fl-gl.b{border-top-style:solid;border-top-color:var(--line2)}
+.fl-bars{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:flex-end;gap:2px}
+.fl-bars.dense{gap:1px}
+.fl-b{flex:1 1 0;min-width:0;border-radius:2px 2px 0 0;opacity:.6}
+.fl-bars.dense .fl-b{border-radius:1px 1px 0 0}
+.fl-chart.amber .fl-b{background:var(--amber)}
+.fl-chart.blue .fl-b{background:var(--blue)}
+.fl-b.last{opacity:1}
+.fl-cx{grid-column:2;display:flex;justify-content:space-between;gap:6px;font-size:10.5px;line-height:1;
+  color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-cap{margin:9px 0 0;font-size:10.5px;line-height:1.5;color:var(--dim);word-break:keep-all}
+
+/* ---------- 신용비율 · VKOSPI 요약 바 ---------- */
 .fl-macro{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;margin-top:11px;
   padding:8px 11px;background:var(--sunken);border:1px solid var(--line);border-radius:10px;
   font-size:12px;color:var(--tx2)}
@@ -553,18 +610,14 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .fl-ml{color:var(--dim);font-size:11.5px}
 .fl-ml i{font-style:normal;font-size:10px;color:var(--dim2);margin-left:2px}
 .fl-mv{font-weight:700;color:var(--tx);font-variant-numeric:tabular-nums;font-size:13px}
-.fl-macro .badge{font-size:10.5px;padding:1px 6px}
-.fl-vkb{font-size:11.5px!important;padding:3px 9px!important;font-weight:700;gap:5px}
-.fl-vkb b{font-family:var(--mono);font-weight:800}
-.fl-vkd{color:#f5b3bd;font-weight:700}
-.fl-vkw{font-size:10px;color:var(--dim2)}
+.fl-chg{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fl-chg.up{color:var(--green)}
+.fl-chg.down{color:var(--red)}
+.fl-chg.flat{color:var(--tx)}
 
 .fl-foot{margin:10px 0 0;font-size:11.5px;color:var(--dim);line-height:1.55;word-break:keep-all}
 
-/* 폰에서는 요약 바를 2칸 격자로 — 예탁금·신용잔고는 한 줄 전체, 신용비율·VKOSPI 는 나란히 */
 @media (max-width:680px){
-  .fl-macro{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center}
-  .fl-macro .fl-mi:nth-child(1),.fl-macro .fl-mi:nth-child(2){grid-column:1/-1}
   .fl-vk{margin-left:0}
 }
 
@@ -584,4 +637,12 @@ table.mkt.lst .heart svg{width:18px;height:18px}
   .fl-bs b{font-size:12px}
   .fl-vk{margin-left:auto}
   .fl-foot{font-size:12px}
+  .fl-balval{font-size:26px}
+  .fl-balname{font-size:15px}
+  .fl-cy,.fl-plot{height:158px}
+  .fl-chart{max-width:820px}
+  .fl-ctabs{max-width:420px}
+  .fl-ctab{font-size:12.5px;padding:8px 10px}
+  .fl-yt,.fl-cx{font-size:11px}
+  .fl-cap{font-size:11px}
 }
