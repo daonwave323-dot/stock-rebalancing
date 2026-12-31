@@ -146,9 +146,9 @@ def run(outdir):
                 rep[label + "_click_off"] = pg.evaluate("document.querySelectorAll('#rebHeatBox .rh-t.on').length")
 
             # 시안 — 히트맵 블록만, 그리고 그 조상 패널 전체(막대·도넛·히트맵)
-            rep[label + "_panel_box"] = clip_shot(pg, "#rebHeat", os.path.join(outdir, "heat-block-" + label + ".png"), pad=12)
+            rep[label + "_panel_box"] = clip_shot(pg, "#cmCard", os.path.join(outdir, "heat-block-" + label + ".png"), pad=12)
             pg.evaluate("window.scrollTo(0,0)")
-            r = pg.evaluate("""() => { const p = document.querySelector('#rebHeat').closest('.panel'); const b = p.getBoundingClientRect();
+            r = pg.evaluate("""() => { const p = document.querySelector('#cmCard').closest('.panel'); const b = p.getBoundingClientRect();
                 return {x:b.left+scrollX, y:b.top+scrollY, w:b.width, h:b.height}; }""")
             pg.screenshot(path=os.path.join(outdir, "final-heat-" + label + ".png"), full_page=True,
                           clip={"x": max(0, r["x"] - 8), "y": max(0, r["y"] - 8), "width": r["w"] + 16, "height": r["h"] + 16})
@@ -185,7 +185,7 @@ def run(outdir):
         pg.click('[data-rebmkt="kr"]')
         pg.wait_for_timeout(1200)
         rep["kr_heat"] = heat_state(pg)
-        clip_shot(pg, "#rebHeat", os.path.join(outdir, "heat-block-kr.png"), pad=12)
+        clip_shot(pg, "#cmCard", os.path.join(outdir, "heat-block-kr.png"), pad=12)
         rep["kr_errors"] = generic_errors(e3)[:]
         ctx.close()
         b.close()

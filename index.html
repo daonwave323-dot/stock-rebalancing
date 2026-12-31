@@ -18,10 +18,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="스톡 리밸런싱">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0d14'/%3E%3Cpath d='M13 40 26 27l8 8 5-5' stroke='%232f6bff' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M39 30 51 18M42 18h9v9' stroke='%23ff2d46' stroke-width='5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=202612082345">
+<link rel="stylesheet" href="css/style.css?v=202612311200">
 <link rel="stylesheet" href="css/market.css?v=202612080520">
 <link rel="stylesheet" href="css/gauge.css?v=202612271340">
-<link rel="stylesheet" href="css/rebalance.css?v=202612271845">
+<link rel="stylesheet" href="css/rebalance.css?v=202612311200">
 <link rel="stylesheet" href="css/auth.css?v=202612080520">
 <link rel="stylesheet" href="css/chart-fullscreen.css?v=202612080520">
 <!-- 홈 ① 전광판 · 실전 탭(② 내 종목 → ③ 오늘 판단) 모양 -->
@@ -84,11 +84,12 @@
 <!-- 시세 직접 조회 — 브라우저가 TradingView 공개 시세에서 값을 받아 3분마다 화면을 갱신한다.
      data/live.json 은 폴백으로 그대로 둔다(live.js 뒤에 실려야 한다). -->
 <script src="js/live-direct.js?v=202612281155"></script>
-<script src="js/views.js?v=202612271845"></script>
-<!-- 홈 맨 위 ① 전광판(Views.home 앞뒤로 채움) · 실전 탭(Views.board) · 증시 브리핑(Views.briefs).
+<script src="js/views.js?v=202612311200"></script>
+<!-- 홈 맨 위 ① 전광판(Views.home 앞뒤로 채움) · 실전 탭(Views.board) · 홈 한 줄 브리핑.
+     (증시 탭의 '시장 브리핑' 섹션은 2026-12-31 윤창 님 지시로 제거 — 자료 파일과 이 스크립트는 그대로)
      views.js 뒤에 실려야 한다. -->
 <script src="js/home-v2.js?v=202612091100"></script>
-<script src="js/views-market.js?v=202612271340"></script>
+<script src="js/views-market.js?v=202612311200"></script>
 <script src="js/views-calendar.js?v=202612080520"></script>
 <script src="js/views-tools.js?v=202612080520"></script>
 <script src="js/gauge.js?v=202612271340"></script>

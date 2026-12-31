@@ -81,7 +81,7 @@ b,strong{font-weight:700}
 @media (max-width:360px){
   .tabbar .nav a{font-size:11px;padding:6px 1px 5px;letter-spacing:-.4px}
   .tabbar .nav a .tb-ic,.tabbar .nav a .tb-ic svg{width:20px;height:20px}
-}}
+}
 
 /* layout */
 .view{max-width:1180px;margin:0 auto;padding:22px 18px 40px;min-height:60vh}

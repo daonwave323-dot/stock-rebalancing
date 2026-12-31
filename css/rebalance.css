@@ -367,3 +367,91 @@ table.jtbl{min-width:1080px;table-layout:auto}
   .rh-t .rh-n{font-size:11.5px}
   .rh-t .rh-c{font-size:11px}
 }
+
+/* ── 나만의 맵 (2026-12-31 시안 1안) — 보유 히트맵 카드의 두 번째 탭.
+   기존 변수·버튼·알약 규칙만 쓴다. ─────────────────────────────── */
+.cm-card{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px}
+.cm-card .reb-heat{margin-top:8px;border-top:0;padding-top:0}
+.cm-ownpane[hidden],.cm-pane[hidden],.cm-mapbox[hidden],.cm-tablewrap[hidden]{display:none}
+.cm-head{display:flex;flex-direction:column;gap:8px}
+.cm-tabs{display:flex;gap:6px}
+.cm-tabs .tab{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;line-height:1.2}
+.cm-utils{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cm-utils .cm-png{margin-left:auto}
+.cm-utils .btn.sm{padding:6px 10px;font-size:12px;border-radius:8px}
+.cm-seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--sunken)}
+.cm-seg .seg{min-height:0;border:0;border-radius:0;padding:6px 9px;font-size:11.5px;font-weight:600;background:none;color:var(--tx2);box-shadow:none;cursor:pointer}
+.cm-seg .seg + .seg{border-left:1px solid var(--line2)}
+.cm-seg .seg.on{background:var(--panel2);color:var(--tx);box-shadow:inset 0 0 0 1px var(--blue);border-color:var(--blue)}
+.cm-basis{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px;margin-top:8px}
+.cm-lbl{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:-.1px}
+.cm-grp{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cm-grp + .cm-grp{margin-left:2px}
+.cm-mapbox{position:relative;width:100%;height:300px;margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunken)}
+.cm-mapbox .rh-empty{display:flex;align-items:center;justify-content:center;height:100%;padding:0 16px;color:var(--dim);font-size:12.5px;text-align:center;line-height:1.6;word-break:keep-all}
+.rh-t.rh-lg .rh-n{font-size:17px}
+.rh-t.rh-lg .rh-c{font-size:15px}
+.rh-t.rh-lg .rh-w{font-size:11.5px;margin-top:1px}
+.rh-t.no-chg{background:var(--panel2)}
+.cm-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:9px;font-size:11.5px;color:var(--tx2)}
+.cm-lger{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cm-bar{display:inline-block;width:104px;height:10px;border-radius:3px;border:1px solid rgba(0,0,0,.35)}
+.cm-end{font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.cm-cnt{margin-left:auto;white-space:nowrap;font-size:11.5px;color:var(--tx2)}
+.cm-cnt .up{color:var(--green);font-weight:700}
+.cm-cnt .dn{color:var(--red);font-weight:700}
+.cm-stamp{font-size:11px;color:var(--dim);text-align:right;margin-top:2px;font-variant-numeric:tabular-nums;min-height:1px}
+.cm-foot{margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;word-break:keep-all}
+/* 표 보기 */
+.cm-tablewrap .rh-empty{display:block;padding:16px 12px;color:var(--dim);font-size:12.5px;text-align:center;line-height:1.6;word-break:keep-all}
+.cm-tblwrap{margin-top:8px;border:1px solid var(--line);border-radius:10px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.cm-tbl{min-width:0;width:100%;table-layout:fixed}
+.cm-tbl th,.cm-tbl td{padding:8px 6px;font-size:12px;vertical-align:middle;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-tbl th:first-child,.cm-tbl td:first-child{text-align:left;padding-left:10px}
+.cm-tbl th{font-size:11px;letter-spacing:-.1px}
+.cm-tbl td:last-child,.cm-tbl th:last-child{padding-right:10px}
+.cm-nl{display:flex;align-items:center;gap:5px;min-width:0}
+.cm-nm{font-weight:700;font-size:12.5px;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-code2{display:block;font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:1px;padding-left:0;overflow:hidden;text-overflow:ellipsis}
+.cm-tbl .pos{color:var(--green)}
+.cm-tbl .neg{color:var(--red)}
+.cm-tbl .flat{color:var(--dim)}
+.cm-tr-cash td{background:var(--sunken)}
+.cm-mk{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:24px;height:16px;padding:0 4px;border-radius:4px;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.02em;line-height:1}
+.cm-mk.us{color:#b9d3f5;background:#1f3350;border:1px solid #3c5c86}
+.cm-mk.kr{color:var(--tx2);background:#2a3140;border:1px solid var(--line2)}
+.cm-mk.ghost{visibility:hidden}
+/* 종목 편집 모달 (기존 .reb-ov/.reb-sheet 바텀시트 안) */
+.cm-search{position:relative;margin:0 0 9px}
+.cm-search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--dim)}
+.cm-search input{width:100%;padding:9px 10px 9px 32px;background:#1b2130;border:1px solid var(--line2);border-radius:10px;color:var(--tx);font:inherit;font-size:13px}
+.cm-search input::placeholder{color:var(--dim)}
+.cm-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:9px}
+.cm-acts .badge{font-weight:700;padding:4px 9px;font-size:11.5px}
+.cm-acts .btn.sm{padding:5px 9px;font-size:11.5px;border-radius:8px}
+.cm-acts .cm-clr{margin-left:auto}
+.cm-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunken)}
+.cm-row{display:flex;align-items:center;gap:7px;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px;background:var(--panel);cursor:pointer}
+.cm-row:last-child{border-bottom:0}
+.cm-row.off{background:var(--sunken)}
+.cm-row:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.cm-ck{width:18px;height:18px;flex:0 0 18px;border-radius:5px;border:1px solid var(--line2);background:#1b2130;display:grid;place-items:center;color:transparent;font-size:11px;font-weight:700;line-height:1}
+.cm-row.on .cm-ck{background:var(--blue);border-color:var(--blue);color:#101723}
+.cm-row .cm-nm{font-size:13px}
+.cm-row.off .cm-nm{color:var(--tx2);font-weight:600}
+.cm-row .cm-code{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--dim);white-space:nowrap}
+.cm-own{flex:0 0 auto;min-width:30px;text-align:center;font-size:10px;font-weight:600;padding:1px 6px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);background:var(--sunken)}
+.cm-own.held{color:#8ce8c7;border-color:#2d5b4b;background:#153329}
+.cm-empty{list-style:none;padding:16px 10px;text-align:center;color:var(--dim);font-size:12.5px}
+.cm-savebar{display:flex;align-items:center;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.cm-savebar .note{margin:0;flex:1 1 auto;font-size:11px;line-height:1.45}
+.cm-savebar .btn{flex:0 0 auto}
+@media (min-width:681px){
+  .cm-head{flex-direction:row;align-items:center;gap:10px}
+  .cm-tabs{flex:0 0 auto}
+  .cm-tabs .tab{flex:0 0 auto;padding:8px 16px}
+  .cm-utils{margin-left:auto;flex-wrap:nowrap}
+  .cm-basis{margin-top:10px}
+  .cm-mapbox{height:420px}
+  .cm-bar{width:160px}
+}
