@@ -640,12 +640,10 @@
     var h = '<div class="hero"><div class="crumb"><a href="#/">홈</a> / <a href="#/tools">도구</a> / 설정·백업</div>' +
       '<h1>설정·백업</h1><p>원본 앱 청소부(SettingsScreen.kt·core/Backup.kt)의 웹 판입니다. 이 브라우저에 저장된 자료를 한 파일(JSON)로 내보내고 되돌립니다.</p></div>';
 
-    var look = S.get('look', null) || { numColors: 'kr', contrast: 'normal', font: 'normal' };
+    var look = S.get('look', null) || { contrast: 'normal', font: 'normal' };
     h += '<section class="panel"><div class="card-h"><h2>화면 설정</h2><span class="right"><span class="src">원본 SettingsScreen 의 화면 항목</span></span></div>';
-    h += '<div class="form-row"><label>숫자 색</label><select id="lookNum">' +
-      '<option value="kr"' + (look.numColors === 'kr' ? ' selected' : '') + '>국내식 — 상승 빨강 · 하락 파랑</option>' +
-      '<option value="us"' + (look.numColors === 'us' ? ' selected' : '') + '>미국식 — 상승 초록 · 하락 빨강</option>' +
-      '</select><span class="src">국내 화면은 늘 국내식, 이 설정은 미국 화면에 적용됩니다. 가격 숫자는 늘 연두색입니다.</span></div>';
+    /* '숫자 색(국내식/미국식)' 선택은 2027-01-01 윤창 님 지시로 없앴다 — 등락 색은 앱 전체가 한 규칙
+       (상승 초록·하락 빨강·보합 흰색, 가격·금액 흰색). 저장된 look.numColors 값은 무시한다. */
     h += '<div class="form-row"><label>대비</label><select id="lookContrast">' +
       '<option value="normal"' + (look.contrast === 'normal' ? ' selected' : '') + '>보통</option>' +
       '<option value="high"' + (look.contrast === 'high' ? ' selected' : '') + '>높음</option></select></div>';
@@ -676,7 +674,6 @@
 
     view.querySelector('[data-look-save]').addEventListener('click', function () {
       var v2 = {
-        numColors: view.querySelector('#lookNum').value,
         contrast: view.querySelector('#lookContrast').value,
         font: view.querySelector('#lookFont').value
       };
@@ -740,7 +737,6 @@
       var r = document.documentElement;
       r.setAttribute('data-mkt-contrast', v.contrast || 'normal');
       r.setAttribute('data-mkt-font', v.font || 'normal');
-      r.setAttribute('data-mkt-num', v.numColors || 'kr');
     } catch (e) { /* 무시 */ }
   }
   var savedLook = S.get('look', null);

@@ -1,15 +1,9 @@
 /* 증시·일정·도구매뉴 새 화면 전용 스타일 (2026-11-27).
    다른 작업이 `css/style.css` 색 변수를 소유하므로 여기서는 **덧붙이기만** 한다.
-   가격 숫자 색은 원본 앱 Theme.kt 의 초록(dark #3DD68C)을 기준으로 한다.
-   대비: #3DD68C ↔ 배경 #1a1f2b = 8.8:1, 패널 #252c3a = 7.5:1 (작은 글씨 기준 4.5:1 이상). */
+   등락 색(2027-01-01 윤창 님): 시장 구분 없이 상승=초록(--green)·하락=빨강(--red)·보합=흰색(--tx).
+   가격·금액 숫자는 모두 흰색(--tx)이다. */
 
 :root{
-  --price:#3DD68C;          /* 티커 가격 숫자 — 원본 Theme.good(dark) */
-  --price-dim:#2fae73;      /* 흐린 자리의 가격 */
-  --up-kr:#e2808f;          /* 국내식 상승(빨강) — 원본 NumTone.domestic */
-  --dn-kr:#6a9ae0;          /* 국내식 하락(파랑) */
-  --up-us:#3DD68C;          /* 미국식 상승(초록) */
-  --dn-us:#e2808f;          /* 미국식 하락(빨강) */
   --mkt-line:var(--line);
   --mkt-soft:#20262f;
 }
@@ -26,12 +20,13 @@
 .mkt-tabs.mini .tab{flex:0 0 auto;padding:6px 10px;font-size:12px;border-radius:999px}
 .mkt-tabs .gap{flex:0 0 100%;height:0}
 
-.px{color:var(--price);font-variant-numeric:tabular-nums;font-weight:700}
+.px{color:var(--tx);font-variant-numeric:tabular-nums;font-weight:700}
 .px.sm{font-size:12.5px}
-.px.dim{color:var(--price-dim);font-weight:600}
-.up{font-variant-numeric:tabular-nums}
-.up.kr{color:var(--up-kr)} .dn.kr{color:var(--dn-kr)} .flat{color:var(--dim)}
-.up.us{color:var(--up-us)} .dn.us{color:var(--dn-us)}
+.px.dim{color:var(--tx2);font-weight:600}
+/* 등락 색은 한 규칙 — 상승 초록, 하락 빨강, 보합 흰색 (국장·미장 같음) */
+.up{color:var(--green);font-variant-numeric:tabular-nums}
+.dn{color:var(--red);font-variant-numeric:tabular-nums}
+.flat{color:var(--tx)}
 .vol{color:var(--tx2);font-variant-numeric:tabular-nums}
 
 .card-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 10px}
@@ -178,8 +173,8 @@ table.mkt.fixed th.act,table.mkt.fixed td.act{width:96px}
 .kv div{border:1px solid var(--line);border-radius:9px;padding:7px 9px;background:var(--mkt-soft)}
 .kv b{display:block;font-size:10.5px;color:var(--dim);font-weight:600}
 .kv span{font-size:13px;font-variant-numeric:tabular-nums}
-.range52{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--dn-us),var(--line2),var(--up-us));margin:10px 0 4px}
-.range52 i{position:absolute;top:-3px;width:2px;height:12px;background:var(--price)}
+.range52{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--red),var(--line2),var(--green));margin:10px 0 4px}
+.range52 i{position:absolute;top:-3px;width:2px;height:12px;background:var(--tx)}
 
 /* 일정 */
 .cal-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -235,9 +230,8 @@ html[data-mkt-contrast="high"] .mkt-wrap{--tx:#ffffff;--tx2:#dfe6ef;--dim:#c3ccd
 html[data-mkt-contrast="high"] .mkt-wrap .src{color:#c3ccda}
 .idx-cell .n .src{display:block;margin-top:1px}
 
-/* 모든 화면 위의 '5분 자동 갱신' 띠 — 티커 가격 숫자만 연두색(원본 Theme.good dark #3DD68C).
-   등락률·화살표 색은 그 띠의 규칙(상승 초록/하락 빨강)을 그대로 둔다. */
-.lv-chip > span{color:var(--price);font-weight:700}
+/* 모든 화면 위의 '5분 자동 갱신' 띠 — 티커 가격 숫자는 흰색, 등락률은 상승 초록/하락 빨강/보합 흰색. */
+.lv-chip > span{color:var(--tx);font-weight:700}
 
 /* ================================================================ 목록 한 줄의 이름 표기 (2026-11-28)
    무아 님 요구: "삼성전자가 왜 숫자 밑에 조그맣게 있어? 1 옆에 있어야지. 글자도 크게."
@@ -401,7 +395,7 @@ table.mkt.lst .heart svg{width:18px;height:18px}
   border-radius:4px;padding:1px 4px;line-height:1.25}
 .idx-cell .sess{flex:0 0 auto;font-size:9.5px;color:var(--amber);border:1px solid var(--amber);
   border-radius:999px;padding:1px 5px;line-height:1.25;white-space:nowrap}
-.idx-cell .p{font-size:16px;font-weight:700;color:var(--price);margin-top:4px;
+.idx-cell .p{font-size:16px;font-weight:700;color:var(--tx);margin-top:4px;
   font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.2px}
 .idx-cell .c{font-size:12px;margin-top:1px;white-space:nowrap}
 .idx-cell .spark{display:block;width:100%;height:38px;margin-top:6px}
@@ -420,7 +414,7 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .idx-back{display:inline-flex;align-items:center;gap:3px;background:none;border:0;color:var(--tx);
   font:800 15px/1 inherit;letter-spacing:-.2px;padding:6px 2px;cursor:pointer}
 .idx-back svg{width:18px;height:18px;display:block}
-.idx-back:hover{color:var(--price)}
+.idx-back:hover{color:var(--tx2)}
 .idx-exp-head .idx-seg{margin-left:auto}
 .idx-sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--tx2);margin:8px 2px 1px}
 .idx-sum .is-avg{margin-left:auto}
@@ -441,7 +435,7 @@ table.mkt.lst .heart svg{width:18px;height:18px}
 .idx-row .ir-mid .bdg{font-size:9.5px;font-weight:700;color:var(--tx2);border:1px solid var(--line2);
   border-radius:4px;padding:1px 4px;line-height:1.25}
 .idx-row .ir-val{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto;min-width:98px}
-.idx-row .ir-val .p{color:var(--price);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.idx-row .ir-val .p{color:var(--tx);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .idx-row .ir-val .c{font-size:12px;white-space:nowrap}
 .idx-row .ir-val .sess{font-size:9.5px;color:var(--amber)}
 

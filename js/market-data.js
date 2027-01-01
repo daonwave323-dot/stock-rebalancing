@@ -495,16 +495,12 @@
     return (d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   };
 
-  /* 등락 색 — 국내식(상승 빨강·하락 파랑) / 미국식(상승 초록·하락 빨강).
-     가격 숫자(.px)는 늘 연두색이고, 등락에만 이 색을 쓴다. */
-  M.tone = function (v, market) {
+  /* 등락 색 — 2027-01-01 윤창 님 통일 규칙: 시장(국장·미장)과 상관없이
+     상승=초록(.up --green), 하락=빨강(.dn --red), 보합·값 없음=흰색(.flat --tx).
+     '숫자 색(국내식/미국식)' 설정은 없앴다 — 저장된 옛 값(numColors)은 무시한다. */
+  M.tone = function (v) {
     if (v == null || isNaN(v) || Number(v) === 0) return 'flat';
-    var up = Number(v) > 0;
-    if (market === 'kr') return up ? 'up kr' : 'dn kr';
-    // 원본 SettingsScreen 의 '숫자 색' 설정 — 미국 화면에만 적용(국내는 늘 국내식).
-    var pref = (w.S ? S.get('look', null) : null) || {};
-    if (pref.numColors === 'kr') return up ? 'up kr' : 'dn kr';
-    return up ? 'up us' : 'dn us';
+    return Number(v) > 0 ? 'up' : 'dn';
   };
 
   /* ------------------------------------------------------------ 정렬·집계 */

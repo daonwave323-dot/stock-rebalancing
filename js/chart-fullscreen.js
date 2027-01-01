@@ -1183,7 +1183,7 @@
     try { fam = getComputedStyle(svg).fontFamily; } catch (e) {}
     if (fam) clone.style.fontFamily = fam;
     var props = ['--bg', '--bg2', '--panel', '--panel2', '--sunken', '--line', '--line2', '--tx', '--tx2', '--dim', '--dim2',
-      '--blue', '--green', '--amber', '--purple', '--red', '--price'];
+      '--blue', '--green', '--amber', '--purple', '--red'];
     var map = {};
     var cs = getComputedStyle(document.documentElement);
     props.forEach(function (p) { map[p] = cs.getPropertyValue(p).trim(); });

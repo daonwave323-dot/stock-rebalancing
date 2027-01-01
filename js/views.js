@@ -1281,7 +1281,7 @@
   }
 
   /* ------------------------------------------------ 홈: 내 종목 시세 }/>
-  /* 보유 + 관심 종목 가격을 고른 기준으로 보여 준다. 색은 앱 규칙(국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강). */
+  /* 보유 + 관심 종목 가격을 고른 기준으로 보여 준다. 색은 앱 규칙(2027-01-01 통일) — 가격은 흰색, 등락은 상승 초록·하락 빨강·보합 흰색. */
   function priceStrip(basis, t) {
     /* 장중 정규장 기준도 지금 체결가로 보여 준다(매수 지표·위 카드와 같은 규칙) */
     var regNow = !!(w.Basis && Basis.marketClock && Basis.marketClock().session === 'regular');
@@ -1350,7 +1350,7 @@
       }
       var color = 'var(--tx2)';
       if (chg !== null && chg !== undefined) {
-        color = chg > 0 ? (kr ? 'var(--red)' : 'var(--green)') : chg < 0 ? (kr ? 'var(--blue)' : 'var(--red)') : 'var(--tx2)';
+        color = chg > 0 ? 'var(--green)' : chg < 0 ? 'var(--red)' : 'var(--tx)';
       }
       var pxTxt = px === null || px === undefined ? '—'
         : (kr ? Math.round(px).toLocaleString('ko-KR') + '원'
@@ -1360,7 +1360,7 @@
           (watch.indexOf(sym) >= 0 || watch.indexOf(sym + '.KS') >= 0
             ? ' <button class="linkbtn del" type="button" data-unwatch="' + esc(sym) + '" aria-label="관심 종목에서 지우기">×</button>' : '') +
           (name ? '<div class="dim small" style="font-weight:400">' + esc(name) + '</div>' : '') + '</td>' +
-        '<td class="mono" style="color:' + (px ? 'var(--green)' : 'var(--dim)') + '">' + pxTxt + '</td>' +
+        '<td class="mono" style="color:' + (px ? 'var(--tx)' : 'var(--dim)') + '">' + pxTxt + '</td>' +
         '<td class="mono" style="color:' + color + '">' + (chg === null || chg === undefined ? '—' : F.signed(chg, 2) + '%') + '</td>' +
         '<td class="dim small">' + esc(tag) + '</td></tr>';
     }).join('');
@@ -1370,7 +1370,7 @@
         (basis === 'live' ? '프리마켓(최근 체결) 기준' : '정규장 종가 기준') + ' · 5분 갱신</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>종목</th><th>가격</th><th>등락</th><th>기준</th></tr></thead><tbody>' +
         rows + '</tbody></table></div>' +
-      '<p class="note">가격은 연두색으로 표시합니다. 등락 색은 앱 규칙입니다 — 국내는 상승 빨강·하락 파랑, 미국은 상승 초록·하락 빨강. ' +
+      '<p class="note">가격은 흰색, 등락은 오르면 초록·내리면 빨강으로 표시합니다(국장·미장 같음). ' +
         '값이 없는 종목은 ‘—’로 두고 지어내지 않습니다.</p>' +
       '<form id="watchForm" class="row" style="margin-top:8px">' +
         '<input id="watchSym" placeholder="관심 티커 추가 (예: NVDA, 005930)" aria-label="관심 티커" ' +

@@ -14,7 +14,7 @@
 
   /* 이동평균선 색 — 기간으로 정한다(봉 단위가 바뀌어도 같은 기간 선은 같은 색).
      기본 ON 인 20·200 이 가장 잘 읽혀야 하므로 20 은 금색, 200 은 하늘색을 준다.
-     가격선(연두 #3DD68C)·상승/하락 색과 겹치지 않는 색만 썼다. */
+     가격선(흰색 --tx)·상승(초록 --green)/하락(빨강 --red) 색과 겹치지 않는 색만 썼다. */
   var MA_COLORS_BY_PERIOD = { 3: '#6fcf97', 5: '#6fcf97', 20: '#dcb05f', 60: '#a294e0', 120: '#d7dce6', 200: '#8FBEDC' };
   var MA_COLORS = ['#dcb05f', '#8FBEDC', '#a294e0', '#6fcf97', '#d7dce6'];   // 예비(기간표에 없는 값)
   function maColor(period) {
@@ -150,12 +150,12 @@
       ctx.fillText(fmtVal(val, opts), padL + gw + 5, yy + 3);
     }
 
-    // 캔들 — 상승/하락 색은 시장 규칙(국내 상승 빨강·하락 파랑 / 미국 상승 초록·하락 빨강)
-    var upC = opts.market === 'kr' ? '#e2808f' : '#3DD68C';
-    var dnC = opts.market === 'kr' ? '#6a9ae0' : '#e2808f';
+    // 캔들 — 상승=초록(--green)·하락=빨강(--red). 2027-01-01 통일 규칙으로 시장 구분 없음.
+    var upC = '#43b795';
+    var dnC = '#e2808f';
     if (opts.line) {
       /* 선 차트 — 전체화면 '차트 형태' 전환에서만. 종가만 이어 그린다. */
-      ctx.strokeStyle = css('--price', '#3DD68C');
+      ctx.strokeStyle = css('--tx', '#e8ecf4');
       ctx.lineWidth = 1.9 * fsK;
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -168,9 +168,10 @@
       for (var i = 0; i < n; i++) {
         var b = bars[i];
         var x = padL + step * i + step / 2;
-        var up = b[4] >= b[1];
-        ctx.strokeStyle = up ? upC : dnC;
-        ctx.fillStyle = up ? upC : dnC;
+        // 상승(종가>시가)=초록, 하락=빨강, 보합(시가=종가)=흰색 — 시장 구분 없음.
+        var col = b[4] > b[1] ? upC : (b[4] < b[1] ? dnC : css('--tx', '#e8ecf4'));
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(x, y(b[2]));
@@ -206,12 +207,12 @@
     // 마지막 종가 선 + 값
     var lastB = bars[n - 1];
     var lastY = y(lastB[4]);
-    ctx.strokeStyle = css('--price', '#3DD68C');
+    ctx.strokeStyle = css('--tx', '#e8ecf4');
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(padL, lastY); ctx.lineTo(padL + gw, lastY); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = css('--price', '#3DD68C');
+    ctx.fillStyle = css('--tx', '#e8ecf4');
     ctx.font = '700 ' + (10 * fsK).toFixed(1) + 'px ui-monospace,Menlo,monospace';
     ctx.textAlign = 'left';
     var lastTxt = fmtVal(lastB[4], opts);
@@ -221,7 +222,7 @@
     ctx.fillStyle = css('--bg', '#1a1f2b');
     ctx.fillRect(padL + gw + 3, lastY - 7, tWid + 4, 14);
     ctx.restore();
-    ctx.fillStyle = css('--price', '#3DD68C');
+    ctx.fillStyle = css('--tx', '#e8ecf4');
     ctx.fillText(lastTxt, padL + gw + 5, lastY + 3);
 
     // x축 날짜 (앞·중간·끝)

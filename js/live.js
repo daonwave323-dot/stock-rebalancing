@@ -184,7 +184,7 @@
     if (!s) return '';
     var shown = s.sessionPrice !== null && s.sessionPrice !== undefined ? s.sessionPrice : s.last;
     var chg = s.session !== 'regular' && s.session !== 'closed' ? s.sessionChangePct : s.changePct;
-    var cls = chg === null || chg === undefined ? 'dim' : (chg >= 0 ? 'up' : 'down');
+    var cls = (chg === null || chg === undefined) ? 'dim' : (Number(chg) > 0 ? 'up' : (Number(chg) < 0 ? 'down' : 'flat'));
     return '<span class="lv-chip" data-sym="' + esc(sym) + '" title="' + esc(
       (s.name || sym) + ' · ' + sessKo(s.session) + (s.sessionTimeEt ? ' ' + s.sessionTimeEt : '') +
       (s.marketCapText ? ' · 시총 ' + s.marketCapText : '')
@@ -372,7 +372,7 @@
             var chg = s.session !== 'regular' && s.session !== 'closed' ? s.sessionChangePct : s.changePct;
             return '<tr><td><b>' + esc(sym) + '</b><div class="lv-nm">' + esc(s.name || '') + '</div></td>' +
               '<td>' + esc(money(shown, s.currency)) + '</td>' +
-              '<td class="' + (chg >= 0 ? 'up' : 'down') + '">' + esc(pct(chg)) + '</td>' +
+              '<td class="' + ((chg === null || chg === undefined) ? 'flat' : (Number(chg) > 0 ? 'up' : (Number(chg) < 0 ? 'down' : 'flat'))) + '">' + esc(pct(chg)) + '</td>' +
               '<td>' + esc(sessKo(s.session)) + '</td>' +
               '<td>' + esc(s.marketCapText || '—') + '</td></tr>';
           }
@@ -505,7 +505,8 @@
     '@media (max-width:1080px){#liveStrip .lv-chip em{display:none}}',
     '#liveStrip .lv-chip b{color:var(--tx,#e8ecf4)}',
     '#liveStrip .lv-chip em{font-style:normal;color:var(--dim,#9aa5b6);font-size:11px}',
-    '#liveStrip .up{color:#e05a5a}#liveStrip .down{color:#3f8fd6}',
+    /* 등락 색 — 2027-01-01 통일 규칙: 상승 초록(--green)·하락 빨강(--red)·보합 흰색(--tx) */
+    '#liveStrip .up{color:var(--green,#43b795)}#liveStrip .down{color:var(--red,#e2808f)}#liveStrip .flat{color:var(--tx,#e8ecf4)}',
     '#liveStrip .lv-note{max-width:1180px;margin:2px auto 0;color:var(--dim,#9aa5b6);font-size:11px}',
     '#liveStrip .lv-more{margin-left:auto;background:none;border:1px solid var(--line2,#38404f);color:inherit;',
     'border-radius:7px;padding:2px 9px;font:inherit;cursor:pointer}',
@@ -515,7 +516,7 @@
     '#lvPanel table{width:100%;border-collapse:collapse;font-size:12.5px}',
     '#lvPanel td, #lvPanel th{padding:6px 4px;border-bottom:1px solid var(--line,#2a3140);text-align:left}',
     '#lvPanel .lv-nm{color:var(--dim,#9aa5b6);font-size:11px}',
-    '#lvPanel .up{color:#e05a5a}#lvPanel .down{color:#3f8fd6}',
+    '#lvPanel .up{color:var(--green,#43b795)}#lvPanel .down{color:var(--red,#e2808f)}#lvPanel .flat{color:var(--tx,#e8ecf4)}',
     '#lvPanel .lv-warn{color:#c9a227}',
     '#lvPanel .lv-p-head{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}',
     '#lvPanel .lv-p-head span{color:var(--dim,#9aa5b6);font-size:11.5px}',
