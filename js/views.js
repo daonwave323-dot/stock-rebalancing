@@ -3618,7 +3618,7 @@
       if (p.cash) return p.adjust > 0.5 ? 'reb-buy' : (p.adjust < -0.5 ? 'reb-sell' : 'dim');
       if (p.action === 'buy') return 'reb-buy';
       if (p.action === 'sell') return 'reb-sell';
-      return 'dim';
+      return '';   /* 보합·조정 없음 — 기본 금액 색(흰색 --tx) 그대로 */
     }
     function doText(p) {
       if (p.cash) {
