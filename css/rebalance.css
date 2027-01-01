@@ -35,7 +35,8 @@
 .fx-in{display:inline-flex;align-items:center;gap:4px}
 .fx-in input{width:96px;background:#1b2130;border:1px solid var(--line2);border-radius:8px;color:var(--tx);padding:6px 8px;font:inherit;font-size:13px;text-align:right}
 .reb-sum{margin-top:8px}
-.reb-banner{margin-top:10px;border:1px solid #66333f;background:#3a1e26;color:#f5b3bd;border-radius:10px;padding:7px 10px;font-size:12.5px}
+/* 2027-01-01 색 통일(윤창 님) — 매수·증가=초록(--green) · 매도·감소=빨강(--red) · 기본 숫자·금액=흰색(--tx) */
+.reb-banner{margin-top:10px;border:1px solid #66333f;background:#3a1e26;color:var(--red);border-radius:10px;padding:7px 10px;font-size:12.5px}
 
 /* 목표와 가장 벌어진 종목 한 줄 (2026-12-07) — 탭 아래, 요약 카드 위 */
 .reb-drift{margin-top:10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sunken);font-size:12.5px;color:var(--tx2);line-height:1.6;word-break:keep-all}
@@ -43,8 +44,8 @@
 .reb-drift b{color:var(--tx);font-weight:700}
 .reb-drift .mkt{display:inline-block;margin:0 5px 0 2px;padding:0 5px;border:1px solid var(--line2);border-radius:999px;font-size:10.5px;color:var(--tx2);line-height:1.35;vertical-align:1px}
 .reb-drift .v{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--tx)}
-.reb-drift .over{color:#e8a3ad;font-weight:700}
-.reb-drift .under{color:#8fb8ea;font-weight:700}
+.reb-drift .over{color:var(--red);font-weight:700}
+.reb-drift .under{color:var(--green);font-weight:700}
 .reb-drift .ok{color:#8ce8c7;font-weight:600}
 @media (max-width:420px){ .reb-drift{font-size:12px;padding:7px 9px} }
 
@@ -71,8 +72,8 @@
 .reb-bgp i.tgt{background:#9fb6d8}
 .reb-bgl{margin-top:5px;font-size:10.5px;color:var(--tx2);max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .reb-bgd{font-family:var(--mono);font-size:10px;color:var(--dim)}
-.reb-bgd.over{color:#e8a3ad}
-.reb-bgd.under{color:#8fb8ea}
+.reb-bgd.over{color:var(--red)}
+.reb-bgd.under{color:var(--green)}
 .reb-legend{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px;font-size:11.5px;color:var(--tx2)}
 .reb-legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
 .sw-cur{background:#5b6a82}
@@ -121,10 +122,10 @@ table.reb-tbl{table-layout:fixed;width:100%;min-width:1010px}
 .reb-tgt-ro{color:var(--tx2);font-family:var(--mono)}
 .reb-step{width:20px;height:26px;padding:0;border:1px solid var(--line2);background:#2e3646;color:var(--tx);border-radius:5px;cursor:pointer;font-size:12px;line-height:1}
 .reb-step:hover{background:#39435a}
-.reb-buy{color:#8fb8ea}
-.reb-sell{color:#e8a3ad}
-.reb-do-buy{color:#8fb8ea;font-weight:600}
-.reb-do-sell{color:#e8a3ad;font-weight:600}
+.reb-buy{color:var(--green)}
+.reb-sell{color:var(--red)}
+.reb-do-buy{color:var(--green);font-weight:600}
+.reb-do-sell{color:var(--red);font-weight:600}
 .reb-do-flat{color:var(--dim)}
 .reb-do-warn{color:var(--amber);font-weight:600}
 .reb-badge-out{display:inline-block;margin-left:4px;padding:0 5px;border-radius:999px;border:1px solid #6b5526;background:#3a2f16;color:#f0c66a;font-size:10px}

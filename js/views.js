@@ -589,6 +589,14 @@
     return out;
   }
 
+  /* 매수·매도 배지 — 2027-01-01 색 통일: 매수=초록(--green) · 매도=빨강(--red) · 그 밖(관망 등)=회색. */
+  function sideBadge(side) {
+    if (side !== '매수' && side !== '매도') return '<span class="badge grey">' + esc(side) + '</span>';
+    var buy = side === '매수';
+    return '<span class="badge" style="color:var(--' + (buy ? 'green' : 'red') + ');border-color:' +
+      (buy ? '#2d5b4b' : '#66333f') + ';background:' + (buy ? '#153329' : '#3a1e26') + '">' + esc(side) + '</span>';
+  }
+
   var CALLS = ['매수', '관망', '매도'];
 
   /* 채점: 30거래일 뒤 지수 수익률. 매수>0, 매도<0, 관망=|수익률|<3%
@@ -739,7 +747,7 @@
       }
       return '<li class="jg-item">' +
         '<div class="jg-top">' +
-          '<span class="badge ' + (f.call === '매수' ? 'blue' : f.call === '매도' ? 'amber' : 'grey') + '">' + esc(f.call) + '</span>' +
+          sideBadge(f.call) +
           '<b class="jg-nm">' + esc(nm) + ' <span class="mono jg-sym">' + esc(r.sym) + '</span></b>' +
           '<span class="jg-dt mono">' + F.day(r.date) + '</span>' +
           '<span class="spacer"></span>' +
@@ -2207,7 +2215,9 @@
     var KR = '"Apple SD Gothic Neo","Pretendard","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR",sans-serif';
     var MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,"Noto Sans Mono CJK KR",monospace';
     var INK = '#e8ecf4', T2 = '#b3bdcb', DIM = '#949fb1', DIM2 = '#818da0';
-    var BUY = '#8fb8ea', SELL = '#e8a3ad', FLAT = '#5b6a82';
+    /* 2027-01-01 색 통일(윤창 님) — 매수·증가=초록(#43b795) · 매도·감소=빨강(#e2808f) · 기본 숫자=흰색(#e8ecf4).
+       FLATBAR 는 보합 막대 전용 회색(흰 목표 눈금이 묻히지 않게), LINK 는 카페 주소 색. */
+    var BUY = '#43b795', SELL = '#e2808f', FLAT = '#e8ecf4', FLATBAR = '#5b6a82', LINK = '#6a9ae0';
 
     function txt(s, x, y, font, color, align) {
       c.font = font; c.fillStyle = color; c.textAlign = align || 'left';
@@ -2260,7 +2270,7 @@
       c.fillStyle = '#1b2130'; bar(BX, by, BW, BH, 9); c.fill();
       var tone = x.drift > 0.05 ? SELL : (x.drift < -0.05 ? BUY : FLAT);
       var fw = Math.max(4, Math.min(BW, x.weight / scale * BW));
-      c.fillStyle = tone; bar(BX, by, fw, BH, Math.min(9, fw / 2)); c.fill();
+      c.fillStyle = tone === FLAT ? FLATBAR : tone; bar(BX, by, fw, BH, Math.min(9, fw / 2)); c.fill();
       var tx = BX + Math.min(1, Math.max(0, x.target / scale)) * BW;
       c.fillStyle = INK; c.fillRect(tx - 2, by - 7, 4, BH + 14);
 
@@ -2296,7 +2306,7 @@
     if (s2) txt(s2, 72 + c.measureText(s1).width + 12, sy, '400 19px ' + KR, DIM);
 
     /* 막대 색 뜻 — 매수 필요 / 매도 필요, 눈금 = 목표 */
-    var lg = [{ c: '#8fb8ea', t: '매수 필요' }, { c: '#e8a3ad', t: '매도 필요' }];
+    var lg = [{ c: BUY, t: '매수 필요' }, { c: SELL, t: '매도 필요' }];
     c.font = '400 15px ' + KR;
     var lw = lg.map(function (it) { return 12 + 6 + c.measureText(it.t).width; });
     var lx = 1008 - (lw[0] + 22 + lw[1] + 22 + 78);
@@ -2340,7 +2350,7 @@
     var fy = 964;
     txt('주식 작업소 · ', 72, fy, '500 21px ' + KR, T2);
     c.font = '500 21px ' + KR;
-    txt('cafe.naver.com/stockrebalancing', 72 + c.measureText('주식 작업소 · ').width, fy, '600 21px ' + MONO, BUY);
+    txt('cafe.naver.com/stockrebalancing', 72 + c.measureText('주식 작업소 · ').width, fy, '600 21px ' + MONO, LINK);
 
     var L = liveDocNow();
     var qs = (L && L.updatedAtKst) ? '시세 ' + L.updatedAtKst + ' KST · ' : '';
@@ -5430,7 +5440,7 @@
         '<td class="mono j-date">' + F.day(r.date) + '</td>' +
         '<td class="j-dim">' + (r.broker ? esc(r.broker) : '<span class="dim">—</span>') + '</td>' +
         '<td class="j-dim">' + (r.account ? esc(r.account) : '<span class="dim">—</span>') + '</td>' +
-        '<td><span class="badge ' + (r.side === '매수' ? 'blue' : 'amber') + '">' + esc(r.side) + '</span></td>' +
+        '<td>' + sideBadge(r.side) + '</td>' +
         '<td class="mono">' + esc(r.sym) + '</td>' +
         '<td class="j-name">' + nameCell(r) + '</td>' +
         '<td class="j-dim">' + mktCell(r) + '</td>' +
@@ -5452,7 +5462,7 @@
         '<td class="mono j-date">' + F.day(head.date) + '</td>' +
         '<td class="j-dim">' + (head.broker ? esc(head.broker) : '<span class="dim">—</span>') + '</td>' +
         '<td class="j-dim">' + (head.account ? esc(head.account) : '<span class="dim">—</span>') + '</td>' +
-        '<td><span class="badge ' + (head.side === '매수' ? 'blue' : 'amber') + '">' + esc(head.side) + '</span></td>' +
+        '<td>' + sideBadge(head.side) + '</td>' +
         '<td class="mono">' + u.rows.length + '종목</td>' +
         '<td class="j-name">' + esc(nameTxt.length > 60 ? nameTxt.slice(0, 60) + '…' : nameTxt) + '</td>' +
         '<td class="j-dim">' + (sameCur ? mktCell(head) : '섞임') + '</td>' +
@@ -6285,7 +6295,7 @@
       var bad = t.r.principles && t.r.principles.pass === false;
       return '<tr data-trade="' + t.r.id + '"' + (verifyTradeFocus === t.r.id ? ' class="focus"' : '') + '>' +
         '<td class="mono">' + F.day(t.r.date) + '</td>' +
-        '<td><b>' + esc(t.r.sym) + '</b> <span class="badge ' + (t.r.side === '매수' ? 'blue' : 'amber') + '">' + esc(t.r.side) + '</span>' +
+        '<td><b>' + esc(t.r.sym) + '</b> ' + sideBadge(t.r.side) +
           (bad ? ' <span class="badge red">원칙 미통과</span>' : '') + '</td>' +
         '<td class="mono">' + F.pct(t.dd, 1) + '</td>' +
         '<td class="mono">' + (t.ret === null ? '<span class="dim">대기</span>' : F.pct(t.ret, 1)) + '</td>' +
